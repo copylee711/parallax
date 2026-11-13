@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# 提交前密钥扫描：拦截本机环境变量里的真实密钥值，以及常见密钥格式。
+# 启用：git config core.hooksPath scripts/hooks
+set -euo pipefail
+diff=$(git diff --cached -U0 --no-color -- . ':(exclude).env.example' | grep '^+' | grep -v '^+++' || true)
+[ -z "$diff" ] && exit 0
+fail=0
+for name in ZHIHU_ACCESS_SECRET ZHIHU_ACCESS_SECRETS OPENCODE_GO_API_KEY OPENROUTER_API_KEY DEEPSEEK_API_KEY; do
+  value="${!name:-}"
+  [ -z "$value" ] && [ -f .env ] && value=$(grep -E "^${name}=" .env | head -1 | cut -d= -f2- || true)
+  IFS=',' read -ra parts <<< "$value"
+  for v in "${parts[@]}"; do
+    v="${v// /}"
+    if [ ${#v} -ge 12 ] && grep -qF -- "$v" <<< "$diff"; then
+      echo "pre-commit: 暂存内容里包含 $name 的值，已阻止提交。" >&2
+      fail=1
+    fi
+  done
+done
+if grep -qE '(sk-[A-Za-z0-9_-]{20,}|sk-or-v1-[a-f0-9]{20,}|Bearer [A-Za-z0-9._-]{24,})' <<< "$diff"; then
+  echo "pre-commit: 暂存内容里疑似有密钥（sk- 或 Bearer 后跟长串）。确认无误可用 --no-verify 跳过。" >&2
+  fail=1
+fi
+exit $fail

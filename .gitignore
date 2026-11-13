@@ -1,0 +1,28 @@
+# 密钥与本地数据
+.env
+.env.*
+!.env.example
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# 前端
+node_modules/
+frontend/dist/
+
+# 训练产物
+training/data/
+training/runs/
+*.onnx
+*.safetensors
+
+# 系统
+.DS_Store
+Thumbs.db

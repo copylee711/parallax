@@ -1,0 +1,94 @@
+# AGENTS.md
+
+「横看成岭」：知乎黑客松 S3「AI × 知识与探索」赛道作品。输入一个有争议的问题，把知乎上的讨论画成一张地图：双方都认的共识、真正的分歧点及其类型，以及几年前的判断今天是否应验。
+
+用中文与用户交流，代码注释与文档也用中文。
+
+## 先读这些
+
+| 文件 | 何时读 |
+|---|---|
+| `docs/design/01-数据契约与接口.md` | 改结果结构、数据库、HTTP 接口、SSE 事件之前 |
+| `docs/design/02-流水线与提示词.md` | 改分析流水线、提示词、阈值之前 |
+| `docs/design/03-界面规格.md` | 做前端之前 |
+| `docs/design/04-开发排期与执行手册.md` | 决定做什么、砍什么之前；里程碑与出口标准在这里 |
+| `docs/devlog.md` | 每天结束时追加几行 |
+
+规格是唯一契约。改动行为先改对应规格，再改代码。规格之间冲突时：数据结构以编号小的为准，排期与取舍以编号大的为准。
+
+上一级目录 `../` 有立项时的调研与规划（`方向规划.md`、`落地计划.md`、`research/`、`probe/`），不属于本仓库，必要时可读。
+
+## 目录
+
+```
+backend/app/config.py        环境变量 → Settings（供应商链、判官、知乎密钥）
+backend/app/db.py            SQLite 表结构与缓存、调用日志、额度计数
+backend/app/timebands.py     检索时间片与知乎 SortBy 构造
+backend/app/clients/         zhihu.py（知乎）、llm.py（大模型供应商链）、judges.py（双判官合议）
+backend/app/pipeline/        流水线各阶段；目前有 retrieve.py（阶段 A）
+backend/app/services.py      装配各客户端，API 与命令行共用
+backend/app/main.py          FastAPI 入口；存在 frontend/dist 时一并托管前端
+backend/app/cli.py           命令行：status / retrieve / judge-smoke
+backend/tests/               单元测试，全部用假传输层，不打真实接口
+frontend/                    Vue 3 + TypeScript + Vite
+deploy/                      Dockerfile、compose.yaml、deploy.sh
+training/                    自训立场小模型（M3）
+docs/                        设计规格与开发日志
+```
+
+## 常用命令
+
+```bash
+cd backend && uv sync                                  # 安装依赖（Python 3.12）
+cd backend && uv run pytest -q                         # 单元测试
+cd backend && uv run python -m app.cli status          # 查额度与供应商状态（真实接口，不耗额度）
+cd backend && uv run python -m app.cli retrieve "议题"  # 真实检索并落库（消耗知乎搜索额度）
+cd backend && uv run uvicorn app.main:app --port 8000  # 本地后端
+cd frontend && npm run dev                             # 本地前端，/api 代理到 8000
+bash deploy/deploy.sh                                  # 把已提交的 HEAD 部署到 xa
+```
+
+密钥从环境变量读取；本地开发时 `backend/app/config.py` 会加载仓库根目录的 `.env`（不覆盖已有环境变量）。变量名见 `.env.example`。
+
+## 必须遵守的实测约束
+
+这些都是踩过的坑，改相关代码时不要绕开：
+
+- **知乎搜索同一密钥不能并发**：并发会被静默限流，返回 `Code=0` 但结果为空。`ZhihuClient` 给每个密钥一条顺序队列，间隔 0.6 秒。不要用 `asyncio.gather` 并发调用同一个客户端去"提速"——请求会自动排队，并发只会让排队更乱。
+- **只有 `CreateTime` 范围过滤能换一批结果**。按赞同数、评论数排序或过滤，都只是对同一批 10 条重排或筛选。检索策略是"检索式 × 时间片"。
+- **知乎搜索单次最多 10 条，不能翻页，只返回摘要**。不抓取知乎原文页面（403，且赛事规则禁止批量爬取）。
+- **决策模型的 choice 题必须用 `criteria` 字典**写选项，写成数组会得到误导性的 422 "Endpoint is unavailable"。
+- **调 OpenCode 必须带自定义 User-Agent**（否则 Cloudflare 403），对话接口还要带 `x-opencode-session`。
+- **DeepSeek 默认开思考，会吃光输出额度**。除时间检验判定外，一律 `"thinking": {"type": "disabled"}`。官方接口的模型名是 `deepseek-flash`。
+- **xa 直连 DeepSeek 官方会超时**，要经本机 Mihomo（`DEEPSEEK_PROXY=http://127.0.0.1:7890`）。其他三个服务直连可用。
+- 两个决策模型都是免费档，速率上限未公开。判官客户端已有并发上限、退避重试与连续失败后暂停。
+
+## 工程约定
+
+- 所有外部调用经过 `clients/` 下的客户端，并写 `call_log`。不要在别处直接发 HTTP 请求。
+- 测试不打真实接口，用 `httpx.MockTransport`；需要真实数据时用录制的响应做夹具。
+- 新增外部依赖前，先用 Context7 查该库当前版本的文档。
+- 界面上每个结论、数字、图形元素都要能点回原回答链接；低置信度的判断要显式标出。没有来源的数字不上图。
+- 追问里的可视化组件只能由模型输出受限的 JSON 规格（见规格 01 §5），模型不输出 HTML。
+- 不调用任何知乎发布类接口。
+
+## 密钥与提交
+
+- 密钥只放 `.env` 和服务器的 `/opt/chengling/.env`。不进仓库、前端、日志、截图、视频。
+- 提交前钩子 `scripts/hooks/pre-commit` 会扫描暂存内容里的真实密钥值。新克隆后执行 `git config core.hooksPath scripts/hooks`。
+- **git 提交只署用户本人的名字，不加任何 AI 署名行（包括 Co-Authored-By）。**
+- 提交历史如实，不改写、不倒填。评审可能核实开发过程。
+- 仓库目前私有，12 月 5 日提交作品时公开。
+
+## 部署
+
+- 服务器 `xa`（Ubuntu 22.04，Docker）运行容器，主机网络，监听 `127.0.0.1:18080`。
+- `agent-tunnel` 把它反向映射到 `gz` 的 `127.0.0.1:18081`，`gz` 的 Caddy（`/etc/caddy/chengling.caddy`）以 `https://chengling.copylee.cn` 对外提供。后端不可达时 Caddy 返回维护页。
+- `xa` 上原有的 Iris 服务已停用，恢复方法在 `xa:/root/IRIS-RESTORE.md`。
+- 改 `gz` 的 Caddy 前先 `caddy validate`；新站点的日志文件要先建好并归 `caddy` 用户所有，否则重载失败。
+
+## 赛事规则要点
+
+- 官方确认：12.05 之前可以开发、可以训练模型；截止后线上作品可以更新，但**计划书 12.07 10:00 后不能修改**。计划书只写那时已上线的功能和真实测得的数字。
+- 评分：AI 场景价值 40%、创新度 25%、完成度 25%、体验与设计 10%。
+- 评审期（12.07–12.11）评委在滚动体验线上作品，只发修复。

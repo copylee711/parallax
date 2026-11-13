@@ -1,0 +1,165 @@
+"""阶段 A：检索。检索式 × 时间片，顺序调度，去重合并，落库。见 docs/design/02-流水线与提示词.md §A。"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Awaitable, Callable
+
+from ..clients.llm import LLMClient, LLMError
+from ..clients.zhihu import ZhihuClient
+from ..db import Database
+from ..timebands import BANDS, band_of
+
+MAX_ANSWERS = 80
+MAX_SEARCHES = 30
+STALL_WINDOW = 4
+STALL_NEW = 3
+TEXT_LIMIT = 1600
+KEEP_TYPES = {"Answer", "Article"}
+
+REWRITE_PROMPT = """议题：{topic}
+为在知乎检索这个议题下的多元观点，给出 5 个检索式：
+- 2 个贴近原问题的不同问法
+- 1 个偏向正方立场的常见说法
+- 1 个偏向反方立场的常见说法
+- 1 个只含 2–3 个核心名词的短检索式
+每个不超过 16 个字，不要加引号或标点。只输出 JSON 数组。"""
+
+Emit = Callable[[str, dict], Awaitable[None]]
+
+
+def norm_title(question: str) -> str:
+    return re.sub(r"[\s\W_]+", "", question).lower()
+
+
+def topic_id_for(question: str) -> str:
+    return "t_" + hashlib.sha256(norm_title(question).encode()).hexdigest()[:10]
+
+
+@dataclass
+class Arm:
+    query_idx: int
+    query: str
+    band: str
+
+    @property
+    def name(self) -> str:
+        return f"q{self.query_idx}|{self.band}"
+
+
+@dataclass
+class RetrievedAnswer:
+    content_id: str
+    type: str
+    title: str
+    url: str
+    author: str
+    badge: str
+    authority: int
+    votes: int
+    comments: int
+    created_at: int
+    texts: list[str] = field(default_factory=list)
+
+    @property
+    def text(self) -> str:
+        return "\n".join(self.texts)[:TEXT_LIMIT]
+
+    @property
+    def band(self) -> str | None:
+        return band_of(self.created_at)
+
+
+@dataclass
+class Retrieval:
+    queries: list[str]
+    answers: dict[str, RetrievedAnswer]
+    rounds: list[dict]
+
+    @property
+    def searches_used(self) -> int:
+        return sum(1 for r in self.rounds if not r.get("cached"))
+
+
+def plan_arms(queries: list[str]) -> list[Arm]:
+    """固定顺序：原问题的全部时间片 → 其余检索式的 recent → 其余检索式按时间片轮转。"""
+    arms = [Arm(0, queries[0], b.label) for b in BANDS]
+    arms += [Arm(i, q, "recent") for i, q in enumerate(queries) if i > 0]
+    for b in BANDS:
+        if b.label == "recent":
+            continue
+        arms += [Arm(i, q, b.label) for i, q in enumerate(queries) if i > 0]
+    return arms
+
+
+async def rewrite_queries(topic: str, llm: LLMClient, topic_id: str | None = None) -> list[str]:
+    queries = [topic.strip()]
+    try:
+        out = await llm.chat_json(REWRITE_PROMPT.format(topic=topic), purpose="rewrite", max_tokens=300,
+                                  timeout=30, topic_id=topic_id)
+    except LLMError:
+        out = []
+    for q in out if isinstance(out, list) else []:
+        q = re.sub(r"[\"'“”‘’《》]", "", str(q)).strip()
+        if q and q not in queries and len(q) <= 30:
+            queries.append(q)
+    return queries[:6]
+
+
+def _to_answer(item: dict) -> RetrievedAnswer:
+    return RetrievedAnswer(
+        content_id=str(item.get("ContentID")), type=str(item.get("ContentType", "")).lower(),
+        title=item.get("Title") or "", url=item.get("Url") or "", author=item.get("AuthorName") or "",
+        badge=item.get("AuthorBadgeText") or "", authority=int(item.get("AuthorityLevel") or 0),
+        votes=int(item.get("VoteUpCount") or 0), comments=int(item.get("CommentCount") or 0),
+        created_at=int(item.get("CreateTime") or item.get("EditTime") or 0),
+        texts=[item.get("ContentText") or ""],
+    )
+
+
+async def retrieve(topic: str, *, zhihu: ZhihuClient, llm: LLMClient, db: Database, topic_id: str | None = None,
+                   max_answers: int = MAX_ANSWERS, max_searches: int = MAX_SEARCHES,
+                   emit: Emit | None = None) -> Retrieval:
+    topic_id = topic_id or topic_id_for(topic)
+    queries = await rewrite_queries(topic, llm, topic_id)
+    answers: dict[str, RetrievedAnswer] = {}
+    rounds: list[dict] = []
+    for arm in plan_arms(queries):
+        if len(answers) >= max_answers or sum(1 for r in rounds if not r["cached"]) >= max_searches:
+            break
+        recent_new = [r["new"] for r in rounds[-STALL_WINDOW:]]
+        if len(rounds) >= 6 and len(recent_new) == STALL_WINDOW and sum(recent_new) <= STALL_NEW:
+            break
+        band = next(b for b in BANDS if b.label == arm.band)
+        ttl = 86400 if band.label == "recent" else 30 * 86400
+        items, cached = await zhihu.search_meta(arm.query, count=10, sort_by=band.sort_by, ttl=ttl,
+                                                topic_id=topic_id)
+        new = 0
+        for it in items:
+            if it.get("ContentType") not in KEEP_TYPES:
+                continue
+            cid = str(it.get("ContentID"))
+            text = it.get("ContentText") or ""
+            if cid not in answers:
+                answers[cid] = _to_answer(it)
+                new += 1
+            elif text and text not in answers[cid].texts:
+                answers[cid].texts.append(text)
+        rounds.append({"arm": arm.name, "query": arm.query, "returned": len(items), "new": new, "cached": cached})
+        if emit:
+            await emit("search", {"arm": arm.name, "query": arm.query, "returned": len(items), "new": new,
+                                  "total_answers": len(answers)})
+    _store(db, topic_id, answers)
+    return Retrieval(queries=queries, answers=answers, rounds=rounds)
+
+
+def _store(db: Database, topic_id: str, answers: dict[str, RetrievedAnswer]) -> None:
+    for a in answers.values():
+        db.execute(
+            "INSERT OR REPLACE INTO answers(topic_id, content_id, type, title, url, author, badge, authority, votes,"
+            " comments, created_at, texts_json, band) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (topic_id, a.content_id, a.type, a.title, a.url, a.author, a.badge, a.authority, a.votes, a.comments,
+             a.created_at, json.dumps(a.texts, ensure_ascii=False), a.band),
+        )

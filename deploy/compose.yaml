@@ -1,0 +1,22 @@
+# 在 xa 上运行。主机网络：只监听 127.0.0.1:18080，由 agent-tunnel 反向映射到 gz 的 18081，
+# 再由 gz 的 Caddy 以 chengling.copylee.cn 对外提供。主机网络也让 DEEPSEEK_PROXY 能用本机 Mihomo。
+services:
+  app:
+    image: chengling:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      network: host
+      args:
+        HTTP_PROXY: ${BUILD_PROXY:-}
+        HTTPS_PROXY: ${BUILD_PROXY:-}
+    network_mode: host
+    env_file: /opt/chengling/.env
+    volumes:
+      - /opt/chengling/data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18080/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
