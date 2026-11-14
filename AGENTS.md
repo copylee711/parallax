@@ -84,6 +84,7 @@ bash deploy/deploy.sh                                  # 把已提交的 HEAD �
 
 - 服务器 `xa`（Ubuntu 22.04，Docker）运行容器，主机网络，监听 `127.0.0.1:18080`。
 - `agent-tunnel` 把它反向映射到 `gz` 的 `127.0.0.1:18081`，`gz` 的 Caddy（`/etc/caddy/chengling.caddy`）以 `https://chengling.copylee.cn` 对外提供。后端不可达时 Caddy 返回维护页。
+- 镜像构建在 xa 上进行：基础镜像固定为 xa 已缓存的版本；Python 依赖从阿里云 PyPI 镜像、npm 依赖从 npmmirror 直连安装（xa 经代理访问 PyPI 会超时）。加依赖后照常更新锁文件即可，Dockerfile 会从锁文件导出带哈希的清单。
 - `xa` 上原有的 Iris 服务已停用，恢复方法在 `xa:/root/IRIS-RESTORE.md`。
 - 改 `gz` 的 Caddy 前先 `caddy validate`；新站点的日志文件要先建好并归 `caddy` 用户所有，否则重载失败。
 
