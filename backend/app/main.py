@@ -152,6 +152,9 @@ async def get_topic(topic_id: str, request: Request):
     row = _topic_row(request.app.state.orch, topic_id)
     if row["status"] == "done" and row["result_json"]:
         return ok(json.loads(row["result_json"]))
+    if row["status"] == "running" and row["result_json"]:
+        # 主图草稿（partial 之后）：阵营名、分歧论证还没补上
+        return ok({**json.loads(row["result_json"]), "status": "running", "partial": True})
     data = {"id": row["id"], "question": row["question"], "status": row["status"]}
     if row["error"]:
         try:
@@ -231,7 +234,20 @@ async def curated(request: Request):
 
 DIST = REPO_DIR / "frontend" / "dist"
 if (DIST / "index.html").is_file():
-    app.mount("/", StaticFiles(directory=DIST, html=True), name="frontend")
+    from fastapi.responses import FileResponse
+
+    if (DIST / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str):
+        """前端是单页应用：/t/{id} 等路由都返回 index.html；dist 里真实存在的文件照常返回。"""
+        if path.startswith("api/"):
+            raise ApiError("not_found", "没有这个接口。")
+        f = (DIST / path).resolve()
+        if path and f.is_file() and DIST.resolve() in f.parents:
+            return FileResponse(f)
+        return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})
 else:
     @app.get("/", response_class=HTMLResponse)
     async def index():

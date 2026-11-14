@@ -14,7 +14,7 @@ from ..clients.zhihu import QuotaExhausted, ZhihuError
 from ..services import Services
 from .analyze import AnswerMeta, analyze
 from .claims import ClaimExtractor, store_claims
-from .compose import build_result, excerpt, name_and_argue
+from .compose import build_result, dumps, excerpt, name_and_argue
 from .curate import curate
 from .propositions import MIN_PROPS, claims_in_order, normalize, store_propositions
 from .retrieve import RetrievedAnswer, retrieve, rewrite_queries
@@ -147,6 +147,8 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         common = dict(topic_id=topic_id, question=question, source=source, created_at=created_at,
                       retrieval=retrieval, relevant=relevant, claims=claims, norm=norm, labels=labels, analysis=analysis)
         draft = build_result(finished_at=int(time.time()), naming={}, **common)
+        # 草稿整份存库，前端收到 partial 后用 GET /api/topics/{id} 取来画主图（status 仍是 running）
+        s.db.execute("UPDATE topics SET result_json=? WHERE id=?", (dumps(draft), topic_id))
         await emit("partial", {"consensus": draft["consensus"], "cruxes": draft["cruxes"]})
 
         # E1 命名与论证 + 组装

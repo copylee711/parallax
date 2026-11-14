@@ -143,3 +143,28 @@ async def test_recover_marks_interrupted(db):
                " VALUES ('t1','q','q','running','user',1,'m1.0')")
     Orchestrator(FakeServices(db)).recover()
     assert db.one("SELECT status FROM topics WHERE id='t1'")["status"] == "failed"
+
+
+async def test_draft_is_served_while_running(client_factory):
+    """partial 之后草稿已存库：运行中也能取到可画图的结果，并标明 partial。"""
+    gate = asyncio.Event()
+
+    async def runner(tid, question, *, source, services, emit, created_at):
+        services.db.execute("UPDATE topics SET result_json=? WHERE id=?",
+                            ('{"id": "%s", "status": "done", "propositions": []}' % tid, tid))
+        await emit("partial", {"consensus": [], "cruxes": []})
+        await gate.wait()
+        return fake_result(tid, question)
+
+    c, orch = client_factory(runner)
+    tid = (await c.post("/api/topics", json={"question": "议题丙"})).json()["data"]["topic_id"]
+    for _ in range(50):
+        got = (await c.get(f"/api/topics/{tid}")).json()["data"]
+        if got.get("partial"):
+            break
+        await asyncio.sleep(0.01)
+    assert got["status"] == "running" and got["partial"] is True and got["propositions"] == []
+    gate.set()
+    await orch.wait(tid)
+    done = (await c.get(f"/api/topics/{tid}")).json()["data"]
+    assert done["status"] == "done" and "partial" not in done
