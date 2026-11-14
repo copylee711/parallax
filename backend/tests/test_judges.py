@@ -84,3 +84,22 @@ async def test_failing_judge_falls_back_to_single(settings, db, fake_sleep):
     assert cells["p2"].label == UNCERTAIN       # 单判官低置信：不确定
     assert fake_sleep.calls                      # 失败的判官做了退避重试
     await panel.aclose()
+
+
+async def test_unavailable_judge_is_disabled_without_retry(settings, db, fake_sleep):
+    seen = []
+
+    def handler(request: httpx.Request):
+        seen.append(request.url.host)
+        if request.url.host == "jev.test":
+            return httpx.Response(451, json={"error": {"message": "Upstream request failed: Endpoint is unavailable."}})
+        body = json.loads(request.content)
+        return httpx.Response(200, json={"answers": {p: {"choice": "support", "confidence": 0.9} for p in body["questions"]}})
+
+    panel = JudgePanel.from_settings(settings, db, transport=httpx.MockTransport(handler), sleep=fake_sleep)
+    await panel.judge("x", {"p1": "a"})
+    assert seen.count("jev.test") == 1 and not fake_sleep.calls   # 451 不重试
+    assert panel.available() == ["pplx"]
+    await panel.judge("y", {"p1": "a"})
+    assert seen.count("jev.test") == 1                             # 停用期间不再请求
+    await panel.aclose()

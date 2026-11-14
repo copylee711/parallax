@@ -28,6 +28,7 @@ HIGH = 0.8
 NONE_OVERRIDE = 0.6
 MAX_CONSECUTIVE_FAILURES = 5
 DISABLE_SECONDS = 300
+UNAVAILABLE_SECONDS = 3600  # 451 "Endpoint is unavailable"：【实测】Jev 免费档用了约 250 次后先 429、再一直 451
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,13 @@ class DeciderJudge:
                     return out
                 status = f"HTTP{resp.status_code}"
                 retryable = resp.status_code in (429, 500, 502, 503, 504, 529)
+                if resp.status_code == 451:
+                    # 免费档对这个账号停止服务：直接停用一段时间，不再每个请求都白白失败
+                    self.disabled_until = time.monotonic() + UNAVAILABLE_SECONDS
+                    self.db.log_call(service="judge", purpose="stance", model=f"{self.name}/{self.cfg.model}",
+                                     ok=False, status=status, latency_ms=int((time.monotonic() - t0) * 1000),
+                                     topic_id=topic_id)
+                    return {}
             except (httpx.TimeoutException, httpx.TransportError) as e:
                 latency = int((time.monotonic() - t0) * 1000)
                 status, retryable = type(e).__name__, True

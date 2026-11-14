@@ -8,7 +8,7 @@ from app.pipeline.propositions import Normalized, Proposition, _parse, finalize,
 from app.pipeline.retrieve import Retrieval, RetrievedAnswer
 from app.pipeline.stance import store_stances
 from app.sensitive import keyword_hit
-from app.training_export import agreed, iter_samples
+from app.training_export import agreed, iter_cells, iter_samples
 
 
 def test_parse_claims_is_tolerant():
@@ -127,6 +127,10 @@ def test_training_export_only_takes_confident_agreement(db):
     samples = list(iter_samples(db))
     assert [(s["answer_id"], s["label"], s["proposition"]) for s in samples] == [("a", "support", "命题")]
     assert agreed(json.dumps({"raw": {"jev": ["none", 0.9]}})) is None   # 只有一个判官不算
+    cells = {c["answer_id"]: c for c in iter_cells(db)}
+    assert {k: c["bucket"] for k, c in cells.items()} == {"a": "agree_high", "b": "agree_low", "c": "disagree"}
+    assert cells["c"]["judges"] == {"jev": ["support", 0.95], "pplx": ["oppose", 0.9]} and cells["c"]["consensus"] == "uncertain"
+    assert list(iter_cells(db, ["other"])) == []
 
 
 def test_store_propositions_links_claims(db):

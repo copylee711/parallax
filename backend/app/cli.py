@@ -1,4 +1,4 @@
-"""命令行：python -m app.cli status | retrieve "议题" | analyze "议题" | hot | export-training | sensitive "话题" | judge-smoke"""
+"""命令行：python -m app.cli status | topics | retrieve "议题" | analyze "议题" | hot | export-training | sensitive "话题" | judge-smoke"""
 from __future__ import annotations
 
 import argparse
@@ -103,6 +103,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="chengling")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
+    sub.add_parser("topics", help="列出全部议题：topic_id、状态、来源、问题")
     p = sub.add_parser("retrieve")
     p.add_argument("topic")
     p.add_argument("--max-answers", type=int, default=80)
@@ -114,7 +115,9 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("hot")
     p.add_argument("--limit", type=int, default=6)
     p = sub.add_parser("export-training")
-    p.add_argument("--out", default=str(REPO_DIR / "training" / "data" / "stance.jsonl"))
+    p.add_argument("--out", default=None, help="默认 training/data/stance.jsonl，--all-cells 时为 cells.jsonl")
+    p.add_argument("--all-cells", action="store_true", help="导出全部格子（含判官原始判断），供抽标注集与评测")
+    p.add_argument("--topics", default="", help="只导出这些议题，逗号分隔的 topic_id")
     p = sub.add_parser("sensitive")
     p.add_argument("text")
     args = ap.parse_args(argv)
@@ -124,6 +127,9 @@ def main(argv: list[str] | None = None) -> None:
         try:
             if args.cmd == "status":
                 await _status(s)
+            elif args.cmd == "topics":
+                for r in s.db.query("SELECT id, status, source, question FROM topics ORDER BY created_at"):
+                    print(f"{r['id']}  {r['status']:<8}{r['source']:<8}{r['question']}")
             elif args.cmd == "retrieve":
                 await _retrieve(s, args.topic, args.max_answers)
             elif args.cmd == "judge-smoke":
@@ -133,8 +139,14 @@ def main(argv: list[str] | None = None) -> None:
             elif args.cmd == "hot":
                 await _hot(s, args.limit)
             elif args.cmd == "export-training":
-                from .training_export import export
-                print(export(s.db, Path(args.out)), "→", args.out)
+                from .training_export import export, export_cells
+                topics = [t for t in args.topics.split(",") if t.strip()]
+                if args.all_cells:
+                    out = Path(args.out or REPO_DIR / "training" / "data" / "cells.jsonl")
+                    print(export_cells(s.db, out, topics or None), "→", out)
+                else:
+                    out = Path(args.out or REPO_DIR / "training" / "data" / "stance.jsonl")
+                    print(export(s.db, out), "→", out)
             elif args.cmd == "sensitive":
                 await _sensitive(s, args.text)
         finally:
