@@ -149,3 +149,51 @@ def test_vote_types_uses_member_majority():
                        Proposition("p3", "C", "definition", [3])])     # 成员太少
     vote_types(norm, claims)
     assert [p.type for p in norm.propositions] == ["fact", "value", "definition"]
+
+
+def test_salvage_truncated_output():
+    from app.pipeline.propositions import salvage
+    text = ('{"propositions": [{"id": "p1", "text": "甲", "type": "fact", "members": [1, 2]}, '
+            '{"id": "p2", "text": "乙", "type": "value", "members": [3]}, {"id": "p3", "text": "丙", "members": [4, 5, 6, 7, 8')
+    assert [p["text"] for p in salvage(text)["propositions"]] == ["甲", "乙"]
+
+
+class _Res:
+    def __init__(self, text):
+        self.text = text
+
+
+class ScriptedLLM:
+    def __init__(self, texts):
+        self.texts, self.calls = list(texts), []
+
+    async def chat(self, prompt, **kw):
+        self.calls.append(kw)
+        return _Res(self.texts.pop(0))
+
+
+def _props_json(n, truncated=False):
+    items = ", ".join(f'{{"id": "p{i}", "text": "命题{i}", "type": "fact", "members": [{i}]}}' for i in range(1, n + 1))
+    return '{"propositions": [' + items + (', {"id": "x", "text": "截断' if truncated else '], "dropped_singletons": 1}')
+
+
+async def test_normalize_salvages_then_retries_hotter():
+    from app.pipeline.propositions import normalize
+    claims = [Claim("a", f"c{i}", "fact") for i in range(20)]
+    # 第一次：截断，只抢救出 5 条（不够 8）→ 第二次高温重试拿到 12 条
+    llm = ScriptedLLM([_props_json(5, truncated=True), _props_json(12)])
+    norm = await normalize("议题", claims, llm)
+    assert len(norm.propositions) == 12
+    assert [c["temperature"] for c in llm.calls] == [0.2, 0.6] and llm.calls[1]["cache"] is False
+    # 截断但抢救出 ≥ 8 条：不再重试
+    llm = ScriptedLLM([_props_json(9, truncated=True)])
+    assert len((await normalize("议题", claims, llm)).propositions) == 9 and len(llm.calls) == 1
+
+
+async def test_normalize_fails_when_nothing_usable():
+    import pytest as _pytest
+    from app.clients.llm import LLMError
+    from app.pipeline.propositions import normalize
+    llm = ScriptedLLM(["胡言乱语", '{"propositions": [{"text": "唯一一条"'])
+    with _pytest.raises(LLMError):
+        await normalize("议题", [Claim("a", "c", "fact")], llm)

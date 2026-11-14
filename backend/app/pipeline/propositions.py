@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass, field
 
-from ..clients.llm import LLMClient, LLMError
+from ..clients.llm import LLMClient, LLMError, extract_json
 from ..db import Database
 from .claims import TYPES, Claim
 
@@ -24,7 +25,7 @@ NORMALIZE_PROMPT = """议题：{topic}
 4. 只保留至少有 3 条主张涉及的命题；过于个人化或细节化的丢弃。
 5. 命题之间不要重叠，不要出现“A 且 B”。
 6. 命题要覆盖正反两方各自最核心的论点，不要只偏向一方。
-7. 给每条标类型，并列出归入它的主张编号。类型按命题本身判断：
+7. 给每条标类型，并列出归入它的主张编号（每条最多列 20 个）。类型按命题本身判断：
    fact：可以用数据或公开资料查证真假（如"研究生起薪普遍高于本科生"）
    value：价值判断、取舍或建议（如"应该先工作再考虑读研"）
    definition：对概念的界定或分类
@@ -113,26 +114,63 @@ def vote_types(norm: Normalized, claims: list[Claim]) -> Normalized:
     return norm
 
 
+_OBJ = re.compile(r'\{[^{}]*"text"\s*:\s*"[^"]+"[^{}]*\}')
+
+
+def salvage(text: str) -> dict:
+    """从被截断的输出里抢救已经完整的命题对象（02 §C）。成员列表里没有花括号，所以按最内层 {...} 切。"""
+    props = []
+    for m in _OBJ.finditer(text or ""):
+        try:
+            obj = json.loads(m.group(0))
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("text"):
+            props.append(obj)
+    return {"propositions": props}
+
+
+async def _normalize_call(prompt: str, llm: LLMClient, n_claims: int, offset: int, **kw) -> Normalized:
+    """一次归并调用：解析 → 失败则抢救 → 仍不够再高温重试一次。"""
+    best = Normalized([])
+    for attempt in range(2):
+        res = await llm.chat(prompt, purpose="propositions", max_tokens=3500, timeout=90,
+                             temperature=0.2 if attempt == 0 else 0.6, cache=attempt == 0, **kw)
+        out = extract_json(res.text)
+        parsed = _parse(out, n_claims, offset) if out is not None else Normalized([])
+        if len(parsed.propositions) < MIN_PROPS:
+            rescued = _parse(salvage(res.text), n_claims, offset)
+            if len(rescued.propositions) > len(parsed.propositions):
+                parsed = rescued
+        if len(parsed.propositions) > len(best.propositions):
+            best = parsed
+        if len(best.propositions) >= MIN_PROPS:
+            break
+    if len(best.propositions) < 3:
+        raise LLMError("propositions: no usable output")
+    return best
+
+
 def _numbered(claims: list[Claim], start: int, end: int) -> str:
     return "\n".join(f"{i - start + 1}. {c.text}" for i, c in enumerate(claims[start:end], start))
 
 
 async def normalize(topic: str, claims: list[Claim], llm: LLMClient, *, topic_id: str | None = None,
                     session: str | None = None) -> Normalized:
-    kw = dict(purpose="propositions", max_tokens=3500, timeout=90, topic_id=topic_id, session=session)
+    kw = dict(topic_id=topic_id, session=session)
     if len(claims) <= BATCH_CLAIMS:
-        out = await llm.chat_json(NORMALIZE_PROMPT.format(topic=topic, numbered_claims=_numbered(claims, 0, len(claims))), **kw)
-        return vote_types(finalize(_parse(out, len(claims))), claims)
+        prompt = NORMALIZE_PROMPT.format(topic=topic, numbered_claims=_numbered(claims, 0, len(claims)))
+        return vote_types(finalize(await _normalize_call(prompt, llm, len(claims), 0, **kw)), claims)
     # 主张太多：两批各自归并，再合并一次
     half = (len(claims) + 1) // 2
     spans = ((0, half), (half, len(claims)))
-    outs = await asyncio.gather(*(llm.chat_json(NORMALIZE_PROMPT.format(
-        topic=topic, numbered_claims=_numbered(claims, start, end)), **kw) for start, end in spans))
-    parts = [_parse(out, end, offset=start) for out, (start, end) in zip(outs, spans)]
+    parts = list(await asyncio.gather(*(_normalize_call(NORMALIZE_PROMPT.format(
+        topic=topic, numbered_claims=_numbered(claims, start, end)), llm, end, start, **kw) for start, end in spans)))
     pool = parts[0].propositions + parts[1].propositions
     numbered = "\n".join(f"{i}. {p.text}" for i, p in enumerate(pool, 1))
     try:
-        out = await llm.chat_json(MERGE_PROMPT.format(topic=topic, numbered=numbered), **kw)
+        out = await llm.chat_json(MERGE_PROMPT.format(topic=topic, numbered=numbered), purpose="propositions",
+                                  max_tokens=3500, timeout=90, **kw)
         merged: list[Proposition] = []
         for item in (out.get("propositions") if isinstance(out, dict) else out) or []:
             if not isinstance(item, dict) or not str(item.get("text") or "").strip():
