@@ -266,7 +266,17 @@ class JudgePanel:
 
     async def judge(self, state: str, props: dict[str, str], topic_id: str | None = None) -> dict[str, Cell]:
         active = [j for j in self.judges if not j.disabled][:2]
-        results = await asyncio.gather(*(j.judge(state, props, topic_id) for j in active))
+        results = list(await asyncio.gather(*(j.judge(state, props, topic_id) for j in active)))
+        # 某个判官在这次请求里失效（如 451 后被停用）：立刻换下一个可用判官补判这个回答，不退化成单判官。
+        # 【实测】服务重启后停用状态清零，16 个回答同时打到 Jev，一轮就有 30 多个回答只剩一个判官。
+        for i, (j, r) in enumerate(zip(active, results)):
+            if r or not j.disabled:
+                continue
+            spare = next((x for x in self.judges if not x.disabled and x not in active), None)
+            if spare is None:
+                break
+            active[i] = spare
+            results[i] = await spare.judge(state, props, topic_id)
         cells: dict[str, Cell] = {}
         for pid in props:
             verdicts = [r.get(pid) for r in results]

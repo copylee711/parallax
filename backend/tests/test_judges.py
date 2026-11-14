@@ -138,7 +138,7 @@ async def test_llm_judge_steps_in_when_decider_unavailable(settings, db, fake_sl
     panel = JudgePanel.from_settings(settings, db, llm=llm, transport=httpx.MockTransport(handler), sleep=fake_sleep)
     assert panel.available() == ["jev", "pplx"]          # 都可用时大模型不上场
     first = await panel.judge("x", {"p1": "a"})
-    assert first["p1"].raw == {"pplx": ["support", 0.9]} and not llm.calls   # 本次 jev 失败，单判官
+    assert first["p1"].raw == {"pplx": ["support", 0.9], "llm": ["support", 0.95]}   # jev 当场失效，llm 立刻补判
     second = await panel.judge("y", {"p1": "a"})
     assert panel.available() == ["pplx", "llm"]
     assert second["p1"].label == "support" and second["p1"].raw == {"pplx": ["support", 0.9], "llm": ["support", 0.95]}
