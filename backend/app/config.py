@@ -59,7 +59,7 @@ class Settings:
     zhihu_interval: float = 0.6
     zhihu_base: str = "https://developer.zhihu.com"
     judge_concurrency: int = 6
-    llm_concurrency: int = 8
+    llm_concurrency: int = 16  # 02 §L：8 时抽主张与大模型判官排队明显
     extra: dict = field(default_factory=dict)
 
 

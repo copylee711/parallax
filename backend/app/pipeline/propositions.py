@@ -1,6 +1,7 @@
 """阶段 C：把主张归并为议题级规范命题。见 docs/design/02-流水线与提示词.md §C 与 §F。"""
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import dataclass, field
 
@@ -10,7 +11,7 @@ from .claims import TYPES, Claim
 
 MAX_PROPS = 18
 MIN_PROPS = 8
-BATCH_CLAIMS = 300
+BATCH_CLAIMS = 450
 PROP_MAX_LEN = 36
 
 NORMALIZE_PROMPT = """议题：{topic}
@@ -124,10 +125,10 @@ async def normalize(topic: str, claims: list[Claim], llm: LLMClient, *, topic_id
         return vote_types(finalize(_parse(out, len(claims))), claims)
     # 主张太多：两批各自归并，再合并一次
     half = (len(claims) + 1) // 2
-    parts: list[Normalized] = []
-    for start, end in ((0, half), (half, len(claims))):
-        out = await llm.chat_json(NORMALIZE_PROMPT.format(topic=topic, numbered_claims=_numbered(claims, start, end)), **kw)
-        parts.append(_parse(out, end, offset=start))
+    spans = ((0, half), (half, len(claims)))
+    outs = await asyncio.gather(*(llm.chat_json(NORMALIZE_PROMPT.format(
+        topic=topic, numbered_claims=_numbered(claims, start, end)), **kw) for start, end in spans))
+    parts = [_parse(out, end, offset=start) for out, (start, end) in zip(outs, spans)]
     pool = parts[0].propositions + parts[1].propositions
     numbered = "\n".join(f"{i}. {p.text}" for i, p in enumerate(pool, 1))
     try:

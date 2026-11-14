@@ -122,15 +122,18 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         await emit("camps", {"camps": analysis.camps, "sample_ok": analysis.sample_ok})
         await stage("camps", "done")
 
+        # 主图先出（02 §L）：分歧先用命题原文作标题，命名与论证随后补上
+        common = dict(topic_id=topic_id, question=question, source=source, created_at=created_at,
+                      retrieval=retrieval, relevant=relevant, claims=claims, norm=norm, labels=labels, analysis=analysis)
+        draft = build_result(finished_at=int(time.time()), naming={}, **common)
+        await emit("partial", {"consensus": draft["consensus"], "cruxes": draft["cruxes"]})
+
         # E1 命名与论证 + 组装
         await stage("compose", "start")
         prop_text = {p.id: p.text for p in norm.propositions}
         naming = await name_and_argue(question, analysis, prop_text, retrieval.answers, s.llm,
                                       topic_id=topic_id, session=session)
-        result = build_result(topic_id=topic_id, question=question, source=source, created_at=created_at,
-                              finished_at=int(time.time()), retrieval=retrieval, relevant=relevant, claims=claims,
-                              norm=norm, labels=labels, analysis=analysis, naming=naming)
-        await emit("partial", {"consensus": result["consensus"], "cruxes": result["cruxes"]})
+        result = build_result(finished_at=int(time.time()), naming=naming, **common)
         await stage("compose", "done")
         return result
     except QuotaExhausted as e:

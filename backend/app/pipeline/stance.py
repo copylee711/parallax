@@ -9,7 +9,7 @@ from ..db import Database
 from .propositions import Proposition
 
 # 判官客户端内部已按判官限制并发；这里再限制同时在途的回答数，避免一次排上几百个请求
-ANSWER_CONCURRENCY = 6
+ANSWER_CONCURRENCY = 16  # 02 §L：6 时大模型判官成为瓶颈
 
 
 async def judge_matrix(texts: dict[str, str], props: list[Proposition], panel: JudgePanel, *,
