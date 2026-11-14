@@ -113,7 +113,7 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         await stage("camps", "start")
         meta = {cid: AnswerMeta(cid, retrieval.answers[cid].authority, retrieval.answers[cid].votes) for cid in relevant}
         prop_ids = [p.id for p in norm.propositions]
-        analysis = analyze(relevant, prop_ids, labels, conf, meta)
+        analysis = analyze(relevant, prop_ids, labels, conf, meta, {p.id: p.text for p in norm.propositions})
         for cid, camp in analysis.answer_camp.items():
             s.db.execute("UPDATE answers SET camp=? WHERE topic_id=? AND content_id=?", (camp, topic_id, cid))
         for pid, st in analysis.props.items():

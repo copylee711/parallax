@@ -87,8 +87,7 @@ def test_build_result_matches_contract():
     crux = next(c for c in r["cruxes"] if c["proposition"] == "p2")
     assert crux["question"] == "分歧吗？" and crux["kind"] == "value" and crux["check"] is None
     assert {s["argument"] for s in crux["sides"]} == {"因为甲", "因为乙"}
-    other = next(c for c in r["cruxes"] if c["proposition"] == "p3")
-    assert other["question"] == "另一分歧"                     # 模型没给时用命题原文兜底
+    assert [c["proposition"] for c in r["cruxes"]] == ["p2"]   # p3 是 p2 的否定，去重
     a0 = next(a for a in r["answers"] if a["id"] == "L0")
     assert a0["stances"] == {"p1": 1, "p2": 1, "p3": -1} and a0["x"] is not None
     assert len(a0["excerpt"]) <= 160
@@ -106,6 +105,7 @@ def test_build_result_without_naming_has_fallback_labels():
                      retrieval=Retrieval(["q"], answers, [], stop_reason="stalled"), relevant=list(answers),
                      claims=[], norm=norm, labels=labels, analysis=analysis, naming={})
     assert [c["label"] for c in r["camps"]] == ["第一方", "第二方"]
+    assert r["cruxes"][0]["question"] == r["cruxes"][0]["proposition"]   # 模型没给疑问句时用命题原文兜底
 
 
 def test_keyword_filter():

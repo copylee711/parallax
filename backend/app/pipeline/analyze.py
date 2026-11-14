@@ -1,6 +1,7 @@
 """阶段 E：阵营、共识与分歧（纯计算，不调外部服务）。见 docs/design/02-流水线与提示词.md §E。"""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -20,6 +21,10 @@ MAX_CONSENSUS = 5
 MAX_CRUXES = 5
 REPS_PER_SIDE = 3
 VALUE = {"support": 1, "oppose": -1}
+REDUNDANT_OVERLAP = 5         # 两条命题至少有这么多回答同时表态，才判断是否重复
+REDUNDANT_AGREEMENT = 0.8     # 共同表态者里立场同向（或反向）的比例
+REDUNDANT_TEXT = 0.3          # 两条命题文字的二字片段重合度（Jaccard）
+# 两个条件同时满足才算同一个分歧。只看立场相关不行：阵营本来就是按主要分歧划的，几条主要分歧必然高度相关。
 
 
 @dataclass
@@ -109,9 +114,37 @@ def camp_axis(X: np.ndarray, C: np.ndarray) -> np.ndarray:
     return (proj - lo) / (hi - lo) if hi > lo else np.full(len(X), 0.5)
 
 
+def bigram_jaccard(a: str, b: str) -> float:
+    def grams(t: str) -> set[str]:
+        t = re.sub(r"[^\w]", "", t)
+        return {t[i:i + 2] for i in range(len(t) - 1)}
+    A, B = grams(a), grams(b)
+    return len(A & B) / len(A | B) if A | B else 0.0
+
+
+def dedupe_redundant(ranked: list[str], prop_ids: list[str], S: np.ndarray, texts: dict[str, str] | None = None) -> list[str]:
+    """去掉与排名更靠前的命题实为同一分歧的命题（互为否定或换个说法）。【实测】归并阶段会漏合并互为否定的命题。
+    texts 为 None 时只看立场相关（仅供测试）。"""
+    kept: list[str] = []
+    for pid in ranked:
+        col = S[:, prop_ids.index(pid)]
+        dup = False
+        for k in kept:
+            other = S[:, prop_ids.index(k)]
+            both = (col != 0) & (other != 0)
+            if (both.sum() >= REDUNDANT_OVERLAP and abs((col[both] * other[both]).mean()) >= REDUNDANT_AGREEMENT
+                    and (texts is None or bigram_jaccard(texts[pid], texts[k]) >= REDUNDANT_TEXT)):
+                dup = True
+                break
+        if not dup:
+            kept.append(pid)
+    return kept
+
+
 def analyze(answer_ids: list[str], prop_ids: list[str], labels: dict[str, dict[str, str]],
             confidence: dict[str, dict[str, float]] | None = None,
-            meta: dict[str, AnswerMeta] | None = None) -> Analysis:
+            meta: dict[str, AnswerMeta] | None = None, texts: dict[str, str] | None = None) -> Analysis:
+    """texts：命题文本，用于分歧去重；不给时去重只看立场相关。"""
     """labels: content_id -> {proposition_id -> support|oppose|none|uncertain}。"""
     confidence = confidence or {}
     meta = meta or {}
@@ -175,7 +208,7 @@ def analyze(answer_ids: list[str], prop_ids: list[str], labels: dict[str, dict[s
         consensus = sorted(cand, key=lambda p: -props[p]["bridging"])[:MAX_CONSENSUS]
         cand = [p for p, st in props.items() if p not in consensus and st["divisiveness"] is not None
                 and st["stated_by"] >= MIN_STATED_FOR_KIND and st["divisiveness"] >= CRUX_DIVISIVENESS]
-        crux_ids = sorted(cand, key=lambda p: -props[p]["divisiveness"])[:MAX_CRUXES]
+        crux_ids = dedupe_redundant(sorted(cand, key=lambda p: -props[p]["divisiveness"]), prop_ids, S, texts)[:MAX_CRUXES]
 
     def rank(i: int, pid: str) -> tuple:
         a = answer_ids[i]

@@ -1,6 +1,6 @@
 import numpy as np
 
-from app.pipeline.analyze import AnswerMeta, analyze, camp_axis, silhouette
+from app.pipeline.analyze import AnswerMeta, analyze, bigram_jaccard, camp_axis, dedupe_redundant, silhouette
 
 PROPS = ["p1", "p2", "p3", "p4", "p5"]
 
@@ -31,7 +31,7 @@ def test_two_camps_consensus_and_crux():
     c2 = [x for k, x in a.answer_x.items() if a.answer_camp[k] == "c2"]
     assert max(c1) < min(c2)
     assert a.consensus == ["p1"]
-    assert {c["proposition"] for c in a.cruxes} == {"p2", "p3"}
+    assert [c["proposition"] for c in a.cruxes] == ["p2"]     # p3 与 p2 立场完全反向，算同一个分歧
     assert a.props["p2"]["divisiveness"] == 2.0
     # p4 只有一个阵营里 2 人表态：不参与桥接与分歧
     assert a.props["p4"]["bridging"] is None and a.props["p4"]["divisiveness"] is None
@@ -90,3 +90,32 @@ def test_silhouette_and_axis_basics():
     assert silhouette(X, lab) > 0.9
     xs = camp_axis(X, np.array([[0, 0.05], [5, 5.05]]))
     assert xs.min() == 0 and xs.max() == 1 and xs[0] < xs[2]
+
+
+def test_negated_duplicate_crux_is_dropped():
+    ids, labels, meta = two_camps()
+    for k in ids:  # p5 恰好是 p2 的否定
+        labels[k]["p5"] = "oppose" if labels[k]["p2"] == "support" else "support"
+    a = analyze(ids, PROPS, labels, meta=meta)
+    cr = [c["proposition"] for c in a.cruxes]
+    assert "p2" in cr and "p5" not in cr and "p3" not in cr   # p3 与 p2 也完全反向
+
+
+def test_dedupe_keeps_unrelated():
+    S = np.array([[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 1], [-1, -1]], dtype=float)
+    assert dedupe_redundant(["a", "b"], ["a", "b"], S) == ["a", "b"]
+
+
+def test_correlated_but_different_cruxes_are_kept_when_texts_differ():
+    ids, labels, meta = two_camps()
+    texts = {"p1": "共识", "p2": "有经济能力的年轻人应尽早买房", "p3": "中国房价未来更可能下跌", "p4": "x", "p5": "y"}
+    a = analyze(ids, PROPS, labels, meta=meta, texts=texts)
+    assert {c["proposition"] for c in a.cruxes} == {"p2", "p3"}
+    texts["p3"] = "有经济能力的年轻人不应尽早买房"
+    a = analyze(ids, PROPS, labels, meta=meta, texts=texts)
+    assert [c["proposition"] for c in a.cruxes] == ["p2"]
+
+
+def test_bigram_jaccard():
+    assert bigram_jaccard("程序员35岁危机是行业普遍现象", "程序员35岁危机并不普遍存在") > 0.3
+    assert bigram_jaccard("有经济能力的年轻人应尽早买房", "中国房价未来更可能下跌或长期下行") == 0
