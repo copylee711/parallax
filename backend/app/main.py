@@ -17,6 +17,7 @@ from . import hot as hotmod
 from .config import REPO_DIR, load_settings
 from .orchestrator import Orchestrator
 from .sensitive import check as sensitive_check
+from .sensitive import keyword_hit
 from .services import Services
 
 log = logging.getLogger("chengling")
@@ -33,6 +34,8 @@ PER_IP_DAY, PER_IP_MINUTE = 5, 1
 PAGE = 20
 STATUS_CODE = {"bad_request": 400, "not_found": 404, "rate_limited": 429, "quota_exhausted": 503,
                "upstream_failed": 503, "internal": 500}
+
+BLOCKED = "这个话题暂不支持。"
 
 
 class ApiError(Exception):
@@ -123,8 +126,8 @@ async def create_topic(request: Request):
     question = " ".join(str((body or {}).get("question") or "").split())
     if not QUESTION_MIN <= len(question) <= QUESTION_MAX:
         raise ApiError("bad_request", f"问题长度要在 {QUESTION_MIN} 到 {QUESTION_MAX} 个字之间。")
-    if not (await sensitive_check(question, s.judges)).allowed:
-        raise ApiError("bad_request", "这个话题暂不支持。")
+    if keyword_hit(question):
+        raise ApiError("bad_request", BLOCKED)
     reuse = orch.find_reusable(question)
     if reuse:
         return ok(reuse)
@@ -136,7 +139,11 @@ async def create_topic(request: Request):
     if not st.get("accepting"):
         raise ApiError("quota_exhausted", "今天的分析额度用完了，先看看这些已经画好的。")
     app_.state.limiter.record(ip)
-    return ok(orch.submit(question, source="user"))
+    async def precheck():
+        # 模型审核要几秒（判官 451 时还要换一个），放进后台任务，提交接口立刻返回
+        return None if (await sensitive_check(question, s.judges)).allowed else BLOCKED
+
+    return ok(orch.submit(question, source="user", precheck=precheck))
 
 
 def _topic_row(orch: Orchestrator, topic_id: str):

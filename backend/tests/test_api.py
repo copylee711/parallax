@@ -115,6 +115,22 @@ async def test_validation_sensitive_and_quota(client_factory):
     assert (await c.get("/api/topics/t_nope")).status_code == 404
 
 
+async def test_model_sensitive_check_runs_in_background(client_factory):
+    class Judges:
+        async def noul(self, text, question, *, purpose):
+            await asyncio.sleep(0.05)
+            return 0.9 if "敏感" in text else 0.1
+
+    c, orch = client_factory(make_runner())
+    orch.s.judges = Judges()
+    r = await c.post("/api/topics", json={"question": "一个敏感话题"})
+    assert r.status_code == 200 and r.json()["data"]["status"] == "queued"   # 不等模型审核
+    tid = r.json()["data"]["topic_id"]
+    await orch.wait(tid)
+    got = (await c.get(f"/api/topics/{tid}")).json()["data"]
+    assert got["status"] == "failed" and got["error"] == {"code": "blocked", "message": "这个话题暂不支持。"}
+
+
 async def test_answers_filter_by_proposition_and_stance(client_factory):
     c, orch = client_factory(make_runner())
     tid = (await c.post("/api/topics", json={"question": "议题丙"})).json()["data"]["topic_id"]

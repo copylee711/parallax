@@ -207,7 +207,7 @@ class ZhihuClient:
         self.db.cache_put(ck, items, 3600)
         return items
 
-    async def quota(self, max_age: float = 60.0) -> list[dict]:
+    async def quota(self, max_age: float = 300.0) -> list[dict]:
         """每个密钥的官方额度。查询本身不消耗额度；结果缓存 max_age 秒。"""
         now = time.monotonic()
         if self._quota_cache and now - self._quota_cache[0] < max_age:
