@@ -1,0 +1,384 @@
+// 星图场景（05 §1、§4）：每个回答一颗星；同阵营的星聚成行星；没归入阵营的是星尘。
+// 场景只认"幕"（stage），每一幕给出星的位置、颜色、亮度与镜头，帧循环里缓动过去。
+import * as THREE from 'three'
+import type { Answer, Topic } from '../api'
+
+export type Stage =
+  | { kind: 'verdict' }
+  | { kind: 'planets' }
+  | { kind: 'consensus'; prop: string }
+  | { kind: 'crux'; prop: string }
+  | { kind: 'time' }
+  | { kind: 'explore' }
+
+export const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
+const SUP = new THREE.Color('#3fb950')
+const OPP = new THREE.Color('#f85149')
+const DUST = new THREE.Color('#8b949e')
+const WHITE = new THREE.Color('#f0f6fc')
+
+function rand(seed: string) {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619)
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507)
+    h = Math.imul(h ^ (h >>> 13), 3266489909)
+    return ((h ^= h >>> 16) >>> 0) / 4294967296
+  }
+}
+function gauss(r: () => number) {
+  return Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(2 * Math.PI * r())
+}
+
+const VERT = `
+attribute float size; attribute float alpha; attribute vec3 tint;
+varying vec3 vTint; varying float vAlpha;
+uniform float uScale;
+void main() {
+  vTint = tint; vAlpha = alpha;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = size * uScale / -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`
+const FRAG = `
+varying vec3 vTint; varying float vAlpha;
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  float core = smoothstep(0.2, 0.12, d);
+  float halo = exp(-d * d * 30.0) * 0.45;
+  float a = (core + halo) * vAlpha;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(vTint, a);
+}`
+
+export interface Hover { index: number; answer: Answer; x: number; y: number }
+
+export class StarScene {
+  readonly answers: Answer[]
+  readonly campIndex: Map<string, number>
+  readonly centers: THREE.Vector3[] = []
+  readonly years: number[] = []
+  private renderer: THREE.WebGLRenderer
+  private scene = new THREE.Scene()
+  private camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200)
+  private n: number
+  private pos: Float32Array
+  private planetPos: Float32Array
+  private timePos: Float32Array
+  private col: Float32Array
+  private colT: Float32Array
+  private alpha: Float32Array
+  private alphaT: Float32Array
+  private size: Float32Array
+  private sizeT: Float32Array
+  private geo = new THREE.BufferGeometry()
+  private mat: THREE.ShaderMaterial
+  private points: THREE.Points
+  private orbits: THREE.Line[] = []
+  private bridge: THREE.Line | null = null
+  private bridgeDot: THREE.Mesh | null = null
+  private bridgeCurve: THREE.QuadraticBezierCurve3 | null = null
+  private fault: THREE.LineSegments
+  private layout: 'planet' | 'time' = 'planet'
+  private cam = { theta: 0.2, phi: 1.2, dist: 13, tx: 0, ty: 0 }
+  private camT = { ...this.cam }
+  private fade = { orbit: 0, bridge: 0, fault: 0 }
+  private fadeT = { ...this.fade }
+  private stage: Stage = { kind: 'verdict' }
+  private timer = new THREE.Timer()
+  private glows: THREE.Sprite[] = []
+  private ro: ResizeObserver
+  private raycaster = new THREE.Raycaster()
+  private pointer = new THREE.Vector2(9, 9)
+  private drag: { x: number; y: number; theta: number; phi: number } | null = null
+  readonly yearRange: [number, number]
+  onHover: (h: Hover | null) => void = () => {}
+  onPick: (a: Answer) => void = () => {}
+
+  private canvas: HTMLCanvasElement
+
+  constructor(canvas: HTMLCanvasElement, topic: Topic) {
+    this.canvas = canvas
+    this.answers = topic.answers
+    this.n = this.answers.length
+    this.campIndex = new Map(topic.camps.map((c, i) => [c.id, i]))
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+
+    // 行星中心：两个阵营左右各一，多于两个绕成一圈
+    const k = topic.camps.length
+    topic.camps.forEach((_, i) => {
+      if (k <= 2) this.centers.push(new THREE.Vector3(k === 1 ? 0 : i === 0 ? -2.8 : 2.8, 0, 0))
+      else { const a = (i / k) * Math.PI * 2; this.centers.push(new THREE.Vector3(Math.cos(a) * 3.6, 0, Math.sin(a) * 3.6)) }
+    })
+    const radius = topic.camps.map(c => 0.55 + 0.16 * Math.sqrt(c.size))
+
+    for (const a of this.answers) this.years.push(new Date(a.created_at * 1000).getFullYear())
+    const y0 = Math.min(...this.years), y1 = Math.max(...this.years)
+    this.yearRange = [y0, y1]
+
+    const n = this.n
+    this.pos = new Float32Array(n * 3); this.planetPos = new Float32Array(n * 3); this.timePos = new Float32Array(n * 3)
+    this.col = new Float32Array(n * 3); this.colT = new Float32Array(n * 3)
+    this.alpha = new Float32Array(n); this.alphaT = new Float32Array(n)
+    this.size = new Float32Array(n); this.sizeT = new Float32Array(n)
+    this.answers.forEach((a, i) => {
+      const r = rand(a.id)
+      const ci = a.camp != null ? this.campIndex.get(a.camp) : undefined
+      let p: THREE.Vector3
+      if (ci !== undefined) {
+        const c = this.centers[ci], R = radius[ci] * 0.4
+        p = new THREE.Vector3(c.x + gauss(r) * R, c.y + gauss(r) * R * 0.8, c.z + gauss(r) * R)
+      } else {
+        // 星尘：散在行星之间的一条宽带里
+        const ang = r() * Math.PI * 2, rad = 1.5 + r() * 5
+        p = new THREE.Vector3(Math.cos(ang) * rad, gauss(r) * 0.5, Math.sin(ang) * rad * 0.6)
+      }
+      p.toArray(this.planetPos, i * 3)
+      // 光年：越早越靠左，按阵营分上下
+      const tx = y1 === y0 ? 0 : -5 + ((this.years[i] - y0) / (y1 - y0)) * 10
+      const lane = ci === undefined ? 0 : (ci === 0 ? 1.4 : ci === 1 ? -1.4 : (ci - 1.5) * 1.4)
+      new THREE.Vector3(tx + (r() - 0.5) * 0.5, lane + gauss(r) * 0.32, gauss(r) * 0.5).toArray(this.timePos, i * 3)
+      this.size[i] = this.sizeT[i] = this.baseSize(a)
+    })
+    this.pos.set(this.planetPos)
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3))
+    this.geo.setAttribute('tint', new THREE.BufferAttribute(this.col, 3))
+    this.geo.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1))
+    this.geo.setAttribute('size', new THREE.BufferAttribute(this.size, 1))
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, uniforms: { uScale: { value: 1 } },
+    })
+    this.points = new THREE.Points(this.geo, this.mat)
+    this.scene.add(this.points)
+    this.raycaster.params.Points = { threshold: 0.14 }
+
+    this.addBackdrop()
+    this.centers.forEach((c, i) => {
+      const curve = new THREE.EllipseCurve(0, 0, radius[i] * 1.5, radius[i] * 1.5)
+      const g = new THREE.BufferGeometry().setFromPoints(curve.getPoints(96).map(p => new THREE.Vector3(p.x, 0, p.y)))
+      const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: CAMP_COLORS[i % 4], transparent: true, opacity: 0 }))
+      line.position.copy(c)
+      line.rotation.x = 0.25
+      this.orbits.push(line)
+      this.scene.add(line)
+      const glow = this.glow(CAMP_COLORS[i % 4], radius[i])
+      glow.position.copy(c)
+      this.glows.push(glow)
+      this.scene.add(glow)
+    })
+    if (this.centers.length >= 2) {
+      const a = this.centers[0], b = this.centers[1]
+      this.bridgeCurve = new THREE.QuadraticBezierCurve3(a, new THREE.Vector3((a.x + b.x) / 2, 2.6, (a.z + b.z) / 2), b)
+      this.bridge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(this.bridgeCurve.getPoints(80)),
+        new THREE.LineBasicMaterial({ color: 0xf0f6fc, transparent: true, opacity: 0 }))
+      this.scene.add(this.bridge)
+      this.bridgeDot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }))
+      this.scene.add(this.bridgeDot)
+    }
+    // 断层：两颗行星之间一道竖直的折线
+    const fp: THREE.Vector3[] = []
+    const fr = rand('fault')
+    for (let y = -2.2; y < 2.2; y += 0.22) {
+      fp.push(new THREE.Vector3((fr() - 0.5) * 0.12, y, 0), new THREE.Vector3((fr() - 0.5) * 0.12, y + 0.22, 0))
+    }
+    this.fault = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(fp),
+      new THREE.LineBasicMaterial({ color: 0xf0f6fc, transparent: true, opacity: 0 }))
+    this.scene.add(this.fault)
+
+    this.setStage({ kind: 'verdict' })
+    this.alpha.set(this.alphaT); this.col.set(this.colT)
+
+    this.ro = new ResizeObserver(() => this.resize())
+    this.ro.observe(canvas)
+    this.resize()
+    canvas.addEventListener('pointermove', this.move)
+    canvas.addEventListener('pointerdown', this.down)
+    window.addEventListener('pointerup', this.up)
+    canvas.addEventListener('pointerleave', this.leave)
+    this.renderer.setAnimationLoop(() => this.tick())
+  }
+
+  private addBackdrop() {
+    // 远处的背景星：很暗、很小，只是让画面有纵深
+    const r = rand('sky'), m = 900, p = new Float32Array(m * 3)
+    for (let i = 0; i < m; i++) {
+      const th = r() * Math.PI * 2, ph = Math.acos(2 * r() - 1), d = 40 + r() * 40
+      p[i * 3] = d * Math.sin(ph) * Math.cos(th); p[i * 3 + 1] = d * Math.cos(ph); p[i * 3 + 2] = d * Math.sin(ph) * Math.sin(th)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3))
+    this.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8b949e, size: 1.2, sizeAttenuation: false, transparent: true, opacity: 0.5 })))
+  }
+
+  private baseSize(a: Answer) { return 120 + 40 * Math.log10(1 + a.votes) }
+
+  /** 行星的大气：一团很淡的阵营色光晕，让一簇星读起来像一颗星球 */
+  private glow(color: string, r: number) {
+    const c = document.createElement('canvas')
+    c.width = c.height = 128
+    const g = c.getContext('2d')!
+    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+    grad.addColorStop(0, color); grad.addColorStop(0.35, color + '66'); grad.addColorStop(1, color + '00')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 128, 128)
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
+    }))
+    s.scale.setScalar(r * 3)
+    return s
+  }
+
+  private campColor(i: number) {
+    const ci = this.answers[i].camp != null ? this.campIndex.get(this.answers[i].camp!) : undefined
+    return ci === undefined ? DUST : new THREE.Color(CAMP_COLORS[ci % 4])
+  }
+
+  setStage(s: Stage) {
+    this.stage = s
+    const free = (i: number) => this.answers[i].camp == null || !this.campIndex.has(this.answers[i].camp!)
+    for (let i = 0; i < this.n; i++) {
+      let c = this.campColor(i), a = 1, sz = this.baseSize(this.answers[i])
+      const st = 'prop' in s ? this.answers[i].stances[s.prop] : undefined
+      switch (s.kind) {
+        case 'verdict': a = free(i) ? 0.18 : 0.4; break
+        case 'planets': case 'explore': case 'time': a = free(i) ? 0.35 : 1; break
+        case 'consensus':
+          if (st === 1) { c = WHITE; sz *= 1.35 } else a = 0.16
+          break
+        case 'crux':
+          if (st === 1) { c = SUP; sz *= 1.35 } else if (st === -1) { c = OPP; sz *= 1.35 } else a = 0.12
+          break
+      }
+      c.toArray(this.colT, i * 3)
+      this.alphaT[i] = a
+      this.sizeT[i] = sz
+    }
+    this.layout = s.kind === 'time' ? 'time' : 'planet'
+    const two = this.centers.length >= 2
+    this.fadeT = {
+      orbit: s.kind === 'planets' || s.kind === 'explore' ? 0.28 : s.kind === 'verdict' ? 0.1 : s.kind === 'time' ? 0 : 0.08,
+      bridge: s.kind === 'consensus' && two ? 0.7 : 0,
+      fault: s.kind === 'crux' && two ? 0.35 : 0,
+    }
+    const cams: Record<Stage['kind'], typeof this.cam> = {
+      verdict: { theta: 0.5, phi: 1.05, dist: 15, tx: 0, ty: 0 },
+      planets: { theta: 0.15, phi: 1.2, dist: 11.5, tx: 0, ty: 0 },
+      consensus: { theta: -0.1, phi: 1.3, dist: 11, tx: 0, ty: 0.6 },
+      crux: { theta: 0, phi: 1.45, dist: 10.5, tx: 0, ty: 0 },
+      time: { theta: 0, phi: 1.5, dist: 14, tx: 0, ty: 0 },
+      explore: { theta: 0.35, phi: 1.15, dist: 12, tx: 0, ty: 0 },
+    }
+    this.camT = { ...cams[s.kind] }
+  }
+
+  /** 世界坐标 → 画布像素，给 HTML 标签定位 */
+  project(v: THREE.Vector3) {
+    const p = v.clone().project(this.camera)
+    return { x: (p.x + 1) / 2 * this.canvas.clientWidth, y: (1 - p.y) / 2 * this.canvas.clientHeight, behind: p.z > 1 }
+  }
+
+  /** 时间轴刻度的世界坐标 */
+  yearAnchor(year: number) {
+    const [y0, y1] = this.yearRange
+    return new THREE.Vector3(y1 === y0 ? 0 : -5 + ((year - y0) / (y1 - y0)) * 10, -2.6, 0)
+  }
+
+  private move = (e: PointerEvent) => {
+    const r = this.canvas.getBoundingClientRect()
+    this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+    if (this.drag) {
+      this.camT.theta = this.drag.theta - (e.clientX - this.drag.x) * 0.006
+      this.camT.phi = THREE.MathUtils.clamp(this.drag.phi - (e.clientY - this.drag.y) * 0.004, 0.5, 1.6)
+    }
+  }
+  private down = (e: PointerEvent) => {
+    if (this.stage.kind !== 'explore') return
+    this.drag = { x: e.clientX, y: e.clientY, theta: this.camT.theta, phi: this.camT.phi }
+  }
+  private up = (e: PointerEvent) => {
+    const d = this.drag
+    this.drag = null
+    if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4 && this.hovered >= 0) this.onPick(this.answers[this.hovered])
+  }
+  private leave = () => { this.pointer.set(9, 9) }
+  private hovered = -1
+
+  private resize() {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight
+    if (!w || !h) return
+    this.renderer.setSize(w, h, false)
+    this.camera.aspect = w / h
+    const panel = w > 760 ? Math.min(520, w * 0.42) : 0
+    this.camera.setViewOffset(w, h, -panel / 2, 0, w, h)
+    this.camera.updateProjectionMatrix()
+    this.mat.uniforms.uScale.value = h * this.renderer.getPixelRatio() / 900
+  }
+
+  private tick() {
+    this.timer.update()
+    const t = this.timer.getElapsed()
+    const target = this.layout === 'time' ? this.timePos : this.planetPos
+    const k = 0.06
+    for (let i = 0; i < this.n * 3; i++) {
+      this.pos[i] += (target[i] - this.pos[i]) * k
+      this.col[i] += (this.colT[i] - this.col[i]) * 0.08
+    }
+    for (let i = 0; i < this.n; i++) {
+      this.alpha[i] += (this.alphaT[i] - this.alpha[i]) * 0.08
+      this.size[i] += (this.sizeT[i] - this.size[i]) * 0.08
+    }
+    for (const name of ['position', 'tint', 'alpha', 'size']) this.geo.getAttribute(name).needsUpdate = true
+    this.geo.computeBoundingSphere()
+
+    // 行星缓慢自转（时间幕不转）
+    if (this.layout === 'planet' && !this.drag) this.points.rotation.y = Math.sin(t * 0.08) * 0.12
+    else this.points.rotation.y *= 0.95
+
+    for (const key of ['orbit', 'bridge', 'fault'] as const) this.fade[key] += (this.fadeT[key] - this.fade[key]) * 0.06
+    for (const o of this.orbits) (o.material as THREE.LineBasicMaterial).opacity = this.fade.orbit
+    for (const g of this.glows) g.material.opacity = this.fade.orbit * 0.55
+    if (this.bridge && this.bridgeDot && this.bridgeCurve) {
+      (this.bridge.material as THREE.LineBasicMaterial).opacity = this.fade.bridge
+      this.bridgeCurve.getPoint((t * 0.25) % 1, this.bridgeDot.position)
+      ;(this.bridgeDot.material as THREE.MeshBasicMaterial).opacity = this.fade.bridge
+    }
+    ;(this.fault.material as THREE.LineBasicMaterial).opacity = this.fade.fault * (0.75 + 0.25 * Math.sin(t * 3))
+
+    for (const key of ['theta', 'phi', 'dist', 'tx', 'ty'] as const) this.cam[key] += (this.camT[key] - this.cam[key]) * 0.04
+    if (this.stage.kind === 'verdict') this.camT.theta += 0.0012
+    const { theta, phi, dist, tx, ty } = this.cam
+    this.camera.position.set(tx + dist * Math.sin(phi) * Math.sin(theta), ty + dist * Math.cos(phi), dist * Math.sin(phi) * Math.cos(theta))
+    this.camera.lookAt(tx, ty, 0)
+
+    // 悬停：只在自由探索和时间幕里开
+    if (this.stage.kind === 'explore' || this.stage.kind === 'time') {
+      this.raycaster.setFromCamera(this.pointer, this.camera)
+      const hit = this.raycaster.intersectObject(this.points)[0]
+      const idx = hit?.index ?? -1
+      if (idx !== this.hovered) {
+        this.hovered = idx
+        if (idx < 0) this.onHover(null)
+        else {
+          const v = new THREE.Vector3().fromArray(this.pos, idx * 3).applyMatrix4(this.points.matrixWorld)
+          const p = this.project(v)
+          this.onHover({ index: idx, answer: this.answers[idx], x: p.x, y: p.y })
+        }
+      }
+      this.canvas.style.cursor = this.drag ? 'grabbing' : idx >= 0 ? 'pointer' : 'grab'
+    } else if (this.hovered >= 0) {
+      this.hovered = -1
+      this.onHover(null)
+      this.canvas.style.cursor = ''
+    }
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  dispose() {
+    this.renderer.setAnimationLoop(null)
+    this.ro.disconnect()
+    window.removeEventListener('pointerup', this.up)
+    this.renderer.dispose()
+  }
+}

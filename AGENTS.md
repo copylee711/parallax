@@ -12,6 +12,7 @@
 | `docs/design/02-流水线与提示词.md` | 改分析流水线、提示词、阈值之前 |
 | `docs/design/03-界面规格.md` | 做前端之前 |
 | `docs/design/04-开发排期与执行手册.md` | 决定做什么、砍什么之前；里程碑与出口标准在这里 |
+| `docs/design/05-主题PlanB-星图.md` | 星图主题提案（未定稿）；动视觉之前先看是否已定 |
 | `docs/devlog.md` | 每天结束时追加几行 |
 
 规格是唯一契约。改动行为先改对应规格，再改代码。规格之间冲突时：数据结构以编号小的为准，排期与取舍以编号大的为准。
@@ -30,7 +31,7 @@ backend/app/services.py      装配各客户端，API 与命令行共用
 backend/app/main.py          FastAPI 入口；存在 frontend/dist 时一并托管前端
 backend/app/cli.py           命令行：status / retrieve / judge-smoke
 backend/tests/               单元测试，全部用假传输层，不打真实接口
-frontend/                    Vue 3 + TypeScript + Vite；pages/ 页面，components/ 组件，lib/ 主图几何与分析进度状态
+frontend/                    Vue 3 + TypeScript + Vite；pages/ 页面，components/ 组件，lib/ 主图几何与分析进度状态；lab/ 主题 Plan B 原型（/lab/planb，见规格 05）
 deploy/                      Dockerfile、compose.yaml、deploy.sh
 training/                    自训立场小模型（M3）
 docs/                        设计规格与开发日志

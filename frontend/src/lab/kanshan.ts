@@ -1,0 +1,196 @@
+// 3D 刘看山（05 §5）：照官方三视图用基本几何体拼出来，不加载模型文件。
+// 身体是圆角柱，两只耳朵，大黑鼻子，两个小黑眼，细胳膊短腿，背后一个白尾巴。
+import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+
+export type Mood = 'idle' | 'wave' | 'point' | 'look' | 'sleep'
+
+export class Kanshan {
+  private renderer: THREE.WebGLRenderer
+  private scene = new THREE.Scene()
+  private camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50)
+  private root = new THREE.Group()     // 整体：跟随鼠标转向
+  private body = new THREE.Group()     // 身体：浮动、点头
+  private armL = new THREE.Group()
+  private armR = new THREE.Group()
+  private eyes: THREE.Mesh[] = []
+  private target = new THREE.Vector2()
+  private look = new THREE.Vector2()
+  private mood: Mood = 'idle'
+  private moodAt = 0
+  private nextBlink = 2
+  private timer = new THREE.Timer()
+  private now = 0
+  private ro: ResizeObserver
+  private onMove = (e: PointerEvent) => {
+    const r = this.canvas.getBoundingClientRect()
+    // 以小助手自己的位置为原点，算鼠标的方向
+    this.target.set(
+      THREE.MathUtils.clamp((e.clientX - (r.left + r.width / 2)) / 600, -1, 1),
+      THREE.MathUtils.clamp((e.clientY - (r.top + r.height / 2)) / 600, -1, 1),
+    )
+    if (this.mood === 'sleep') this.setMood('idle')
+    this.idleSince = this.now
+  }
+  private idleSince = 0
+
+  private canvas: HTMLCanvasElement
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    const key = new THREE.DirectionalLight(0xffffff, 1.4)
+    key.position.set(2, 3, 4)
+    this.scene.add(key)
+
+    this.camera.position.set(0, 0.2, 7.2)
+    this.camera.lookAt(0, -0.1, 0)
+    this.build()
+    this.scene.add(this.root)
+
+    this.ro = new ResizeObserver(() => this.resize())
+    this.ro.observe(canvas)
+    this.resize()
+    window.addEventListener('pointermove', this.onMove)
+    this.renderer.setAnimationLoop(() => this.tick())
+  }
+
+  private build() {
+    const white = new THREE.MeshPhysicalMaterial({ color: 0xf4f4f2, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.6 })
+    const black = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.62, metalness: 0, envMapIntensity: 0.35 })
+
+    // 身体：上窄下宽、顶部平的圆角柱，用旋转体画轮廓
+    const pts: THREE.Vector2[] = []
+    const prof: [number, number][] = [[0, -0.86], [0.38, -0.84], [0.56, -0.74], [0.63, -0.5], [0.62, -0.1],
+      [0.58, 0.35], [0.54, 0.62], [0.46, 0.8], [0.3, 0.88], [0, 0.9]]
+    for (const [x, y] of prof) pts.push(new THREE.Vector2(x, y))
+    const spline = new THREE.SplineCurve(pts)
+    const trunk = new THREE.Mesh(new THREE.LatheGeometry(spline.getPoints(40), 48), white)
+    trunk.scale.set(1, 1, 0.82)
+    this.body.add(trunk)
+
+    // 耳朵：竖起的短锥，尖头是圆的
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.34, 24, 1), white)
+      ear.scale.set(1, 1, 0.55)
+      ear.position.set(0.3 * s, 0.98, -0.06)
+      ear.rotation.z = -0.18 * s
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), white)   // 耳尖是圆的
+      tip.position.set(0.3 * s - 0.03 * s, 1.1, -0.06)
+      tip.scale.set(1, 1, 0.55)
+      this.body.add(tip)
+      this.body.add(ear)
+    }
+    // 鼻子与眼睛
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.27, 40, 24), black)
+    nose.scale.set(1, 0.92, 1)
+    nose.position.set(0, 0.28, 0.5)
+    this.body.add(nose)
+    for (const s of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), black)
+      eye.position.set(0.33 * s, 0.4, 0.42)
+      this.body.add(eye)
+      this.eyes.push(eye)
+    }
+    // 胳膊：从肩膀垂下的细管，手腕微微外翻；放在一个以肩为轴的组里，方便挥手
+    for (const [arm, s] of [[this.armL, -1], [this.armR, 1]] as const) {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.06 * s, -0.25, 0.02), new THREE.Vector3(0.1 * s, -0.55, 0.04),
+        new THREE.Vector3(0.14 * s, -0.68, 0.06),
+      ])
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.055, 10, false), black)
+      arm.add(tube)
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), black)
+      hand.scale.set(0.8, 1.1, 0.8)
+      hand.position.set(0.14 * s, -0.7, 0.06)
+      arm.add(hand)
+      arm.position.set(0.6 * s, 0.05, 0.02)
+      this.body.add(arm)
+    }
+    // 尾巴
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16), white)
+    tail.position.set(0, -0.55, -0.5)
+    this.body.add(tail)
+    this.root.add(this.body)
+
+    // 腿和脚（不随身体浮动，站在地上）
+    for (const s of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.32, 6, 14), black)
+      leg.position.set(0.24 * s, -1.08, 0)
+      this.root.add(leg)
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), black)
+      foot.scale.set(1, 0.6, 1.4)
+      foot.position.set(0.24 * s, -1.33, 0.07)
+      this.root.add(foot)
+    }
+    this.root.position.y = 0.25
+  }
+
+  setMood(m: Mood) {
+    this.mood = m
+    this.moodAt = this.now
+  }
+
+  private resize() {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight
+    if (!w || !h) return
+    this.renderer.setSize(w, h, false)
+    this.camera.aspect = w / h
+    this.camera.updateProjectionMatrix()
+  }
+
+  private tick() {
+    this.timer.update()
+    const t = this.now = this.timer.getElapsed()
+    const since = t - this.moodAt
+    // 一分钟没动静就打瞌睡
+    if (this.mood === 'idle' && t - this.idleSince > 60) this.setMood('sleep')
+
+    const sleeping = this.mood === 'sleep'
+    this.look.lerp(sleeping ? new THREE.Vector2(0, 0.6) : this.target, 0.06)
+    this.root.rotation.y = this.look.x * 0.7
+    this.body.rotation.x = this.look.y * 0.22
+    this.body.position.y = Math.sin(t * 1.6) * (sleeping ? 0.01 : 0.035)
+
+    // 眨眼；睡着时闭眼
+    let eyeY = 1
+    if (sleeping) eyeY = 0.15
+    else if (t > this.nextBlink) {
+      const k = (t - this.nextBlink) / 0.14
+      eyeY = k < 1 ? Math.abs(1 - 2 * k) * 0.9 + 0.1 : 1
+      if (k >= 1) this.nextBlink = t + 3 + Math.random() * 3
+    }
+    for (const e of this.eyes) e.scale.y = eyeY
+
+    // 胳膊
+    let rz = 0.08, rx = 0, lz = -0.08
+    if (this.mood === 'wave') {
+      rz = 2.5 + Math.sin(since * 12) * 0.35
+      if (since > 1.8) this.setMood('idle')
+    } else if (this.mood === 'point') {
+      rz = 1.7; rx = -0.6
+      if (since > 2.4) this.setMood('idle')
+    } else if (this.mood === 'look') {
+      rz = 2.2; lz = -2.2; rx = -0.9   // 两手举到眼前：像举着望远镜
+    } else {
+      rz += Math.sin(t * 1.6) * 0.03
+      lz -= Math.sin(t * 1.6) * 0.03
+    }
+    this.armR.rotation.z = THREE.MathUtils.lerp(this.armR.rotation.z, rz, 0.15)
+    this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, rx, 0.15)
+    this.armL.rotation.z = THREE.MathUtils.lerp(this.armL.rotation.z, lz, 0.15)
+    this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, this.mood === 'look' ? rx : 0, 0.15)
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  dispose() {
+    this.renderer.setAnimationLoop(null)
+    window.removeEventListener('pointermove', this.onMove)
+    this.ro.disconnect()
+    this.renderer.dispose()
+  }
+}

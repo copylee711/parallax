@@ -1,11 +1,16 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue'
 import AboutPage from './pages/AboutPage.vue'
 import HomePage from './pages/HomePage.vue'
 import TopicPage from './pages/TopicPage.vue'
 import { linkClick, route } from './router'
+
+const PlanB = defineAsyncComponent(() => import('./lab/PlanB.vue'))
 </script>
 
 <template>
+  <PlanB v-if="route.name === 'lab'" />
+  <template v-else>
   <header class="top">
     <div class="wrap bar">
       <a class="brand" href="/" @click="linkClick($event, '/')">横看成岭</a>
@@ -24,6 +29,7 @@ import { linkClick, route } from './router'
   <footer class="foot sans">
     <div class="wrap">数据来自知乎开放平台 · 内容由 AI 分析，可能有误 · 知乎黑客松 S3 参赛作品</div>
   </footer>
+  </template>
 </template>
 
 <style scoped>
