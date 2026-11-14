@@ -72,7 +72,8 @@ export const MAP_W = 1050
 const X0 = 100, XW = 850
 export const px = (x: number) => X0 + x * XW
 
-export interface MapPt { a: Answer; x: number; y: number; level: number }
+// free：分了阵营的议题里，表态太少、没归入任何一方的回答。画成空心点，不参与画山，否则会被误读成第三座山
+export interface MapPt { a: Answer; x: number; y: number; level: number; free: boolean }
 export interface MapLayout {
   W: number; H: number; YC: number; LABEL_H: number
   pts: MapPt[]
@@ -102,9 +103,10 @@ export function mapLayout(t: Topic, consensusCount: number, split: boolean): Map
       x: px(Math.max(0, Math.min(1, ax))) + gaussFrom(a.id + 'j') * 5,
       y: YC + Math.max(-2.2, Math.min(2.2, gaussFrom(a.id))) * 68,
       level: 0,
+      free: split && !a.camp,
     }
   })
-  const cs = contourDensity<MapPt>().x(d => d.x).y(d => d.y).weight(d => 1 + Math.log10(1 + d.a.votes))
+  const cs = contourDensity<MapPt>().x(d => d.x).y(d => d.y).weight(d => (d.free ? 0 : 1 + Math.log10(1 + d.a.votes)))
     .size([MAP_W, H]).bandwidth(40).thresholds(12)(raw)
   // 每个回答点落在它所在的最高一层等高线上，立体时跟着那一层抬起来
   for (const p of raw) {
