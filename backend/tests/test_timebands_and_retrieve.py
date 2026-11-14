@@ -58,3 +58,33 @@ def test_topic_id_is_stable_across_punctuation_and_spaces():
     assert norm_title("考研 还是 工作？") == norm_title("考研还是工作")
     assert topic_id_for("考研还是工作?") == topic_id_for(" 考研还是工作 ")
     assert topic_id_for("考研还是工作").startswith("t_")
+
+
+class FakeZhihu:
+    """每个 (检索式, 时间片) 返回 3 条新回答。"""
+
+    def __init__(self):
+        self.calls = []
+
+    async def search_meta(self, query, *, count, sort_by, ttl, topic_id):
+        self.calls.append((query, sort_by))
+        n = len(self.calls)
+        return [{"ContentID": f"{n}-{i}", "ContentType": "Answer", "ContentText": f"t{n}{i}", "CreateTime": 1_700_000_000}
+                for i in range(3)], False
+
+
+async def test_retrieve_resume_runs_extra_arms_only(db):
+    from app.pipeline.retrieve import retrieve
+    z = FakeZhihu()
+    first = await retrieve("议题", zhihu=z, llm=None, db=db, queries=["议题", "问法二"], max_answers=9)
+    assert len(first.answers) == 9 and first.stop_reason == "max_answers" and len(first.rounds) == 3
+    fresh = []
+
+    async def on_new(items):
+        fresh.extend(items)
+
+    more = await retrieve("议题", zhihu=z, llm=None, db=db, resume=first, extra_arms=2, on_new=on_new)
+    assert len(more.rounds) == 5 and len(more.answers) == 15 and len(fresh) == 6
+    assert len({r["arm"] for r in more.rounds}) == 5          # 不重跑已跑过的臂
+    assert more.answers["4-0"].arrival == 3
+    assert len(first.answers) == 9                            # 不改动原结果

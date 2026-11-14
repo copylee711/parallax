@@ -21,6 +21,7 @@ from .stance import judge_matrix, store_stances
 
 Emit = Callable[[str, dict], Awaitable[None]]
 MIN_RELEVANT = 8           # 相关回答太少就不画图
+BACKFILL_ARMS = 6          # 命题太少时回补的检索臂数（02 §C）
 ANSWER_EVENTS_PER_ROUND = 6  # 回答卡片事件节流
 
 STAGE_LABEL = {
@@ -86,7 +87,19 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         await stage("propositions", "start")
         claims = claims_in_order(results)
         norm = await normalize(question, claims, s.llm, topic_id=topic_id, session=session)
-        # TODO(M1)：命题少于 8 条时按 02 §C 回到检索再跑 6 个臂并重做 B、C（只回补 1 次）。暂未实现。
+        if len(norm.propositions) < MIN_PROPS:
+            # 02 §C：命题太少，回到检索再跑 6 个臂，对新回答抽主张，重做归并。只回补一次。
+            await stage("propositions", "done")
+            await stage("retrieve", "start")
+            retrieval = await retrieve(question, zhihu=s.zhihu, llm=s.llm, db=s.db, topic_id=topic_id, emit=emit,
+                                       on_new=on_new, resume=retrieval, extra_arms=BACKFILL_ARMS)
+            await stage("retrieve", "done")
+            results = await extractor.wait()
+            store_claims(s.db, topic_id, results)
+            relevant = [cid for cid in retrieval.answers if results.get(cid)]
+            await stage("propositions", "start")
+            claims = claims_in_order(results)
+            norm = await normalize(question, claims, s.llm, topic_id=topic_id, session=session)
         if len(norm.propositions) < 3:
             raise PipelineError("too_few", "回答里的观点太分散，归纳不出可以比较的命题。")
         store_propositions(s.db, topic_id, claims, norm)

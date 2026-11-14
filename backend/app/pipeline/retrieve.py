@@ -131,24 +131,43 @@ OnNew = Callable[[list[RetrievedAnswer]], Awaitable[None]]
 async def retrieve(topic: str, *, zhihu: ZhihuClient, llm: LLMClient, db: Database, topic_id: str | None = None,
                    queries: list[str] | None = None, max_answers: int = MAX_ANSWERS,
                    max_searches: int = MAX_SEARCHES, emit: Emit | None = None,
-                   on_new: OnNew | None = None) -> Retrieval:
-    """on_new：每个臂结束后收到本轮新增的回答，用于与抽主张流水式衔接。"""
+                   on_new: OnNew | None = None, resume: Retrieval | None = None,
+                   extra_arms: int = 0) -> Retrieval:
+    """on_new：每个臂结束后收到本轮新增的回答，用于与抽主张流水式衔接。
+
+    resume + extra_arms：回补检索（02 §C）。接着上次的结果，跳过已跑过的臂再跑最多 extra_arms 个；
+    此时不看回答数上限与停滞条件，搜索预算放宽 extra_arms 次。
+    """
     topic_id = topic_id or topic_id_for(topic)
-    queries = queries or await rewrite_queries(topic, llm, topic_id)
-    answers: dict[str, RetrievedAnswer] = {}
-    rounds: list[dict] = []
+    if resume is not None:
+        queries = resume.queries
+        answers = dict(resume.answers)
+        rounds = list(resume.rounds)
+        max_searches += extra_arms
+    else:
+        queries = queries or await rewrite_queries(topic, llm, topic_id)
+        answers, rounds = {}, []
+    done_arms = {r["arm"] for r in rounds}
     stop_reason = "exhausted"
+    ran = 0
     for arm in plan_arms(queries):
-        if len(answers) >= max_answers:
-            stop_reason = "max_answers"
+        if arm.name in done_arms:
+            continue
+        if resume is not None and ran >= extra_arms:
+            stop_reason = resume.stop_reason
             break
         if sum(1 for r in rounds if not r["cached"]) >= max_searches:
             stop_reason = "max_searches"
             break
-        recent_new = [r["new"] for r in rounds[-STALL_WINDOW:]]
-        if len(rounds) >= 6 and len(recent_new) == STALL_WINDOW and sum(recent_new) <= STALL_NEW:
-            stop_reason = "stalled"
-            break
+        if resume is None:
+            if len(answers) >= max_answers:
+                stop_reason = "max_answers"
+                break
+            recent_new = [r["new"] for r in rounds[-STALL_WINDOW:]]
+            if len(rounds) >= 6 and len(recent_new) == STALL_WINDOW and sum(recent_new) <= STALL_NEW:
+                stop_reason = "stalled"
+                break
+        ran += 1
         band = next(b for b in BANDS if b.label == arm.band)
         ttl = 86400 if band.label == "recent" else 30 * 86400
         items, cached = await zhihu.search_meta(arm.query, count=10, sort_by=band.sort_by, ttl=ttl,
