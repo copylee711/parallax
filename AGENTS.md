@@ -61,7 +61,7 @@ bash deploy/deploy.sh                                  # 把已提交的 HEAD �
 - **调 OpenCode 必须带自定义 User-Agent**（否则 Cloudflare 403），对话接口还要带 `x-opencode-session`。
 - **DeepSeek 默认开思考，会吃光输出额度**。除时间检验判定外，一律 `"thinking": {"type": "disabled"}`。官方接口的模型名是 `deepseek-flash`。
 - **xa 直连 DeepSeek 官方会超时**，要经本机 Mihomo（`DEEPSEEK_PROXY=http://127.0.0.1:7890`）。其他三个服务直连可用。
-- 两个决策模型都是免费档，速率上限未公开。判官客户端已有并发上限、退避重试与连续失败后暂停。
+- 两个决策模型都是免费档。【实测】Jev 免费档成功约 250 次后先 429、再一直 451，xa 上始终 451。遇 451 停用 1 小时；面板取前两个可用判官，Jev 不可用时由大模型判官 `llm` 顶上（规格 02 D1b）。
 
 ## 工程约定
 

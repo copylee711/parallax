@@ -1,4 +1,4 @@
-"""在人工标注集上评测：标注员一致率、两个判官各自、合议规则、自训小模型。
+"""在人工标注集上评测：标注员一致率、各判官（jev / pplx / llm）、合议规则、自训小模型。
 
 用法：
   python training/evaluate.py training/data/annotation.csv training/data/annotation_key.jsonl \
@@ -55,12 +55,13 @@ def main() -> None:
         print("还没有可用的金标。")
         return
     ids, gold = zip(*gold_rows)
-    systems = {
-        "jev": [((key[i]["judges"].get("jev") or [None])[0]) or "missing" for i in ids],
-        "pplx": [((key[i]["judges"].get("pplx") or [None])[0]) or "missing" for i in ids],
-        # 合议结果为 uncertain 的格子在线上不展示；这里按"答错"计，同时单独报告覆盖率
-        "consensus": [key[i]["consensus"] for i in ids],
-    }
+    # 每个判官单独评（jev / pplx / llm，以数据里实际出现的为准）；某条没有该判官的判断时记为 missing（算错），
+    # 并单独报告每个判官覆盖了多少条
+    names = sorted({n for i in ids for n in key[i]["judges"]})
+    systems = {n: [((key[i]["judges"].get(n) or [None])[0]) or "missing" for i in ids] for n in names}
+    report["judge_coverage"] = {n: round(sum(1 for i in ids if n in key[i]["judges"]) / len(ids), 4) for n in names}
+    # 合议结果为 uncertain 的格子在线上不展示；这里按"答错"计，同时单独报告覆盖率
+    systems["consensus"] = [key[i]["consensus"] for i in ids]
     if pred:
         systems["small_model"] = [pred.get(i, "missing") for i in ids]
     report["n_gold"] = len(ids)

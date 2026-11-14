@@ -103,3 +103,43 @@ async def test_unavailable_judge_is_disabled_without_retry(settings, db, fake_sl
     await panel.judge("y", {"p1": "a"})
     assert seen.count("jev.test") == 1                             # 停用期间不再请求
     await panel.aclose()
+
+
+class FakeLLM:
+    def __init__(self, out=None, fail=False):
+        self.out, self.fail, self.calls = out or {}, fail, []
+
+    async def chat_json(self, prompt, **kw):
+        from app.clients.llm import LLMError
+        self.calls.append((prompt, kw))
+        if self.fail:
+            raise LLMError("down")
+        return self.out
+
+
+async def test_llm_judge_parses_and_filters():
+    from app.clients.judges import LLMJudge
+    llm = FakeLLM({"p1": {"label": "oppose", "confidence": 0.93}, "p2": {"label": "maybe", "confidence": 1},
+                   "p3": {"label": "none", "confidence": "x"}, "p4": {"label": "support", "confidence": 7}})
+    out = await LLMJudge(llm).judge("回答", {"p1": "甲", "p2": "乙", "p3": "丙", "p4": "丁"})
+    assert out == {"p1": Verdict("oppose", 0.93), "p4": Verdict("support", 1.0)}
+    prompt, kw = llm.calls[0]
+    assert "p1：甲\np2：乙" in prompt and "<回答摘要>\n回答\n" in prompt and kw["purpose"] == "stance_llm"
+
+
+async def test_llm_judge_steps_in_when_decider_unavailable(settings, db, fake_sleep):
+    def handler(request: httpx.Request):
+        if request.url.host == "jev.test":
+            return httpx.Response(451, json={"error": {"message": "Endpoint is unavailable."}})
+        body = json.loads(request.content)
+        return httpx.Response(200, json={"answers": {p: {"choice": "support", "confidence": 0.9} for p in body["questions"]}})
+
+    llm = FakeLLM({"p1": {"label": "support", "confidence": 0.95}})
+    panel = JudgePanel.from_settings(settings, db, llm=llm, transport=httpx.MockTransport(handler), sleep=fake_sleep)
+    assert panel.available() == ["jev", "pplx"]          # 都可用时大模型不上场
+    first = await panel.judge("x", {"p1": "a"})
+    assert first["p1"].raw == {"pplx": ["support", 0.9]} and not llm.calls   # 本次 jev 失败，单判官
+    second = await panel.judge("y", {"p1": "a"})
+    assert panel.available() == ["pplx", "llm"]
+    assert second["p1"].label == "support" and second["p1"].raw == {"pplx": ["support", 0.9], "llm": ["support", 0.95]}
+    await panel.aclose()

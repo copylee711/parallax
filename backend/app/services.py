@@ -23,12 +23,13 @@ class Services:
     @classmethod
     def create(cls, settings: Settings) -> "Services":
         db = Database(settings.db_path)
+        llm = LLMClient(settings, db) if settings.providers else None
         return cls(
             settings=settings,
             db=db,
             zhihu=ZhihuClient(settings, db) if settings.zhihu_secrets else None,
-            llm=LLMClient(settings, db) if settings.providers else None,
-            judges=JudgePanel.from_settings(settings, db) if settings.judges else None,
+            llm=llm,
+            judges=JudgePanel.from_settings(settings, db, llm=llm) if (settings.judges or llm) else None,
         )
 
     async def aclose(self) -> None:
