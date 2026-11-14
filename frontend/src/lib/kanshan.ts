@@ -73,16 +73,21 @@ export class Kanshan {
     trunk.scale.set(1, 1, 0.82)
     this.body.add(trunk)
 
-    // 耳朵：竖起的短锥，尖头是圆的
+    // 耳朵：三视图里是从头顶两角长出的圆钝三角，底宽、尖圆、比较扁，和头连成一体。
+    // 用球体往上收窄做成水滴形，下半截埋进头里，只露出上面一截。
+    const earGeo = new THREE.SphereGeometry(1, 32, 24)
+    const pos = earGeo.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const k = 1 - 0.5 * (pos.getY(i) + 1) / 2   // 底部 1，顶部 0.5
+      pos.setX(i, pos.getX(i) * k)
+      pos.setZ(i, pos.getZ(i) * k)
+    }
+    earGeo.computeVertexNormals()
     for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.34, 24, 1), white)
-      ear.scale.set(1, 1, 0.55)
-      ear.position.set(0.3 * s, 0.98, -0.06)
-      ear.rotation.z = -0.18 * s
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), white)   // 耳尖是圆的
-      tip.position.set(0.3 * s - 0.03 * s, 1.1, -0.06)
-      tip.scale.set(1, 1, 0.55)
-      this.body.add(tip)
+      const ear = new THREE.Mesh(earGeo, white)
+      ear.scale.set(0.2, 0.3, 0.12)
+      ear.position.set(0.33 * s, 0.86, -0.04)
+      ear.rotation.z = -0.22 * s
       this.body.add(ear)
     }
     // 鼻子与眼睛

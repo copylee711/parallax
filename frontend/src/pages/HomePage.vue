@@ -100,7 +100,7 @@ async function submit(question = q.value) {
 .hero { position: relative; min-height: min(calc(100svh - 57px), 820px); border-bottom: 1px solid var(--line); overflow: hidden; }
 .inner { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: clamp(48px, 12vh, 132px) 24px 56px;
   display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 24px; }
-.title { font: 500 clamp(64px, 11vw, 148px)/0.95 var(--sans); letter-spacing: -.03em; margin: 14px 0 22px; }
+.title { font: 280 clamp(60px, 10vw, 136px)/1 var(--sans); font-stretch: 125%; letter-spacing: -.02em; margin: 14px 0 26px; }
 .tag { font-size: clamp(18px, 2vw, 24px); font-weight: 420; margin: 0 0 8px; }
 .sub { color: var(--ink-2); margin: 0 0 30px; max-width: 34em; }
 .ask { display: flex; gap: 10px; max-width: 580px; }

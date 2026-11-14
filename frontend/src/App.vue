@@ -38,7 +38,7 @@ import { linkClick, route } from './router'
 .cell { display: flex; align-items: center; padding: 0 24px; border-right: 1px solid var(--line); }
 .cell:last-child { border-right: 0; }
 .grow { flex: 1; }
-.brand { gap: 10px; text-decoration: none; font: 560 17px var(--sans); letter-spacing: .02em; }
+.brand { gap: 10px; text-decoration: none; font: 420 17px var(--sans); font-stretch: 125%; letter-spacing: .01em; }
 .brand svg { fill: none; stroke: var(--ink); stroke-width: 1.2; }
 .brand svg circle:first-child { fill: var(--ink); }
 nav a { text-decoration: none; font: 12px var(--mono); color: var(--ink-2); }
