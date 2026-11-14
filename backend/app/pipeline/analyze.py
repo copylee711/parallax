@@ -19,6 +19,8 @@ CRUX_DIVISIVENESS = 0.7
 MIN_STATED_FOR_KIND = 8
 MAX_CONSENSUS = 5
 MAX_CRUXES = 5
+CONSENSUS_CANDIDATES = 8      # 交给精选（02 E.8b）的候选数
+CRUX_CANDIDATES = 10
 REPS_PER_SIDE = 3
 VALUE = {"support": 1, "oppose": -1}
 REDUNDANT_OVERLAP = 5         # 两条命题至少有这么多回答同时表态，才判断是否重复
@@ -47,6 +49,8 @@ class Analysis:
     cruxes: list[dict]                       # [{"proposition", "sides": [{"camp", "stance", "answers"}]}]
     controversy: float
     notices: list[str] = field(default_factory=list)
+    consensus_candidates: list[str] = field(default_factory=list)   # 精选前的候选，按桥接分排序
+    crux_candidates: list[str] = field(default_factory=list)        # 精选前的候选，按分歧分排序、已文字去重
 
 
 def kmeans(X: np.ndarray, k: int, rng: np.random.Generator, iters: int = 50) -> tuple[np.ndarray, np.ndarray]:
@@ -143,8 +147,10 @@ def dedupe_redundant(ranked: list[str], prop_ids: list[str], S: np.ndarray, text
 
 def analyze(answer_ids: list[str], prop_ids: list[str], labels: dict[str, dict[str, str]],
             confidence: dict[str, dict[str, float]] | None = None,
-            meta: dict[str, AnswerMeta] | None = None, texts: dict[str, str] | None = None) -> Analysis:
-    """texts：命题文本，用于分歧去重；不给时去重只看立场相关。"""
+            meta: dict[str, AnswerMeta] | None = None, texts: dict[str, str] | None = None,
+            pick_consensus: list[str] | None = None, pick_cruxes: list[str] | None = None) -> Analysis:
+    """texts：命题文本，用于分歧去重；不给时去重只看立场相关。
+    pick_*：精选（02 E.8b）后选定的共识与分歧，按给定顺序取前 5；只接受本来就在候选里的。"""
     """labels: content_id -> {proposition_id -> support|oppose|none|uncertain}。"""
     confidence = confidence or {}
     meta = meta or {}
@@ -202,13 +208,17 @@ def analyze(answer_ids: list[str], prop_ids: list[str], labels: dict[str, dict[s
 
     consensus: list[str] = []
     crux_ids: list[str] = []
+    cons_cand: list[str] = []
+    crux_cand: list[str] = []
     if camp_ids:
         cand = [p for p, st in props.items() if st["bridging"] is not None and st["stated_by"] >= MIN_STATED_FOR_KIND
                 and st["bridging"] >= CONSENSUS_BRIDGING and st["oppose"] / st["stated_by"] <= CONSENSUS_MAX_OPPOSE]
-        consensus = sorted(cand, key=lambda p: -props[p]["bridging"])[:MAX_CONSENSUS]
-        cand = [p for p, st in props.items() if p not in consensus and st["divisiveness"] is not None
+        cons_cand = sorted(cand, key=lambda p: -props[p]["bridging"])[:CONSENSUS_CANDIDATES]
+        cand = [p for p, st in props.items() if p not in cons_cand and st["divisiveness"] is not None
                 and st["stated_by"] >= MIN_STATED_FOR_KIND and st["divisiveness"] >= CRUX_DIVISIVENESS]
-        crux_ids = dedupe_redundant(sorted(cand, key=lambda p: -props[p]["divisiveness"]), prop_ids, S, texts)[:MAX_CRUXES]
+        crux_cand = dedupe_redundant(sorted(cand, key=lambda p: -props[p]["divisiveness"]), prop_ids, S, texts)[:CRUX_CANDIDATES]
+        consensus = [p for p in (pick_consensus if pick_consensus is not None else cons_cand) if p in cons_cand][:MAX_CONSENSUS]
+        crux_ids = [p for p in (pick_cruxes if pick_cruxes is not None else crux_cand) if p in crux_cand][:MAX_CRUXES]
 
     def rank(i: int, pid: str) -> tuple:
         a = answer_ids[i]
@@ -254,4 +264,5 @@ def analyze(answer_ids: list[str], prop_ids: list[str], labels: dict[str, dict[s
 
     return Analysis(sample_ok=sample_ok, camp_strength=strength, silhouette=None if sil is None else round(sil, 3),
                     camps=camps, answer_camp=answer_camp, answer_x=answer_x, props=props,
-                    consensus=consensus, cruxes=cruxes, controversy=round(controversy, 3), notices=notices)
+                    consensus=consensus, cruxes=cruxes, controversy=round(controversy, 3), notices=notices,
+                    consensus_candidates=cons_cand, crux_candidates=crux_cand)

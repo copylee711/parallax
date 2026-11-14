@@ -119,3 +119,15 @@ def test_correlated_but_different_cruxes_are_kept_when_texts_differ():
 def test_bigram_jaccard():
     assert bigram_jaccard("程序员35岁危机是行业普遍现象", "程序员35岁危机并不普遍存在") > 0.3
     assert bigram_jaccard("有经济能力的年轻人应尽早买房", "中国房价未来更可能下跌或长期下行") == 0
+
+
+def test_curation_apply_and_pick():
+    from app.pipeline.curate import apply_curation
+    cons, crux = apply_curation(["a", "b", "c"], ["x", "y", "z", "w"],
+                                {"groups": [["x3", "x1"], ["x2"], ["bogus"], "notalist"], "trivial": ["c2", "c9"]})
+    assert cons == ["a", "c"]
+    assert crux == ["x", "y", "w"]                 # z 与 x 同组，留排序靠前的 x
+    ids, labels, meta = two_camps()
+    a = analyze(ids, PROPS, labels, meta=meta, pick_consensus=[], pick_cruxes=["p2", "p1", "nope"])
+    assert a.consensus == [] and [c["proposition"] for c in a.cruxes] == ["p2"]   # 只接受候选里的
+    assert a.consensus_candidates == ["p1"] and a.crux_candidates == ["p2"]

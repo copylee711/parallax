@@ -15,6 +15,7 @@ from ..services import Services
 from .analyze import AnswerMeta, analyze
 from .claims import ClaimExtractor, store_claims
 from .compose import build_result, excerpt, name_and_argue
+from .curate import curate
 from .propositions import MIN_PROPS, claims_in_order, normalize, store_propositions
 from .retrieve import RetrievedAnswer, retrieve, rewrite_queries
 from .stance import judge_matrix, store_stances
@@ -126,7 +127,14 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         await stage("camps", "start")
         meta = {cid: AnswerMeta(cid, retrieval.answers[cid].authority, retrieval.answers[cid].votes) for cid in relevant}
         prop_ids = [p.id for p in norm.propositions]
-        analysis = analyze(relevant, prop_ids, labels, conf, meta, {p.id: p.text for p in norm.propositions})
+        texts_by_id = {p.id: p.text for p in norm.propositions}
+        analysis = analyze(relevant, prop_ids, labels, conf, meta, texts_by_id)
+        # 02 §E.8b 精选：合并重复分歧、剔除万金油共识；失败则沿用不精选的结果
+        picked = await curate(question, analysis.consensus_candidates, analysis.crux_candidates, texts_by_id, s.llm,
+                              topic_id=topic_id, session=session)
+        if picked:
+            analysis = analyze(relevant, prop_ids, labels, conf, meta, texts_by_id,
+                               pick_consensus=picked[0], pick_cruxes=picked[1])
         for cid, camp in analysis.answer_camp.items():
             s.db.execute("UPDATE answers SET camp=? WHERE topic_id=? AND content_id=?", (camp, topic_id, cid))
         for pid, st in analysis.props.items():
