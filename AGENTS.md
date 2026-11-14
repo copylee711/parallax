@@ -30,7 +30,7 @@ backend/app/services.py      装配各客户端，API 与命令行共用
 backend/app/main.py          FastAPI 入口；存在 frontend/dist 时一并托管前端
 backend/app/cli.py           命令行：status / retrieve / judge-smoke
 backend/tests/               单元测试，全部用假传输层，不打真实接口
-frontend/                    Vue 3 + TypeScript + Vite
+frontend/                    Vue 3 + TypeScript + Vite；pages/ 页面，components/ 组件，lib/ 主图几何与分析进度状态
 deploy/                      Dockerfile、compose.yaml、deploy.sh
 training/                    自训立场小模型（M3）
 docs/                        设计规格与开发日志
@@ -44,7 +44,7 @@ cd backend && uv run pytest -q                         # 单元测试
 cd backend && uv run python -m app.cli status          # 查额度与供应商状态（真实接口，不耗额度）
 cd backend && uv run python -m app.cli retrieve "议题"  # 真实检索并落库（消耗知乎搜索额度）
 cd backend && uv run uvicorn app.main:app --port 8000  # 本地后端
-cd frontend && npm run dev                             # 本地前端，/api 代理到 8000
+cd frontend && npm run dev                             # 本地前端，/api 代理到 8000；只改前端时可在 frontend/.env.development.local 写 CHENGLING_API=https://chengling.copylee.cn 直接读线上数据
 bash deploy/deploy.sh                                  # 把已提交的 HEAD 部署到 xa
 ```
 

@@ -1,0 +1,189 @@
+// 接口层：类型与请求。字段定义见 docs/design/01-数据契约与接口.md。
+
+export type PropType = 'fact' | 'value' | 'definition' | 'prediction'
+export type Stance = 1 | -1
+
+export interface Summary {
+  answer_count: number
+  proposition_count: number
+  consensus_count: number
+  crux_count: number
+  controversy: number
+  one_liner: string
+}
+
+export interface Answer {
+  id: string
+  type: string
+  title: string
+  url: string
+  author: string
+  badge: string
+  authority: number
+  votes: number
+  comments: number
+  created_at: number
+  excerpt: string
+  camp: string | null
+  x: number | null
+  stances: Record<string, Stance>
+}
+
+export interface CampStat { stated: number; support: number; oppose: number }
+
+export interface Proposition {
+  id: string
+  text: string
+  type: PropType
+  stated_by: number
+  support: number
+  oppose: number
+  by_camp: Record<string, CampStat>
+  bridging: number | null
+  divisiveness: number | null
+}
+
+export interface Camp {
+  id: string
+  label: string
+  size: number
+  share: number
+  signature: string[]
+  top_answers: string[]
+}
+
+export interface Source { title: string; url: string; host: string; published_at?: number }
+
+export interface Crux {
+  proposition: string
+  kind: PropType
+  question: string
+  sides: { camp: string; stance: 'support' | 'oppose'; argument?: string; answers: string[] }[]
+  check: { verdict: string; confidence: number; note: string; sources: Source[] } | null
+}
+
+export interface Band {
+  label: string
+  from: number | null   // "近一年"为 null
+  to: number | null
+  answer_count: number
+  dominant: string[]
+  net_support: Record<string, number>
+}
+
+export interface Prediction {
+  id: string
+  proposition: string
+  claim: string
+  made_in: string
+  backers: number
+  verdict: string
+  note: string
+  evidence: Source[]
+  answers: string[]
+}
+
+export interface Coverage {
+  rounds: { arm: string; returned: number; new_answers: number; new_propositions: number }[]
+  discovered: number
+  estimated_unseen: number | null
+  saturated: boolean
+  searches_used: number
+}
+
+export type Status = 'queued' | 'running' | 'done' | 'failed'
+
+export interface Topic {
+  id: string
+  question: string
+  status: Status
+  source: string
+  created_at: number
+  finished_at: number
+  summary: Summary
+  sample_ok: boolean
+  camp_strength: 'none' | 'weak' | 'clear'
+  camps: Camp[]
+  propositions: Proposition[]
+  consensus: string[]
+  cruxes: Crux[]
+  timeline: { bands: Band[]; predictions: Prediction[] } | null
+  coverage: Coverage
+  answers: Answer[]
+  notices: string[]
+  partial?: boolean
+}
+
+/** 未完成时接口只返回这几个字段 */
+export interface TopicStub {
+  id: string
+  question: string
+  status: Status
+  error?: { code: string; message: string }
+  partial?: undefined
+}
+
+export interface TopicItem { topic_id: string; question: string; summary: Summary; has_timeline?: boolean }
+
+export class ApiError extends Error {
+  code: string
+  constructor(code: string, message: string) { super(message); this.code = code }
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(path, init)
+  } catch {
+    throw new ApiError('network', '连不上服务器，检查一下网络再试。')
+  }
+  let body: { ok: boolean; data?: T; error?: { code: string; message: string } }
+  try {
+    body = await res.json()
+  } catch {
+    throw new ApiError('internal', '服务器返回了看不懂的内容，请稍后再试。')
+  }
+  if (!body.ok) throw new ApiError(body.error?.code ?? 'internal', body.error?.message ?? '出了点问题。')
+  return body.data as T
+}
+
+export const api = {
+  status: () => call<{ accepting: boolean; judges: string[] }>('/api/status'),
+  hot: () => call<{ date: string | null; items: TopicItem[] }>('/api/hot'),
+  curated: () => call<{ items: TopicItem[] }>('/api/curated'),
+  topic: (id: string) => call<Topic | TopicStub>(`/api/topics/${encodeURIComponent(id)}`),
+  submit: (question: string) => call<{ topic_id: string; status: Status; cached: boolean }>('/api/topics', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }),
+  }),
+}
+
+export const isFull = (t: Topic | TopicStub | null): t is Topic => !!t && 'propositions' in t
+
+/** 分析进度事件（01 §4）。EventSource 断线会自动重连并带上 Last-Event-ID，后端从断点补发。 */
+export interface StreamHandlers {
+  onEvent: (type: string, data: any) => void
+  onConnection?: (ok: boolean) => void
+}
+
+export const EVENT_TYPES = ['stage', 'search', 'answer', 'claims', 'propositions', 'stance', 'camps', 'partial',
+  'check', 'prediction', 'done', 'error'] as const
+
+export function openStream(id: string, h: StreamHandlers): () => void {
+  const es = new EventSource(`/api/topics/${encodeURIComponent(id)}/stream?cursor=0`)
+  let closed = false
+  const close = () => { closed = true; es.close() }
+  for (const t of EVENT_TYPES) {
+    es.addEventListener(t, (e) => {
+      h.onConnection?.(true)
+      h.onEvent(t, JSON.parse((e as MessageEvent).data))
+      if (t === 'done' || (t === 'error' && JSON.parse((e as MessageEvent).data).fatal)) close()
+    })
+  }
+  es.onopen = () => h.onConnection?.(true)
+  es.onerror = () => { if (!closed) h.onConnection?.(false) }
+  return close
+}
+
+export const year = (ts: number) => new Date(ts * 1000).getFullYear()
+export const pct = (x: number | null | undefined) => (x == null ? '—' : Math.round(x * 100) + '%')
+export const TYPE_LABEL: Record<PropType, string> = { fact: '事实', value: '价值', definition: '定义', prediction: '预测' }

@@ -1,37 +1,37 @@
 <script setup lang="ts">
-// M0 占位页：显示服务状态，验证前后端联通。正式界面在 M2 按 docs/design/03-界面规格.md 实现。
-import { onMounted, ref } from 'vue'
-
-type Status = { accepting: boolean; zhihu?: { keys: number }; llm?: { provider: string | null }; judges?: string[] }
-const status = ref<Status | null>(null)
-const failed = ref(false)
-
-onMounted(async () => {
-  try {
-    const res = await fetch('/api/status')
-    const body = await res.json()
-    status.value = body.data
-  } catch {
-    failed.value = true
-  }
-})
+import AboutPage from './pages/AboutPage.vue'
+import HomePage from './pages/HomePage.vue'
+import TopicPage from './pages/TopicPage.vue'
+import { linkClick, route } from './router'
 </script>
 
 <template>
-  <main class="page">
-    <h1>横看成岭</h1>
-    <p>把知乎上的一场争论，画成一张看得见共识与分歧的地图。</p>
-    <p class="muted">正在建设中。</p>
-    <p v-if="status" class="muted small">
-      服务{{ status.accepting ? '可用' : '暂不接受新分析' }}
-    </p>
-    <p v-else-if="failed" class="muted small">服务暂时连不上。</p>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="/" @click="linkClick($event, '/')">横看成岭</a>
+      <nav class="sans"><a href="/about" @click="linkClick($event, '/about')">关于</a></nav>
+    </div>
+  </header>
+  <main>
+    <HomePage v-if="route.name === 'home'" />
+    <TopicPage v-else-if="route.name === 'topic'" :id="route.id" />
+    <AboutPage v-else-if="route.name === 'about'" />
+    <div v-else class="wrap missing">
+      <h1>这一页不存在</h1>
+      <a class="btn" href="/" @click="linkClick($event, '/')">回首页</a>
+    </div>
   </main>
+  <footer class="foot sans">
+    <div class="wrap">数据来自知乎开放平台 · 内容由 AI 分析，可能有误 · 知乎黑客松 S3 参赛作品</div>
+  </footer>
 </template>
 
 <style scoped>
-.page { max-width: 34rem; margin: 18vh auto; padding: 0 1rem; line-height: 1.7; }
-h1 { font-weight: 600; }
-.muted { color: #888; }
-.small { font-size: 0.9rem; }
+.top { position: relative; z-index: 5; }
+.bar { display: flex; justify-content: space-between; align-items: center; height: 56px; }
+.brand { text-decoration: none; letter-spacing: .35em; font-size: 15px; font-weight: 600; }
+nav a { text-decoration: none; font-size: 13px; color: var(--ink-2); }
+nav a:hover { color: var(--ink); }
+.missing { padding: 18vh 0; text-align: center; }
+.foot { border-top: 1px solid var(--paper-2); padding: 18px 0 28px; font-size: 12px; color: var(--ink-3); }
 </style>
