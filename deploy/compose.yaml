@@ -1,6 +1,6 @@
 # 在 xa 上运行。主机网络：只监听 127.0.0.1:18080，由 agent-tunnel 反向映射到 gz 的 18081，
 # 镜像由 deploy.sh 用 docker build --network host 构建（构建时经本机 Mihomo 下载依赖）。
-# 再由 gz 的 Caddy 以 chengling.copylee.cn 对外提供。主机网络也让 DEEPSEEK_PROXY 能用本机 Mihomo。
+# 再由 gz 的 Caddy 以 parallax.copylee.cn 对外提供。主机网络也让 DEEPSEEK_PROXY 能用本机 Mihomo。
 services:
   app:
     image: chengling:latest

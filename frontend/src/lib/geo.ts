@@ -66,7 +66,7 @@ export function campRate(p: Proposition, camp: string, key: 'support' | 'oppose'
   return s && s.stated >= 3 ? s[key] : null
 }
 
-// ---------------------------------------------------------------- 主图布局（RidgeMap 与分析中的过渡共用）
+// ---------------------------------------------------------------- 旧版二维布局（保留给可能的二维降级）
 
 export const MAP_W = 1050
 const X0 = 100, XW = 850

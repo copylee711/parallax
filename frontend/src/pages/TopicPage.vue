@@ -6,6 +6,7 @@ import type { Topic, TopicStub } from '../api'
 import { api, ApiError, isFull, openStream } from '../api'
 import AnalyzingView from '../components/AnalyzingView.vue'
 import ResultView from '../components/ResultView.vue'
+import { BRAND } from '../brand'
 import { applyEvent, emptyLive } from '../lib/live'
 
 const props = defineProps<{ id: string }>()
@@ -46,7 +47,7 @@ async function refresh() {
     const t = await api.topic(props.id)
     // 已经有完整结果时，不让旧的草稿覆盖它
     if (!(isFull(topic.value) && !topic.value.partial && isFull(t) && t.partial)) topic.value = t
-    document.title = `${t.question} · 横看成岭`
+    document.title = `${t.question} · ${BRAND}`
     if (t.status === 'failed') failed.value = { message: (t as TopicStub).error?.message ?? '分析没能完成。' }
     return t
   } catch (e) {
@@ -85,8 +86,8 @@ onBeforeUnmount(() => close?.())
       <p class="muted">{{ notFound }}</p>
       <a class="btn" href="/">回首页</a>
     </div>
-    <p v-else-if="!topic" class="loading muted">展开地图……</p>
-    <ResultView v-else-if="isFull(topic)" :topic="topic" :force-tour="replaying" />
+    <p v-else-if="!topic" class="loading label">loading…</p>
+    <ResultView v-else-if="isFull(topic)" :topic="topic" />
     <AnalyzingView v-else :question="topic.question" :live="live" :connected="connected" :failed="failed" />
   </div>
 </template>

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-「横看成岭」：知乎黑客松 S3「AI × 知识与探索」赛道作品。输入一个有争议的问题，把知乎上的讨论画成一张地图：双方都认的共识、真正的分歧点及其类型，以及几年前的判断今天是否应验。
+Parallax（原名「横看成岭」，2026-11-14 改名并切换为星图主题，见规格 05）：知乎黑客松 S3「AI × 知识与探索」赛道作品。输入一个有争议的问题，把知乎上的讨论画成一张星图：双方都认的共识、真正的分歧点及其类型，以及几年前的判断今天是否应验。
 
 用中文与用户交流，代码注释与文档也用中文。
 
@@ -10,9 +10,9 @@
 |---|---|
 | `docs/design/01-数据契约与接口.md` | 改结果结构、数据库、HTTP 接口、SSE 事件之前 |
 | `docs/design/02-流水线与提示词.md` | 改分析流水线、提示词、阈值之前 |
-| `docs/design/03-界面规格.md` | 做前端之前 |
+| `docs/design/03-界面规格.md` | 做前端之前（交互与数据呈现；视觉以 05 为准） |
 | `docs/design/04-开发排期与执行手册.md` | 决定做什么、砍什么之前；里程碑与出口标准在这里 |
-| `docs/design/05-主题PlanB-星图.md` | 星图主题提案（未定稿）；动视觉之前先看是否已定 |
+| `docs/design/05-主题PlanB-星图.md` | 现行视觉主题：星图、Parallax 品牌、幻灯片式结果页、3D 刘看山 |
 | `docs/devlog.md` | 每天结束时追加几行 |
 
 规格是唯一契约。改动行为先改对应规格，再改代码。规格之间冲突时：数据结构以编号小的为准，排期与取舍以编号大的为准。
@@ -31,7 +31,7 @@ backend/app/services.py      装配各客户端，API 与命令行共用
 backend/app/main.py          FastAPI 入口；存在 frontend/dist 时一并托管前端
 backend/app/cli.py           命令行：status / retrieve / judge-smoke
 backend/tests/               单元测试，全部用假传输层，不打真实接口
-frontend/                    Vue 3 + TypeScript + Vite；pages/ 页面，components/ 组件，lib/ 主图几何与分析进度状态；lab/ 主题 Plan B 原型（/lab/planb，见规格 05）
+frontend/                    Vue 3 + TypeScript + Vite；pages/ 页面，components/ 组件，lib/ 主图几何与分析进度状态；lib/starScene.ts 星图场景、lib/kanshan.ts 3D 刘看山；品牌名在 src/brand.ts
 deploy/                      Dockerfile、compose.yaml、deploy.sh
 training/                    自训立场小模型（M3）
 docs/                        设计规格与开发日志
@@ -45,7 +45,7 @@ cd backend && uv run pytest -q                         # 单元测试
 cd backend && uv run python -m app.cli status          # 查额度与供应商状态（真实接口，不耗额度）
 cd backend && uv run python -m app.cli retrieve "议题"  # 真实检索并落库（消耗知乎搜索额度）
 cd backend && uv run uvicorn app.main:app --port 8000  # 本地后端
-cd frontend && npm run dev                             # 本地前端，/api 代理到 8000；只改前端时可在 frontend/.env.development.local 写 CHENGLING_API=https://chengling.copylee.cn 直接读线上数据
+cd frontend && npm run dev                             # 本地前端，/api 代理到 8000；只改前端时可在 frontend/.env.development.local 写 CHENGLING_API=https://parallax.copylee.cn 直接读线上数据
 bash deploy/deploy.sh                                  # 把已提交的 HEAD 部署到 xa
 ```
 
@@ -79,12 +79,12 @@ bash deploy/deploy.sh                                  # 把已提交的 HEAD �
 - 提交前钩子 `scripts/hooks/pre-commit` 会扫描暂存内容里的真实密钥值。新克隆后执行 `git config core.hooksPath scripts/hooks`。
 - **git 提交只署用户本人的名字，不加任何 AI 署名行（包括 Co-Authored-By）。**
 - 提交历史如实，不改写、不倒填。评审可能核实开发过程。
-- 仓库目前私有，12 月 5 日提交作品时公开。
+- 仓库 `copylee711/parallax`（原 chengling，GitHub 自动跳转）目前私有，12 月 5 日提交作品时公开。服务器上的目录、容器名仍叫 chengling，不要改。
 
 ## 部署
 
 - 服务器 `xa`（Ubuntu 22.04，Docker）运行容器，主机网络，监听 `127.0.0.1:18080`。
-- `agent-tunnel` 把它反向映射到 `gz` 的 `127.0.0.1:18081`，`gz` 的 Caddy（`/etc/caddy/chengling.caddy`）以 `https://chengling.copylee.cn` 对外提供。后端不可达时 Caddy 返回维护页。
+- `agent-tunnel` 把它反向映射到 `gz` 的 `127.0.0.1:18081`，`gz` 的 Caddy（`/etc/caddy/chengling.caddy`）以 `https://parallax.copylee.cn` 对外提供（旧域名 chengling.copylee.cn 301 跳转到新域名）。后端不可达时 Caddy 返回维护页。
 - 镜像构建在 xa 上进行：基础镜像固定为 xa 已缓存的版本；Python 依赖从阿里云 PyPI 镜像、npm 依赖从 npmmirror 直连安装（xa 经代理访问 PyPI 会超时）。加依赖后照常更新锁文件即可，Dockerfile 会从锁文件导出带哈希的清单。
 - `xa` 上原有的 Iris 服务已停用，恢复方法在 `xa:/root/IRIS-RESTORE.md`。
 - 改 `gz` 的 Caddy 前先 `caddy validate`；新站点的日志文件要先建好并归 `caddy` 用户所有，否则重载失败。

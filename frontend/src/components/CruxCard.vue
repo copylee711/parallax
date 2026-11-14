@@ -78,11 +78,11 @@ h3 { margin: 6px 0 2px; font-size: 21px; }
 .side { padding: 14px 16px 10px; }
 .side + .side { border-left: 1px solid var(--paper-2); }
 @media (max-width: 720px) { .side + .side { border-left: 0; border-top: 1px solid var(--paper-2); } }
-.side.support { background: linear-gradient(var(--sup-soft), transparent 70%); }
-.side.oppose { background: linear-gradient(var(--opp-soft), transparent 70%); }
+.side.support { border-top: 2px solid var(--sup); }
+.side.oppose { border-top: 2px solid var(--opp); }
 .who { display: flex; gap: 8px; align-items: baseline; font-size: 14px; flex-wrap: wrap; }
 .st { font-size: 12px; padding: 0 6px; border-radius: 2px; color: var(--card); }
-.support .st { background: var(--sup); } .oppose .st { background: var(--opp); }
+.support .st { color: var(--sup); border: 1px solid var(--sup); } .oppose .st { color: var(--opp); border: 1px solid var(--opp); }
 .rate { font-size: 12px; color: var(--ink-3); }
 .arg { font-size: 15px; line-height: 1.75; margin: 8px 0; }
 .more { all: unset; cursor: pointer; display: block; text-align: center; font-size: 12px; color: var(--ink-2); padding: 8px; margin: 0 -24px; border-top: 1px solid var(--paper-2); }

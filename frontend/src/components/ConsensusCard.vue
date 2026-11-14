@@ -37,7 +37,7 @@ defineEmits<{ select: [id: string] }>()
 .bars { display: grid; gap: 4px; }
 .row { display: grid; grid-template-columns: 6.5em 1fr 3em; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
 .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.track { height: 6px; background: var(--paper-2); border-radius: 3px; overflow: hidden; }
+.track { height: 2px; background: var(--paper-2); overflow: hidden; }
 .fill { display: block; height: 100%; background: var(--sup); }
 .v { text-align: right; }
 .foot { font-size: 12px; color: var(--ink-3); }

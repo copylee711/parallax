@@ -1,16 +1,18 @@
 <script setup lang="ts">
-// 分析中（03 §4）："一笔画"式的渐进动画，每一步只展示这一步的信息：
-//   想怎么搜：一条墨线由笔尖描出，成为六个时间片的时间带
-//   检索：笔尖移到正在搜的时间片，读到的回答像墨点落在那一段上；同时只露一句高赞摘录
-//   读观点：每个墨点升起细短的笔画（主张），旧的墨点淡到三成
-//   归纳命题：笔画汇向十几个命题，命题一条条写出来
-//   判立场：回答与命题之间牵出细线，命题在两色之间闪烁
-//   划分阵营：线收起，墨点聚到中线，等着在主图里分成两拨
-// 收到 partial 后父组件切到结果页，由主图的导览接着播。
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+// 分析中（规格 05 §6）：星图成形的过程，每一步只展示这一步的信息：
+//   想怎么搜：一条光年轴从左到右亮起，分成六个时间片
+//   检索：探针移到正在搜的时间片，读到的回答像星落在那一段上；同时只露一句高赞摘录
+//   读观点：每颗星吐出细小的光点（主张），旧的星淡到三成
+//   归纳命题：光点汇向十几个命题锚点，命题一条条写出来
+//   判立场：星与锚点之间牵出细线，锚点在两色之间闪烁
+//   划分阵营：线收起，星被引力拉成两团，等着在星图里成为两颗行星
+// 收到 partial 后父组件切到结果页，由星图幻灯片接着播。
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { TYPE_LABEL } from '../api'
 import { hash01, shape } from '../lib/geo'
 import type { Live, StageState } from '../lib/live'
+
+const KanshanBuddy = defineAsyncComponent(() => import('./KanshanBuddy.vue'))
 
 const props = defineProps<{ question: string; live: Live; connected: boolean; failed: { message: string } | null }>()
 
@@ -57,14 +59,18 @@ const dots = computed<Dot[]>(() => {
         id, b,
         x: colX(b) - 54 + col * 18 + (hash01(id, 7) - 0.5) * 8,
         y: BASE - 12 - row * 13 + (hash01(id, 8) - 0.5) * 5,
-        // 阵营阶段聚到中线，与主图导览的起点一致
-        cx: W / 2 + (hash01(id, 9) - 0.5) * 300,
-        cy: 250 + (hash01(id, 10) - 0.5) * 70,
+        // 阵营阶段被引力拉成左右两团（在星图里成为两颗行星）
+        cx: W / 2 + (hash01(id, 12) < 0.5 ? -230 : 230) + gauss(id, 9) * 55,
+        cy: 230 + gauss(id, 10) * 45,
       })
     }
   })
   return out
 })
+
+function gauss(id: string, salt: number) {
+  return Math.sqrt(-2 * Math.log(hash01(id, salt) + 1e-6)) * Math.cos(2 * Math.PI * hash01(id, salt + 50))
+}
 
 // 命题节点：三列排开
 const nodes = computed(() => props.live.props.map((p, i) => ({
@@ -129,7 +135,7 @@ const caption = computed(() => {
     case 'claims': return `读了 ${l.claims.done} / ${l.claims.total} 个回答，记下 ${l.claims.count} 条观点`
     case 'props': return `把 ${l.claims.count} 条观点合并成 ${l.props.length} 条命题`
     case 'stance': return `两位判官逐个判断：每个回答支持还是反对每条命题（${l.stance.done} / ${l.stance.total}）`
-    case 'camps': return '按立场把回答分成两拨，地图马上出来'
+    case 'camps': return '按立场把回答分成两拨，星图马上出来'
     default: return ''
   }
 })
@@ -145,6 +151,8 @@ const KANSHAN: Record<string, string> = {
   stance: '两位判官各看一遍，看法不一致的就不算。',
   camps: '这两拨人看到的，不是同一面。',
 }
+const buddy = ref<{ say: (t: string, m?: 'idle' | 'wave' | 'point' | 'look' | 'sleep', ms?: number) => void } | null>(null)
+watch([phase, buddy], ([p]) => { buddy.value?.say(KANSHAN[p] ?? '准备出发。', 'look', 0) }, { immediate: true })
 const short = (s: string) => (s.length > 17 ? s.slice(0, 17) + '…' : s)
 </script>
 
@@ -181,6 +189,11 @@ const short = (s: string) => (s.length > 17 ? s.slice(0, 17) + '…' : s)
 
         <svg class="paint" :class="'ph-' + phase" :viewBox="`0 0 ${W} ${H}`" role="img" aria-label="分析过程示意">
           <defs>
+            <radialGradient id="starglow">
+              <stop offset="0" stop-color="#e6edf3" stop-opacity=".9" />
+              <stop offset=".25" stop-color="#e6edf3" stop-opacity=".35" />
+              <stop offset="1" stop-color="#e6edf3" stop-opacity="0" />
+            </radialGradient>
             <radialGradient id="tipglow">
               <stop offset="0" style="stop-color: var(--sup); stop-opacity: .55" />
               <stop offset="1" style="stop-color: var(--sup); stop-opacity: 0" />
@@ -206,7 +219,7 @@ const short = (s: string) => (s.length > 17 ? s.slice(0, 17) + '…' : s)
 
           <!-- 回答墨点 -->
           <g class="dots">
-            <circle v-for="d in dots" :key="d.id" :cx="d.x" :cy="d.y" r="4"
+            <circle v-for="d in dots" :key="d.id" :cx="d.x" :cy="d.y" r="7" fill="url(#starglow)"
                     :style="phase === 'camps' ? { transform: `translate(${d.cx - d.x}px, ${d.cy - d.y}px)`, transitionDelay: (hash01(d.id, 11) * 400) + 'ms' } : undefined" />
           </g>
 
@@ -248,7 +261,9 @@ const short = (s: string) => (s.length > 17 ? s.slice(0, 17) + '…' : s)
         </Transition>
       </template>
 
-      <p v-if="!failed" class="kanshan"><span class="sans">刘看山：</span>{{ KANSHAN[phase] ?? '准备出发。' }}</p>
+      <div v-if="!failed" class="kanshan">
+        <KanshanBuddy ref="buddy" :width="130" :height="160" side="right" />
+      </div>
     </section>
   </div>
 </template>
@@ -258,14 +273,15 @@ const short = (s: string) => (s.length > 17 ? s.slice(0, 17) + '…' : s)
 @media (max-width: 820px) { .ana { grid-template-columns: 1fr; gap: 16px; } }
 .lost { position: fixed; top: 0; left: 0; right: 0; text-align: center; padding: 6px; background: var(--opp); color: #fff; font-size: 13px; z-index: 60; }
 .rail ol { list-style: none; margin: 0; padding: 0; }
-.rail li { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; color: var(--ink-3); font-size: 15px; transition: color .5s; }
-.rail li.run { color: var(--ink); font-weight: 700; }
+.rail ol { border-top: 1px solid var(--line); }
+.rail li { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; color: var(--ink-3); font-size: 14px; transition: color .5s; border-bottom: 1px solid var(--line); }
+.rail li.run { color: var(--ink); font-weight: 500; }
 .rail li.done { color: var(--ink-2); }
-.dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor; justify-self: center; transition: background .5s; }
-.run .dot { background: var(--sup); border-color: var(--sup); animation: pulse 1.2s ease-in-out infinite; }
+.dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; justify-self: center; transition: background .5s; }
+.run .dot { background: var(--ink); border-color: var(--ink); box-shadow: 0 0 10px var(--ink); animation: pulse 1.2s ease-in-out infinite; }
 .done .dot { background: var(--ink-2); border-color: var(--ink-2); }
 @keyframes pulse { 50% { transform: scale(1.5); opacity: .5; } }
-.tm { font-size: 11px; color: var(--ink-3); font-weight: 400; }
+.tm { font: 11px var(--mono); color: var(--ink-3); }
 .hint { font-size: 12px; color: var(--ink-3); margin-top: 18px; line-height: 1.6; }
 @media (max-width: 820px) {
   .rail ol { display: flex; overflow-x: auto; gap: 14px; }
@@ -274,53 +290,53 @@ const short = (s: string) => (s.length > 17 ? s.slice(0, 17) + '…' : s)
 }
 h1 { font-size: clamp(22px, 3vw, 32px); margin: 0 0 6px; }
 .count { font-size: 13px; color: var(--ink-2); }
-.count b { font: 700 22px var(--serif); color: var(--ink); font-variant-numeric: tabular-nums; }
+.count b { font: 560 24px var(--sans); color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .paint { width: 100%; height: auto; display: block; overflow: visible; margin-top: 8px; }
 /* 时间带：起笔描出，笔尖发光 */
-.base { stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1;
+.base { stroke: var(--ink-3); stroke-width: 1; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1;
   animation: draw 1.8s cubic-bezier(.65, 0, .35, 1) .2s forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .tick { stroke: var(--ink-3); }
-.bl { font-size: 12px; text-anchor: middle; fill: var(--ink-3); transition: fill .6s; }
-.bn { font-size: 11px; text-anchor: middle; fill: var(--sup); }
-.band.lit .bl { fill: var(--ink); font-weight: 700; }
+.bl { font: 12px var(--mono); text-anchor: middle; fill: var(--ink-3); transition: fill .6s; }
+.bn { font: 11px var(--mono); text-anchor: middle; fill: var(--ink-2); }
+.band.lit .bl { fill: var(--ink); }
 .tip, .tipdot { transition: cx 1s cubic-bezier(.65, 0, .35, 1), opacity .6s; }
 .tip { animation: breathe 1.6s ease-in-out infinite; }
-.tipdot { fill: var(--sup); }
+.tipdot { fill: var(--ink); }
 @keyframes breathe { 50% { opacity: .45; } }
 .paint:not(.ph-retrieve):not(.ph-rewrite) .tip, .paint:not(.ph-retrieve):not(.ph-rewrite) .tipdot { opacity: 0; animation: none; }
 
 /* 墨点：落下；之后的阶段淡到三成（旧笔画让位给新信息） */
-.dots circle { fill: var(--ink); fill-opacity: .7; animation: drop .7s cubic-bezier(.16, 1, .3, 1) both;
+.dots circle { fill-opacity: 1; animation: drop .7s cubic-bezier(.16, 1, .3, 1) both;
   transition: transform 1.4s cubic-bezier(.65, 0, .35, 1), fill-opacity .8s; }
 @keyframes drop { from { transform: translateY(-46px); opacity: 0; } }
-.ph-claims .dots circle, .ph-props .dots circle, .ph-stance .dots circle { fill-opacity: .3; }
-.ph-camps .dots circle { fill-opacity: .75; }
+.ph-claims .dots circle, .ph-props .dots circle, .ph-stance .dots circle { opacity: .35; }
+.ph-camps .dots circle { opacity: 1; }
 
 /* 主张笔画：从墨点升起；归纳时汇向命题并消失 */
 .dash { animation: rise 1.1s cubic-bezier(.16, 1, .3, 1) both; transition: transform 1.3s cubic-bezier(.65, 0, .35, 1), opacity 1.3s; }
-.dash line { stroke: var(--ink-2); stroke-width: 1.6; stroke-linecap: round; }
+.dash line { stroke: var(--ink); stroke-opacity: .6; stroke-width: 1.2; stroke-linecap: round; }
 @keyframes rise { from { transform: translate(var(--sx), var(--sy)); opacity: 0; } }
 .ph-props .dash, .ph-stance .dash, .ph-camps .dash { opacity: 0; }
 
 /* 命题：图形先落，再写字 */
 .node { animation: pop .6s cubic-bezier(.16, 1, .3, 1) both; transition: opacity .8s; }
 @keyframes pop { from { opacity: 0; transform: translateY(6px); } }
-.node path { fill: var(--card); stroke: var(--ink); stroke-width: 1.4; }
-.nt { font-size: 15px; fill: var(--ink); animation: write .9s ease-out both; }
+.node path { fill: var(--paper); stroke: var(--ink); stroke-width: 1.1; }
+.nt { font-size: 14px; fill: var(--ink-2); animation: write .9s ease-out both; }
 @keyframes write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 .ph-stance .node path { animation: judge 1.6s ease-in-out infinite; }
-@keyframes judge { 0%, 100% { fill: var(--card); } 30% { fill: var(--sup); } 65% { fill: var(--opp); } }
+@keyframes judge { 0%, 100% { fill: var(--paper); } 30% { fill: var(--sup); } 65% { fill: var(--opp); } }
 .ph-camps .node { opacity: 0; }
 
 /* 立场连线：一根根描出 */
-.links path { fill: none; stroke: var(--ink); stroke-opacity: .16; stroke-width: .8; stroke-dasharray: 1; stroke-dashoffset: 1;
+.links path { fill: none; stroke: var(--ink); stroke-opacity: .12; stroke-width: .8; stroke-dasharray: 1; stroke-dashoffset: 1;
   animation: draw 1.2s cubic-bezier(.65, 0, .35, 1) forwards; transition: opacity .8s; }
 .ph-camps .links path { opacity: 0; }
 
 .capline { position: relative; min-height: 34px; margin-top: 4px; }
-.caption { margin: 0; text-align: center; font-size: 18px; letter-spacing: .04em; color: var(--ink); }
+.caption { margin: 0; text-align: center; font-size: 18px; font-weight: 420; color: var(--ink); }
 .cap-enter-active, .quote-enter-active { transition: opacity .6s ease-out, transform .6s cubic-bezier(.16, 1, .3, 1); }
 .cap-leave-active, .quote-leave-active { transition: opacity .3s; }
 .cap-enter-from, .quote-enter-from { opacity: 0; transform: translateY(8px); }
@@ -331,8 +347,8 @@ h1 { font-size: clamp(22px, 3vw, 32px); margin: 0 0 6px; }
 .legend { display: flex; gap: 16px; justify-content: center; list-style: none; padding: 0; margin: 14px 0 0; font-size: 12px; color: var(--ink-3); }
 .legend li { display: inline-flex; gap: 5px; align-items: center; }
 .legend path { fill: none; stroke: var(--ink-2); stroke-width: 1.2; }
-.kanshan { margin-top: 30px; font-size: 14px; color: var(--ink-2); border-left: 2px solid var(--sup); padding-left: 10px; }
-.kanshan span { font-size: 12px; color: var(--ink-3); }
+.kanshan { display: flex; justify-content: flex-end; margin-top: 8px; }
+@media (max-width: 760px) { .kanshan { display: none; } }
 .fail { padding: 30px 0; }
 .small { font-size: 13px; }
 </style>

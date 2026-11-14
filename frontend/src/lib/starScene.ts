@@ -310,8 +310,9 @@ export class StarScene {
     if (!w || !h) return
     this.renderer.setSize(w, h, false)
     this.camera.aspect = w / h
+    // 宽屏：左边文字栏占的宽度让出来；窄屏：文字在下半屏，画面往上挪
     const panel = w > 760 ? Math.min(520, w * 0.42) : 0
-    this.camera.setViewOffset(w, h, -panel / 2, 0, w, h)
+    this.camera.setViewOffset(w, h, -panel / 2, w > 760 ? 0 : h * 0.24, w, h)
     this.camera.updateProjectionMatrix()
     this.mat.uniforms.uScale.value = h * this.renderer.getPixelRatio() / 900
   }
@@ -348,7 +349,9 @@ export class StarScene {
 
     for (const key of ['theta', 'phi', 'dist', 'tx', 'ty'] as const) this.cam[key] += (this.camT[key] - this.cam[key]) * 0.04
     if (this.stage.kind === 'verdict') this.camT.theta += 0.0012
-    const { theta, phi, dist, tx, ty } = this.cam
+    const { theta, phi, tx, ty } = this.cam
+    // 竖屏时画面窄，镜头拉远一些，两颗行星才放得下
+    const dist = this.cam.dist * Math.max(1, 0.9 / this.camera.aspect)
     this.camera.position.set(tx + dist * Math.sin(phi) * Math.sin(theta), ty + dist * Math.cos(phi), dist * Math.sin(phi) * Math.cos(theta))
     this.camera.lookAt(tx, ty, 0)
 

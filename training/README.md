@@ -41,13 +41,13 @@
 ## 2. 开始前准备（每人 15 分钟）
 
 ### 训练负责人
-1. **GitHub**：接受仓库 `copylee711/chengling` 的协作邀请（找队长要）。
+1. **GitHub**：接受仓库 `copylee711/parallax` 的协作邀请（找队长要）。
 2. **Kaggle 账号**：去 <https://www.kaggle.com> 注册。然后在 Settings → Phone Verification 里**验证手机号**，不验证就用不了 GPU。Kaggle 每周大约有 30 小时免费 GPU，够用。
 3. **本机 Python 3.10 及以上**（只用来跑几个小脚本，不需要显卡）。命令行输入 `python --version` 检查。Windows 没装的话去 <https://www.python.org/downloads/> 安装，安装时勾选 "Add python.exe to PATH"。
 4. **把代码拉到本机**：
    ```bash
-   git clone https://github.com/copylee711/chengling.git
-   cd chengling
+   git clone https://github.com/copylee711/parallax.git
+   cd parallax
    ```
    不会用 git 的话，在 GitHub 仓库页面点绿色 Code 按钮 → Download ZIP，解压也行。
 
@@ -108,7 +108,7 @@ cells.jsonl : 上面这些字段，再加 consensus（合议结果）、judges�
 ## 5. 抽标注集（队长或训练负责人，5 分钟）
 
 ```bash
-cd chengling
+cd parallax
 python training/sample_annotation.py training/data/cells.jsonl --n 200
 ```
 
