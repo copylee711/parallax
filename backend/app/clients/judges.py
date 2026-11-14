@@ -130,6 +130,27 @@ class DeciderJudge:
             await self._sleep(1.5 * (2 ** attempt))
         return {}
 
+    async def noul(self, state: str, instructions: str, *, purpose: str = "noul") -> float | None:
+        """是非概率题：返回 0–1 的概率；失败返回 None。用于敏感话题过滤（02 §J）。"""
+        if self.disabled:
+            return None
+        body = {"model": self.cfg.model, "state": state, "questions": {"q": {"type": "noul", "instructions": instructions}}}
+        t0 = time.monotonic()
+        try:
+            async with self._sem:
+                resp = await self._http.post(self.cfg.url, json=body)
+            ok = resp.status_code == 200
+            value = ((resp.json() or {}).get("answers") or {}).get("q", {}).get("noul") if ok else None
+            status = "ok" if ok else f"HTTP{resp.status_code}"
+        except (httpx.TimeoutException, httpx.TransportError, ValueError) as e:
+            value, status = None, type(e).__name__
+        self.db.log_call(service="judge", purpose=purpose, model=f"{self.name}/{self.cfg.model}",
+                         ok=value is not None, status=status, latency_ms=int((time.monotonic() - t0) * 1000))
+        try:
+            return None if value is None else max(0.0, min(1.0, float(value)))
+        except (TypeError, ValueError):
+            return None
+
     async def judge(self, state: str, props: dict[str, str], topic_id: str | None = None) -> dict[str, Verdict]:
         ids = list(props)
         batches = [{pid: props[pid] for pid in ids[i:i + BATCH]} for i in range(0, len(ids), BATCH)]
@@ -153,6 +174,14 @@ class JudgePanel:
     async def aclose(self) -> None:
         for j in self.judges:
             await j.aclose()
+
+    async def noul(self, state: str, instructions: str, *, purpose: str = "noul") -> float | None:
+        """依次问可用的判官，第一个给出结果的为准。"""
+        for j in self.judges:
+            p = await j.noul(state, instructions, purpose=purpose)
+            if p is not None:
+                return p
+        return None
 
     def available(self) -> list[str]:
         return [j.name for j in self.judges if not j.disabled]

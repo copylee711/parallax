@@ -1,4 +1,4 @@
-"""命令行：python -m app.cli status | retrieve "议题" | judge-smoke"""
+"""命令行：python -m app.cli status | retrieve "议题" | analyze "议题" | hot | export-training | sensitive "话题" | judge-smoke"""
 from __future__ import annotations
 
 import argparse
@@ -6,10 +6,68 @@ import asyncio
 import json
 import sys
 import time
+from pathlib import Path
 
-from .config import load_settings
+from .config import REPO_DIR, load_settings
 from .pipeline.retrieve import retrieve, topic_id_for
 from .services import Services
+
+
+async def _analyze(s: Services, topic: str, source: str, force: bool = False) -> None:
+    from .orchestrator import Orchestrator
+
+    orch = Orchestrator(s)
+    t0 = time.monotonic()
+    inner = orch.emit
+
+    async def emit(tid: str, kind: str, data: dict) -> None:
+        await inner(tid, kind, data)
+        dt = f"{time.monotonic() - t0:6.1f}s"
+        if kind == "stage":
+            print(f"{dt} [{data['stage']}] {data['state']}")
+        elif kind == "search":
+            print(f"{dt}   检索 {data['arm']:<14} 返回 {data['returned']:>2} 新增 {data['new']:>2} 累计 {data['total_answers']}")
+        elif kind in ("claims", "stance") and data["done"] == data["total"]:
+            print(f"{dt}   {kind} {data['done']}/{data['total']}")
+        elif kind == "propositions":
+            for it in data["items"]:
+                print(f"{dt}   {it['id']:<4}{it['type']:<11}{it['text']}")
+        elif kind == "error":
+            print(f"{dt} 失败：{data}")
+
+    orch.emit = emit  # type: ignore[method-assign]
+    res = orch.submit(topic, source=source, force=force)
+    print("提交：", res)
+    await orch.wait(res["topic_id"])
+    row = s.db.one("SELECT status, result_json, error FROM topics WHERE id=?", (res["topic_id"],))
+    print(f"状态 {row['status']}，用时 {time.monotonic() - t0:.1f} 秒")
+    if row["result_json"]:
+        r = json.loads(row["result_json"])
+        text = {p["id"]: p["text"] for p in r["propositions"]}
+        print("摘要：", json.dumps(r["summary"], ensure_ascii=False))
+        print("阵营：", [(c["id"], c["label"], c["size"]) for c in r["camps"]], "强度", r["camp_strength"])
+        print("共识：", [text[p] for p in r["consensus"]])
+        for c in r["cruxes"]:
+            print("分歧：", c["question"], [(x["camp"], x["stance"], x["argument"]) for x in c["sides"]])
+        for p in r["propositions"]:
+            print(f"  {p['id']:<4} 表态 {p['stated_by']:>2} 桥接 {p['bridging']} 分歧 {p['divisiveness']}  {p['text']}")
+        print("提示：", r["notices"], "覆盖：", {k: v for k, v in r["coverage"].items() if k != "rounds"})
+    elif row["error"]:
+        print("错误：", row["error"])
+
+
+async def _hot(s: Services, limit: int) -> None:
+    from .hot import precompute
+    from .orchestrator import Orchestrator
+
+    for item in await precompute(Orchestrator(s), limit=limit):
+        print(item)
+
+
+async def _sensitive(s: Services, text: str) -> None:
+    from .sensitive import check
+
+    print(await check(text, s.judges), await check(text, s.judges, hot=True))
 
 
 async def _status(s: Services) -> None:
@@ -49,6 +107,16 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("topic")
     p.add_argument("--max-answers", type=int, default=80)
     sub.add_parser("judge-smoke")
+    p = sub.add_parser("analyze")
+    p.add_argument("topic")
+    p.add_argument("--source", default="user", choices=["user", "hot", "curated"])
+    p.add_argument("--fresh", action="store_true", help="不复用 24 小时内的结果")
+    p = sub.add_parser("hot")
+    p.add_argument("--limit", type=int, default=6)
+    p = sub.add_parser("export-training")
+    p.add_argument("--out", default=str(REPO_DIR / "training" / "data" / "stance.jsonl"))
+    p = sub.add_parser("sensitive")
+    p.add_argument("text")
     args = ap.parse_args(argv)
 
     async def run() -> None:
@@ -60,6 +128,15 @@ def main(argv: list[str] | None = None) -> None:
                 await _retrieve(s, args.topic, args.max_answers)
             elif args.cmd == "judge-smoke":
                 await _judge_smoke(s)
+            elif args.cmd == "analyze":
+                await _analyze(s, args.topic, args.source, args.fresh)
+            elif args.cmd == "hot":
+                await _hot(s, args.limit)
+            elif args.cmd == "export-training":
+                from .training_export import export
+                print(export(s.db, Path(args.out)), "→", args.out)
+            elif args.cmd == "sensitive":
+                await _sensitive(s, args.text)
         finally:
             await s.aclose()
 

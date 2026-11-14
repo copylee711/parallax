@@ -62,6 +62,7 @@ class RetrievedAnswer:
     comments: int
     created_at: int
     texts: list[str] = field(default_factory=list)
+    arrival: int = 0  # 第几轮检索首次带回（饱和度曲线用）
 
     @property
     def text(self) -> str:
@@ -77,6 +78,11 @@ class Retrieval:
     queries: list[str]
     answers: dict[str, RetrievedAnswer]
     rounds: list[dict]
+    stop_reason: str = "exhausted"  # max_answers | max_searches | stalled | exhausted
+
+    @property
+    def saturated(self) -> bool:
+        return self.stop_reason == "stalled"
 
     @property
     def searches_used(self) -> int:
@@ -119,24 +125,36 @@ def _to_answer(item: dict) -> RetrievedAnswer:
     )
 
 
+OnNew = Callable[[list[RetrievedAnswer]], Awaitable[None]]
+
+
 async def retrieve(topic: str, *, zhihu: ZhihuClient, llm: LLMClient, db: Database, topic_id: str | None = None,
-                   max_answers: int = MAX_ANSWERS, max_searches: int = MAX_SEARCHES,
-                   emit: Emit | None = None) -> Retrieval:
+                   queries: list[str] | None = None, max_answers: int = MAX_ANSWERS,
+                   max_searches: int = MAX_SEARCHES, emit: Emit | None = None,
+                   on_new: OnNew | None = None) -> Retrieval:
+    """on_new：每个臂结束后收到本轮新增的回答，用于与抽主张流水式衔接。"""
     topic_id = topic_id or topic_id_for(topic)
-    queries = await rewrite_queries(topic, llm, topic_id)
+    queries = queries or await rewrite_queries(topic, llm, topic_id)
     answers: dict[str, RetrievedAnswer] = {}
     rounds: list[dict] = []
+    stop_reason = "exhausted"
     for arm in plan_arms(queries):
-        if len(answers) >= max_answers or sum(1 for r in rounds if not r["cached"]) >= max_searches:
+        if len(answers) >= max_answers:
+            stop_reason = "max_answers"
+            break
+        if sum(1 for r in rounds if not r["cached"]) >= max_searches:
+            stop_reason = "max_searches"
             break
         recent_new = [r["new"] for r in rounds[-STALL_WINDOW:]]
         if len(rounds) >= 6 and len(recent_new) == STALL_WINDOW and sum(recent_new) <= STALL_NEW:
+            stop_reason = "stalled"
             break
         band = next(b for b in BANDS if b.label == arm.band)
         ttl = 86400 if band.label == "recent" else 30 * 86400
         items, cached = await zhihu.search_meta(arm.query, count=10, sort_by=band.sort_by, ttl=ttl,
                                                 topic_id=topic_id)
         new = 0
+        fresh: list[RetrievedAnswer] = []
         for it in items:
             if it.get("ContentType") not in KEEP_TYPES:
                 continue
@@ -144,6 +162,8 @@ async def retrieve(topic: str, *, zhihu: ZhihuClient, llm: LLMClient, db: Databa
             text = it.get("ContentText") or ""
             if cid not in answers:
                 answers[cid] = _to_answer(it)
+                answers[cid].arrival = len(rounds)
+                fresh.append(answers[cid])
                 new += 1
             elif text and text not in answers[cid].texts:
                 answers[cid].texts.append(text)
@@ -151,8 +171,10 @@ async def retrieve(topic: str, *, zhihu: ZhihuClient, llm: LLMClient, db: Databa
         if emit:
             await emit("search", {"arm": arm.name, "query": arm.query, "returned": len(items), "new": new,
                                   "total_answers": len(answers)})
+        if on_new and fresh:
+            await on_new(fresh)
     _store(db, topic_id, answers)
-    return Retrieval(queries=queries, answers=answers, rounds=rounds)
+    return Retrieval(queries=queries, answers=answers, rounds=rounds, stop_reason=stop_reason)
 
 
 def _store(db: Database, topic_id: str, answers: dict[str, RetrievedAnswer]) -> None:
