@@ -1,4 +1,4 @@
-"""命令行：python -m app.cli status | topics | retrieve "议题" | analyze "议题" | hot | export-training | sensitive "话题" | judge-smoke"""
+"""命令行：python -m app.cli status | topics | report | retrieve "议题" | analyze "议题" | hot | export-training | sensitive "话题" | judge-smoke"""
 from __future__ import annotations
 
 import argparse
@@ -104,6 +104,8 @@ def main(argv: list[str] | None = None) -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("topics", help="列出全部议题：topic_id、状态、来源、问题")
+    p = sub.add_parser("report", help="调参报告：各议题的阵营、共识、分歧与耗时")
+    p.add_argument("--topics", default="", help="逗号分隔的 topic_id，默认全部已完成的议题")
     p = sub.add_parser("retrieve")
     p.add_argument("topic")
     p.add_argument("--max-answers", type=int, default=80)
@@ -127,6 +129,9 @@ def main(argv: list[str] | None = None) -> None:
         try:
             if args.cmd == "status":
                 await _status(s)
+            elif args.cmd == "report":
+                from .tuning import print_report
+                print_report(s.db, [t for t in args.topics.split(",") if t.strip()] or None)
             elif args.cmd == "topics":
                 for r in s.db.query("SELECT id, status, source, question FROM topics ORDER BY created_at"):
                     print(f"{r['id']}  {r['status']:<8}{r['source']:<8}{r['question']}")
