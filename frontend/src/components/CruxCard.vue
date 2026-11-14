@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 分歧卡（03 §5.4）：标题是疑问句；两栏对应两方，各写立场、最强论证与代表回答；底部按类型给查证条或说明。
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { Crux, Topic } from '../api'
 import { pct, TYPE_LABEL } from '../api'
 import { campRate, orderedCamps } from '../lib/geo'
@@ -13,6 +13,7 @@ const p = computed(() => props.topic.propositions.find(x => x.id === props.c.pro
 const order = computed(() => orderedCamps(props.topic).map(c => c.id))
 const sides = computed(() => [...props.c.sides].sort((a, b) => order.value.indexOf(a.camp) - order.value.indexOf(b.camp)))
 const camp = (id: string) => props.topic.camps.find(c => c.id === id)
+const open = ref(false)
 const answer = (id: string) => props.topic.answers.find(a => a.id === id)
 
 const VERDICT: Record<string, string> = {
@@ -38,10 +39,15 @@ const VERDICT: Record<string, string> = {
         </div>
         <p v-if="s.argument" class="arg">{{ s.argument }}</p>
         <p v-else class="arg faint">论证整理中…</p>
-        <AnswerCard v-for="a in s.answers.slice(0, 3).map(answer).filter(x => !!x)" :key="a!.id" :a="a!" compact
-                    :tone="s.stance === 'support' ? 'sup' : 'opp'" />
+        <Transition name="unfold">
+          <div v-if="open">
+            <AnswerCard v-for="a in s.answers.slice(0, 3).map(answer).filter(x => !!x)" :key="a!.id" :a="a!" compact
+                        :tone="s.stance === 'support' ? 'sup' : 'opp'" />
+          </div>
+        </Transition>
       </section>
     </div>
+    <button class="more sans" @click="open = !open">{{ open ? '收起代表回答' : '看双方的代表回答' }}</button>
     <footer class="sans">
       <template v-if="c.kind === 'fact'">
         <template v-if="c.check">
@@ -79,6 +85,10 @@ h3 { margin: 6px 0 2px; font-size: 21px; }
 .support .st { background: var(--sup); } .oppose .st { background: var(--opp); }
 .rate { font-size: 12px; color: var(--ink-3); }
 .arg { font-size: 15px; line-height: 1.75; margin: 8px 0; }
+.more { all: unset; cursor: pointer; display: block; text-align: center; font-size: 12px; color: var(--ink-2); padding: 8px; margin: 0 -24px; border-top: 1px solid var(--paper-2); }
+.more:hover { color: var(--sup); background: color-mix(in srgb, var(--paper-2) 30%, transparent); }
+.unfold-enter-active { transition: opacity .5s ease-out, transform .5s cubic-bezier(.16, 1, .3, 1); }
+.unfold-enter-from { opacity: 0; transform: translateY(-6px); }
 footer { font-size: 13px; color: var(--ink-2); padding: 12px 24px; margin: 0 -24px; border-top: 1px dashed var(--paper-2); background: color-mix(in srgb, var(--paper) 55%, transparent); }
 .src { margin-left: 8px; color: var(--sup); }
 </style>

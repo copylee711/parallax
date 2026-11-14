@@ -11,13 +11,24 @@ import RidgeMap from './RidgeMap.vue'
 import SideDrawer from './SideDrawer.vue'
 import TimeSection from './TimeSection.vue'
 
-const props = defineProps<{ topic: Topic }>()
+const props = defineProps<{ topic: Topic; forceTour?: boolean }>()
 
 const selected = ref<string | null>(null)
 const selectedAnswer = ref<string | null>(null)
 function selectProp(id: string) { selectedAnswer.value = null; selected.value = selected.value === id ? null : id }
 function selectAnswer(id: string) { selected.value = null; selectedAnswer.value = id }
 function closeDrawer() { selected.value = null; selectedAnswer.value = null }
+
+// 导览：每个议题在这个浏览器里第一次打开时自动播一遍；减少动效时不播
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const seenKey = `tour:${props.topic.id}`
+function seen() { try { return !!localStorage.getItem(seenKey) } catch { return true } }
+const tour = ref(!reduced && (props.forceTour || !seen()))
+const map = ref<InstanceType<typeof RidgeMap> | null>(null)
+const playing = ref(tour.value)
+function tourEnd() { playing.value = false; try { localStorage.setItem(seenKey, '1') } catch { /* 无痕模式 */ } }
+function replay() { solid.value = false; playing.value = true; map.value?.playTour() }
+const solid = ref(false)
 
 const narrow = ref(false)
 const asList = ref(false)
@@ -73,12 +84,17 @@ const strengthNote = computed(() => (t.value.camp_strength === 'weak' && split.v
           <span><i class="sw sup" />支持</span><span><i class="sw opp" />反对</span>
           <span class="faint">线越密，回答越集中（按赞同数加权）· 点命题看谁支持谁反对</span>
         </span>
-        <button v-if="!narrow" class="chip" @click="asList = !asList">{{ asList ? '以地图查看' : '以列表查看' }}</button>
+        <span v-if="!narrow" class="tools">
+          <button v-if="!asList && !playing" class="chip" @click="replay">重播导览</button>
+          <button v-if="!asList && !playing" class="chip" :class="{ on: solid }" @click="solid = !solid">{{ solid ? '回到平面' : '立体看看' }}</button>
+          <button class="chip" @click="asList = !asList; solid = false">{{ asList ? '以地图查看' : '以列表查看' }}</button>
+        </span>
       </div>
       <ListView v-if="narrow || asList" :topic="t" :selected="selected" @select="selectProp" />
-      <RidgeMap v-else :topic="t" :selected="selected" :selected-answer="selectedAnswer"
-                @select="selectProp" @answer="selectAnswer" />
-      <div v-if="others.length" class="others sans">
+      <RidgeMap v-else ref="map" :topic="t" :selected="selected" :selected-answer="selectedAnswer" :tour="tour" :solid="solid"
+                @select="selectProp" @answer="selectAnswer" @tour-end="tourEnd" />
+      <p v-if="solid" class="hint sans faint">拖动可以转动；回答越集中的地方山越高。立体模式下不显示文字，回到平面再点命题。</p>
+      <div v-if="others.length" v-reveal class="others sans">
         <span class="faint">其他说法：</span>
         <button v-for="p in others" :key="p.id" class="chip" :class="{ on: selected === p.id }" @click="selectProp(p.id)">
           {{ p.text }}
@@ -86,25 +102,25 @@ const strengthNote = computed(() => (t.value.camp_strength === 'weak' && split.v
       </div>
     </section>
 
-    <section v-if="split" class="block">
+    <section v-if="split" v-reveal class="block">
       <h2 class="section-title">都看得见的 <small>无论站哪边，多数人都认的说法</small></h2>
       <div v-if="consensus.length" class="cons-grid">
-        <ConsensusCard v-for="p in consensus" :key="p.id" :p="p" :camps="camps" @select="selectProp" />
+        <ConsensusCard v-for="(p, i) in consensus" :key="p.id" v-reveal="i * 90" :p="p" :camps="camps" @select="selectProp" />
       </div>
       <p v-else class="muted">这个问题上，暂时没找到双方都认的说法。</p>
     </section>
 
     <section v-if="t.cruxes.length" class="block">
-      <h2 class="section-title">横看成岭，侧成峰 <small>两拨人真正吵的地方，按分歧大小排列</small></h2>
+      <h2 v-reveal class="section-title">横看成岭，侧成峰 <small>两拨人真正吵的地方，按分歧大小排列</small></h2>
       <div class="crux-list">
-        <CruxCard v-for="(c, i) in t.cruxes" :key="c.proposition" :c="c" :topic="t" :index="i" @select="selectProp" />
+        <CruxCard v-for="(c, i) in t.cruxes" :key="c.proposition" v-reveal :c="c" :topic="t" :index="i" @select="selectProp" />
       </div>
     </section>
 
-    <TimeSection :topic="t" @select="selectProp" />
-    <CoverageCurve :cov="t.coverage" :answers="t.summary.answer_count" :found="t.summary.proposition_count" />
+    <TimeSection v-reveal :topic="t" @select="selectProp" />
+    <CoverageCurve v-reveal :cov="t.coverage" :answers="t.summary.answer_count" :found="t.summary.proposition_count" />
 
-    <details class="method">
+    <details v-reveal class="method">
       <summary>方法与局限</summary>
       <div class="sans">
         <p><b>数据</b>：通过知乎开放平台的搜索接口，按不同问法和年份分批检索，共读到 {{ t.summary.answer_count }} 个相关回答的摘要（不是全文）。</p>
@@ -138,6 +154,8 @@ const strengthNote = computed(() => (t.value.camp_strength === 'weak' && split.v
 .legend path { fill: none; stroke: var(--ink); stroke-width: 1.2; }
 .sw { width: 10px; height: 10px; display: inline-block; }
 .sw.sup { background: var(--sup); } .sw.opp { background: var(--opp); }
+.tools { display: inline-flex; gap: 6px; }
+.hint { font-size: 12px; text-align: center; margin: 4px 0 0; }
 .others { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
 .block { margin-top: 72px; }
 .cons-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 16px; }

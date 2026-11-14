@@ -1,5 +1,7 @@
 // 主图用的小工具：命题外形（颜色之外的第二种编码）、确定性随机、阵营左右顺序。
 import type { Answer, Camp, PropType, Proposition, Topic } from '../api'
+import { contourDensity, type ContourMultiPolygon } from 'd3-contour'
+import { geoPath } from 'd3-geo'
 
 export function shape(type: PropType, cx: number, cy: number, r: number): string {
   switch (type) {
@@ -62,4 +64,54 @@ export function stanceOf(a: Answer, pid: string | null): 'sup' | 'opp' | 'dim' |
 export function campRate(p: Proposition, camp: string, key: 'support' | 'oppose' = 'support'): number | null {
   const s = p.by_camp[camp]
   return s && s.stated >= 3 ? s[key] : null
+}
+
+// ---------------------------------------------------------------- 主图布局（RidgeMap 与分析中的过渡共用）
+
+export const MAP_W = 1050
+const X0 = 100, XW = 850
+export const px = (x: number) => X0 + x * XW
+
+export interface MapPt { a: Answer; x: number; y: number; level: number }
+export interface MapLayout {
+  W: number; H: number; YC: number; LABEL_H: number
+  pts: MapPt[]
+  levels: { d: string; i: number; n: number }[]
+}
+
+/** 偶奇规则判断点是否落在多边形里（含洞） */
+function inside(mp: ContourMultiPolygon, x: number, y: number): boolean {
+  let c = false
+  for (const poly of mp.coordinates) for (const ring of poly) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j]
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c
+    }
+  }
+  return c
+}
+
+export function mapLayout(t: Topic, consensusCount: number, split: boolean): MapLayout {
+  const LABEL_H = split ? Math.max(1, consensusCount) * 26 + 56 : 20
+  const YC = LABEL_H + 190
+  const H = YC + 225
+  const raw = t.answers.map(a => {
+    const ax = a.x ?? 0.5 + gaussFrom(a.id + 'x') * 0.12
+    return {
+      a,
+      x: px(Math.max(0, Math.min(1, ax))) + gaussFrom(a.id + 'j') * 5,
+      y: YC + Math.max(-2.2, Math.min(2.2, gaussFrom(a.id))) * 68,
+      level: 0,
+    }
+  })
+  const cs = contourDensity<MapPt>().x(d => d.x).y(d => d.y).weight(d => 1 + Math.log10(1 + d.a.votes))
+    .size([MAP_W, H]).bandwidth(40).thresholds(12)(raw)
+  // 每个回答点落在它所在的最高一层等高线上，立体时跟着那一层抬起来
+  for (const p of raw) {
+    let lv = 0
+    for (let i = cs.length - 1; i >= 0; i--) if (inside(cs[i], p.x, p.y)) { lv = i; break }
+    p.level = lv
+  }
+  const path = geoPath()
+  return { W: MAP_W, H, YC, LABEL_H, pts: raw, levels: cs.map((c, i) => ({ d: path(c) ?? '', i, n: cs.length })) }
 }

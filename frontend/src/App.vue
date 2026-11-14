@@ -29,7 +29,7 @@ import { linkClick, route } from './router'
 <style scoped>
 .top { position: relative; z-index: 5; }
 .bar { display: flex; justify-content: space-between; align-items: center; height: 56px; }
-.brand { text-decoration: none; letter-spacing: .35em; font-size: 15px; font-weight: 600; }
+.brand { text-decoration: none; letter-spacing: .25em; font: 20px var(--brush); }
 nav a { text-decoration: none; font-size: 13px; color: var(--ink-2); }
 nav a:hover { color: var(--ink); }
 .missing { padding: 18vh 0; text-align: center; }

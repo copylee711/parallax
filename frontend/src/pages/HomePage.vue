@@ -92,7 +92,7 @@ async function submit(question = q.value) {
 .hero { position: relative; min-height: min(86vh, 760px); display: flex; align-items: flex-start; }
 .inner { position: relative; z-index: 1; padding-top: clamp(64px, 14vh, 150px); width: 100%; pointer-events: none; }
 .inner > * { pointer-events: auto; }
-.title { font-size: clamp(54px, 9vw, 112px); letter-spacing: .22em; margin: 0; font-weight: 700; line-height: 1.1; }
+.title { font: 400 clamp(64px, 10vw, 128px)/1.1 var(--brush); letter-spacing: .12em; margin: 0; }
 .tag { font-size: clamp(18px, 2.2vw, 24px); margin: 14px 0 2px; letter-spacing: .08em; }
 .sub { margin: 0 0 28px; }
 .ask { display: flex; gap: 10px; max-width: 560px; }
