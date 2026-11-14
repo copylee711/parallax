@@ -1,7 +1,8 @@
 # 训练与推理（Kaggle / Colab 的 T4 上）。prepare / sample_annotation / evaluate 只用标准库，不需要这些。
-torch>=2.5
+# torch、numpy 不写在这里：Kaggle/Colab 已经装好，并且和预装的 torchvision、numba 等配套。
+# 用 pip 升级 torch 会让预装的 torchvision 失配，transformers 导入时报 "operator torchvision::nms does not exist"。
+# 安装时不要加 -U：已经满足版本要求的包就不动。
 transformers>=4.57
 accelerate>=1.10
-numpy>=2.0
 sentencepiece
 protobuf

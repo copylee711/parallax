@@ -210,10 +210,12 @@ val   2290 {'support': 650, 'oppose': 250, 'none': 1390}
 !cp /kaggle/input/chengling-stance/*.py /kaggle/input/chengling-stance/requirements.txt /kaggle/working/
 !mkdir -p /kaggle/working/data && cp /kaggle/input/chengling-stance/*.jsonl /kaggle/input/chengling-stance/*.csv /kaggle/working/data/
 %cd /kaggle/working
-!pip install -q -U -r requirements.txt
+!pip install -q -r requirements.txt
 !nvidia-smi
 ```
-点格子左边的运行按钮。最后应该看到两张 Tesla T4 的信息。
+点格子左边的运行按钮。最后应该看到两张 Tesla T4 的信息。pip 打印的 "dependency conflicts" 警告列的是 Kaggle 预装的其他包，可以不管。
+
+**不要给 pip 加 `-U`**，也不要自己装 torch。Kaggle 预装的 torch 和 torchvision 是配套的，单独升级 torch 后，transformers 一导入就报 `operator torchvision::nms does not exist`。如果已经这样装坏了，点 **Run → Factory reset**（或 Restart & clear cell outputs 后重开会话）恢复预装环境，再按上面的命令重来。
 
 ### 8.4 第二个代码格：冒烟测试（先用 200 条跑 1 轮，确认不报错，约 3 分钟）
 ```python
@@ -291,6 +293,7 @@ python training/evaluate.py training/data/annotation.csv training/data/annotatio
 | `CUDA out of memory` | 显存不够。把 `--batch` 减半，同时 `--grad-accum` 加倍（效果等价）；还不行就加 `--max-length 384` |
 | Kaggle 里 Accelerator 选不了 GPU | 手机号没验证，或本周 GPU 额度用完（右上角头像 → Settings 能看到剩余额度） |
 | 下载底座模型很慢或失败（本机） | 国内访问 Hugging Face 不稳。命令前加镜像：Linux/Mac 用 `export HF_ENDPOINT=https://hf-mirror.com`，Windows PowerShell 用 `$env:HF_ENDPOINT="https://hf-mirror.com"`。Kaggle 和 Colab 在海外，不需要 |
+| `RuntimeError: operator torchvision::nms does not exist`，随后 `Could not import module 'Trainer'` | pip 升级了 torch，和预装的 torchvision 不配套。Factory reset 后用不带 `-U` 的安装命令（8.3） |
 | `FileNotFoundError: .../train.jsonl` | 路径不对。在代码格里 `!ls /kaggle/working/data` 看看文件在不在 |
 | 打开 CSV 中文乱码 | 见 §6.1 |
 | 宏 F1 很低，但准确率很高 | 模型偷懒全猜"未涉及"。检查训练集里 support / oppose 是不是太少；可以多训一轮，或者等数据多一点 |
