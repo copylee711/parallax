@@ -71,6 +71,10 @@ def hot_topics(orch: Orchestrator, day: str | None = None) -> dict:
         items.append({"topic_id": r["id"], "question": r["question"], "summary": result.get("summary"),
                       "route": result.get("route"), "day": d,
                       "thumbnail": meta.get("thumbnail", "")})
+    # 重跑过的旧题会排到前面：标题日期取这批里最新的一天，当天的排在前面
+    if items:
+        date = max(i["day"] for i in items)
+        items.sort(key=lambda i: i["day"], reverse=True)
     return {"date": date, "items": items}
 
 
