@@ -129,12 +129,17 @@ def main() -> None:
 
     out = trainer.predict(trainer.eval_dataset)
     temp = fit_temperature(out.predictions, out.label_ids)
-    val_metrics = macro_f1([LABELS[i] for i in out.label_ids], [LABELS[i] for i in out.predictions.argmax(-1)])
+    gold = [LABELS[i] for i in out.label_ids]
+    pred = [LABELS[i] for i in out.predictions.argmax(-1)]
+    val_metrics = macro_f1(gold, pred)
+    # 验证集含 augment.py 合成的反向命题样本时，另报只算真实样本的指标（与 v1 可比）
+    real = [i for i, r in enumerate(val_rows) if not r.get("synthetic")]
+    val_real = macro_f1([gold[i] for i in real], [pred[i] for i in real]) if len(real) < len(val_rows) else None
     trainer.save_model(args.out)
     tok.save_pretrained(args.out)
     calib = {"base": args.base, "labels": LABELS, "max_length": args.max_length, "input_format": INPUT_FORMAT,
-             "temperature": temp, "val": val_metrics, "n_train": len(train_rows), "n_val": len(val_rows),
-             "args": vars(args)}
+             "temperature": temp, "val": val_metrics, "val_real": val_real, "n_train": len(train_rows),
+             "n_val": len(val_rows), "args": vars(args)}
     Path(args.out, "calibration.json").write_text(json.dumps(calib, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(calib, ensure_ascii=False, indent=2))
     # 最好的一轮已经存在 args.out 里；中间检查点（含优化器状态，每个 6–7 GB）删掉，免得撑爆 Kaggle 20 GB 的输出上限

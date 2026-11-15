@@ -201,7 +201,7 @@ val   2290 {'support': 650, 'oppose': 250, 'none': 1390}
 ### 8.1 上传数据和代码（每次数据更新做一次）
 1. 本机新建一个文件夹（例如 `kaggle_upload`），放进这些文件：
    - `training/` 下的 `common.py`、`train.py`、`predict.py`、`requirements.txt`
-   - `training/data/` 下的 `train.jsonl`、`val.jsonl`、`annotation.csv`
+   - `training/data/` 下的 `train.jsonl`、`val.jsonl`、`annotation.csv`（训 v2 时再加 `train_v2.jsonl`、`val_v2.jsonl`，见 8.5.1）
 2. Kaggle 网页左侧 **Datasets → New Dataset**，把文件夹里的文件全部拖进去，标题写 `parallax-stance`。**Visibility 一定选 Private。** 点 Create。
 3. 数据更新时，打开这个数据集 → **New Version** 重新上传即可。
 
@@ -252,6 +252,30 @@ print(sorted(os.listdir('/kaggle/working')), sorted(os.listdir('/kaggle/working/
 - 两个底座选 `eval_macro_f1` 高的那个；差不多时选 mmBERT（更快，更适合服务器 CPU）。
 
 > **Save Version 只会跑 Notebook 里现有的格子。** 只放了 8.3 那一格就提交，会在一两分钟内"跑完"，Output 里只有复制过去的代码和数据，没有权重。提交前 Notebook 里应该依次是：8.3 准备环境 → 8.5 正式训练 → 8.6 预测（以及 8.7 的 zip）。8.4 冒烟测试在编辑页手动跑通后删掉或注释掉。
+
+### 8.5.1 v2：用反向命题补"反对"样本
+
+【实测】bge-v1 验证集 macro F1 0.654：支持 0.83、未涉及 0.96，反对只有 0.17。在标注集里双判官都高置信判为"反对"的 20 条上，v1 只判对 4 条，11 条判成了"支持"。原因是训练集里反对只占 3.5%（608 条），而 bge-reranker 底座原本是做相关性排序的，学成了"相关就是支持"。
+
+v2 不加新标注，用逻辑推出新样本（本机做，几分钟）：
+
+```bash
+cd backend && uv run python -m app.cli negate-props ../training/data/train.jsonl ../training/data/val.jsonl   # 大模型给每条命题写反向命题 → training/data/negations.jsonl
+python training/augment.py                                                                                  # → train_v2.jsonl、val_v2.jsonl
+```
+
+- 回答支持 P → 反对 ¬P（合成反对）；回答未涉及 P → 未涉及 ¬P（合成同样多的未涉及，免得模型学成"有'不'字就是反对"）。
+- 回答反对 P **不**推成支持 ¬P：大模型写的 ¬P 有时是反面而不是严格否定（"更有利"→"更不利"），这一步推理不成立。
+- 【实测】593 条命题写出 591 条反向；训练集 25997 条（反对 4970，其中合成 4362），验证集 2359 条（反对 339，其中合成 329）。
+- 合成行带 `"synthetic": "negation"`。`calibration.json` 里的 `val` 是含合成样本的指标（用来挑最好的一轮），`val_real` 只算真实样本，和 v1 直接可比。
+
+Kaggle 上把数据集 New Version 加进两个新文件，8.5 的命令换成：
+
+```python
+!python train.py --base BAAI/bge-reranker-v2-m3 --out runs/bge-v2 --train data/train_v2.jsonl --val data/val_v2.jsonl --batch 4 --grad-accum 2
+```
+
+样本多了一半，T4 ×2 上大约 5–6 小时。8.6 里的 `runs/bge-v1` 相应改成 `runs/bge-v2`。
 
 ### 8.6 在标注集上预测
 ```python
@@ -343,9 +367,10 @@ python training/evaluate.py training/data/annotation.csv training/data/annotatio
 | `common.py` | 标签顺序、输入格式、宏 F1、Kappa | 标准库 |
 | `sample_annotation.py` | 分层抽标注集 | 标准库 |
 | `prepare.py` | 按议题切分训练 / 验证集，排除标注集议题 | 标准库 |
+| `augment.py` | v2 增广：按反向命题合成反对 / 未涉及样本（8.5.1） | 标准库 |
 | `train.py` | 微调 + 温度校准，输出模型与 `calibration.json` | torch、transformers |
 | `predict.py` | 批量预测，测 CPU 耗时 | torch、transformers |
 | `evaluate.py` | 标注员一致率、判官与小模型的宏 F1、是否达标 | 标准库 |
 | `requirements.txt` | 训练环境依赖 | — |
 
-后端导出命令在 `backend/app/cli.py` 的 `export-training`，导出逻辑在 `backend/app/training_export.py`。整个流程已在本机用极小模型从导出到评测跑通过一遍（2026-11-14）。
+后端导出命令在 `backend/app/cli.py` 的 `export-training`（反向命题是 `negate-props`），导出逻辑在 `backend/app/training_export.py`。整个流程已在本机用极小模型从导出到评测跑通过一遍（2026-11-14）。

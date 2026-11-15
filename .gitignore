@@ -22,7 +22,7 @@ training/data/
 training/runs/
 *.onnx
 *.safetensors
-
+training/outputs/
 # 系统
 .DS_Store
 Thumbs.db

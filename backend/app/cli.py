@@ -1,4 +1,4 @@
-"""命令行：python -m app.cli status | topics | report | retrieve "议题" | analyze "议题" | hot | export-training | sensitive "话题" | judge-smoke"""
+"""命令行：python -m app.cli status | topics | report | retrieve "议题" | analyze "议题" | hot | export-training | negate-props | sensitive "话题" | judge-smoke"""
 from __future__ import annotations
 
 import argparse
@@ -11,6 +11,25 @@ from pathlib import Path
 from .config import REPO_DIR, load_settings
 from .pipeline.retrieve import retrieve, topic_id_for
 from .services import Services
+
+
+async def _negate(s: Services, inputs: list[str], out: str | None) -> None:
+    from .training_export import negate_propositions
+
+    seen, rows = set(), []
+    for path in inputs:
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            key = (r["topic_id"], r["proposition"])
+            if key not in seen:
+                seen.add(key)
+                rows.append({"topic_id": r["topic_id"], "question": r.get("question"), "proposition": r["proposition"]})
+    res = await negate_propositions(s.llm, rows)
+    dest = Path(out or REPO_DIR / "training" / "data" / "negations.jsonl")
+    dest.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in res), encoding="utf-8")
+    print(f"命题 {len(rows)} 条，写出反向 {len(res)} 条 → {dest}")
 
 
 async def _analyze(s: Services, topic: str, source: str, force: bool = False) -> None:
@@ -159,6 +178,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", default=None, help="默认 training/data/stance.jsonl，--all-cells 时为 cells.jsonl")
     p.add_argument("--all-cells", action="store_true", help="导出全部格子（含判官原始判断），供抽标注集与评测")
     p.add_argument("--topics", default="", help="只导出这些议题，逗号分隔的 topic_id")
+    p = sub.add_parser("negate-props", help="给训练命题写反向命题（v2 数据增广）")
+    p.add_argument("inputs", nargs="+", help="train.jsonl / val.jsonl 等")
+    p.add_argument("--out", default=None, help="默认 training/data/negations.jsonl")
     p = sub.add_parser("sensitive")
     p.add_argument("text")
     args = ap.parse_args(argv)
@@ -197,6 +219,8 @@ def main(argv: list[str] | None = None) -> None:
                 else:
                     out = Path(args.out or REPO_DIR / "training" / "data" / "stance.jsonl")
                     print(export(s.db, out), "→", out)
+            elif args.cmd == "negate-props":
+                await _negate(s, args.inputs, args.out)
             elif args.cmd == "sensitive":
                 await _sensitive(s, args.text)
         finally:

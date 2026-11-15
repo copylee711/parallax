@@ -112,3 +112,56 @@ def export(db: Database, out: Path) -> dict:
             f.write(json.dumps(s, ensure_ascii=False) + "\n")
             counts[s["label"]] = counts.get(s["label"], 0) + 1
     return counts
+
+
+# ---- 反向命题（v2 数据增广，规格 04 §3）----
+# 判官标出的"反对"只占训练集 3.5%，v1 模型几乎学不会，常把反对判成支持（只学到了"相关"）。
+# 办法：让大模型给每条命题写一条直接矛盾的反向命题 ¬P。回答支持 P 即反对 ¬P，反对 P 即支持 ¬P，
+# 未涉及 P 也未涉及 ¬P。标签由逻辑推出，不需要新的人工或判官标注。
+NEGATE_PROMPT = """下面是围绕知乎问题「{question}」整理出的若干命题。请给每条写出它的反向命题。
+
+要求：
+1. 反向命题必须与原命题直接矛盾：原命题成立时它不成立，原命题不成立时它成立。
+2. 保持同样的对象、范围和话题，不引入原命题没有的新信息、新条件或新对象。
+3. 用自然的中文反面说法（如"值得"→"不值得"、"比 B 好"→"不如 B"、"会提升"→"不会提升"），不要只在句首加"并非""不是说"。
+4. 长度与原命题相近，仍是一句陈述句。
+5. 如果某条写不出清晰的反向（例如只是步骤或无对立面的事实描述），该条输出 null。
+
+命题：
+{items}
+
+只输出 JSON 对象，键是命题编号（字符串），值是反向命题或 null。"""
+
+
+def _batches(items: list, size: int):
+    for i in range(0, len(items), size):
+        yield items[i:i + size]
+
+
+async def negate_propositions(llm, rows: list[dict], batch: int = 15) -> list[dict]:
+    """rows: [{topic_id, question, proposition}]（已去重）。返回 [{topic_id, proposition, negation}]，写不出的跳过。"""
+    import asyncio
+
+    by_topic: dict[str, list[dict]] = {}
+    for r in rows:
+        by_topic.setdefault(r["topic_id"], []).append(r)
+
+    async def one(group: list[dict]) -> list[dict]:
+        items = "\n".join(f"{i + 1}. {g['proposition']}" for i, g in enumerate(group))
+        prompt = NEGATE_PROMPT.format(question=group[0].get("question") or "", items=items)
+        try:
+            out = await llm.chat_json(prompt, purpose="negate", max_tokens=1600, temperature=0.2,
+                                      topic_id=group[0]["topic_id"])
+        except Exception as e:  # 单批失败不影响其余批次
+            print("negate failed", group[0]["topic_id"], type(e).__name__, str(e)[:120])
+            return []
+        res = []
+        for i, g in enumerate(group):
+            neg = out.get(str(i + 1)) if isinstance(out, dict) else None
+            if isinstance(neg, str) and neg.strip() and neg.strip() != g["proposition"]:
+                res.append({"topic_id": g["topic_id"], "proposition": g["proposition"], "negation": neg.strip()})
+        return res
+
+    groups = [b for g in by_topic.values() for b in _batches(g, batch)]
+    done = await asyncio.gather(*(one(g) for g in groups))
+    return [x for d in done for x in d]
