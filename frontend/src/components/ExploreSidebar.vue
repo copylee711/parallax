@@ -16,7 +16,8 @@ import type { Stage } from '../lib/starScene'
 import { shortVotes } from '../lib/rng'
 import OneLiner from './OneLiner.vue'
 import { lensOf } from '../lib/lens'
-import { lensPlugin } from '../lenses'
+import { lensMetrics, lensPlugin } from '../lenses'
+import { rateColor, reviewLists } from '../lenses/review'
 import { CAMP_COLORS, KIND_NAME as KIND } from '../lenses/shared'
 
 const props = defineProps<{ topic: Topic; lens: string; collapsed: boolean; full?: boolean }>()
@@ -25,7 +26,11 @@ const emit = defineEmits<{ lens: [s: Stage | null, key: string]; fly: [camp: num
 // 栏目由透镜插件给出（规格 06 §6）；第三项为 true 的只在阅读视图出现
 const TABS = computed(() => lensPlugin(props.topic).tabs.filter(([, , fullOnly]) => props.full || !fullOnly))
 const tab = ref<string>(TABS.value[0]?.[0] ?? 'planets')
-const ANS_TAG: Record<string, string> = { consensus: '共识', majority: '多数', crux: '分歧', split: '两半' }
+const ANS_TAG: Record<string, string> = { consensus: '共识', majority: '多数', crux: '分歧', split: '两极', overall: '整体', praise: '好评', criticism: '差评' }
+// 口碑透镜（规格 06 §4.2）的侧栏数据；其他透镜为 null
+const rv = computed(() => (props.topic.lens === 'review' ? reviewLists(props.topic) : null))
+const metas = computed(() => lensMetrics(props.topic))
+const pctOr = (r: number | null) => (r == null ? '—' : Math.round(r * 100) + '%')
 const answerAuthor = (id: string) => t.value.answers.find(a => a.id === id)?.author || '匿名用户'
 // 阅读视图里整栏一起滚：标题和概要滚上去，栏目条停在悬浮页头下方
 const innerEl = ref<HTMLElement>()
@@ -77,10 +82,7 @@ function pick(key: string, s: Stage) {
         </ol>
         <OneLiner v-else-if="t.summary.one_liner" class="one" :text="t.summary.one_liner" />
         <div class="nums mono">
-          <span><b>{{ t.summary.answer_count }}</b> answers</span>
-          <span><b>{{ t.camps.length }}</b> planets</span>
-          <span><b>{{ t.summary.consensus_count }}</b> common</span>
-          <span><b>{{ t.summary.crux_count }}</b> faults</span>
+          <span v-for="[v, k] in metas" :key="k"><b>{{ v }}</b> {{ k }}</span>
           <span v-if="full" class="date">数据截至 {{ dataDate }}</span>
         </div>
         <template v-if="full">
@@ -96,7 +98,41 @@ function pick(key: string, s: Stage) {
       </nav>
 
       <div class="body">
-        <template v-if="tab === 'planets'">
+        <!-- 口碑透镜 -->
+        <template v-if="rv && tab === 'aspects'">
+          <div v-for="(a, i) in rv.d.aspects" :key="a.id" class="item" :class="{ on: lens === 'r' + a.id }" role="button" tabindex="0"
+               @click="pick('r' + a.id, { kind: 'crux', prop: a.id }); i < 8 && emit('fly', i)" @keydown.enter="pick('r' + a.id, { kind: 'crux', prop: a.id })">
+            <span class="row1"><i class="dot" :style="{ background: rateColor(a.rate) }" /><b>{{ a.name }}</b>
+              <span class="mono dim">{{ a.stated_by }} 提及 · {{ pctOr(a.rate) }} 好评</span><span v-if="a.polarized" class="mono pol">两极</span></span>
+            <span class="sig">{{ a.statement }}</span>
+            <span class="pn"><i class="s" :style="{ width: (a.stated_by ? a.support / a.stated_by * 100 : 0) + '%' }" /><i class="o" :style="{ width: (a.stated_by ? a.oppose / a.stated_by * 100 : 0) + '%' }" /></span>
+            <span class="mono dim">{{ a.support }} 夸 · {{ a.oppose }} 批评</span>
+            <button class="link mono" @click.stop="emit('prop', a.id)">谁说的 →</button>
+          </div>
+          <p class="note">每个方面写成一句正面说法，两位判官判断每个回答是夸（认同）还是批评（不认同）。颜色越绿越受夸，越红槽点越多。</p>
+        </template>
+        <template v-else-if="rv && (tab === 'praise' || tab === 'criticism')">
+          <p v-if="!(tab === 'praise' ? rv.praised : rv.criticized).length" class="note">{{ tab === 'praise' ? '没有哪个方面明显受夸。' : '没有哪个方面槽点集中。' }}</p>
+          <div v-for="a in (tab === 'praise' ? rv.praised : rv.criticized)" :key="a.id" class="item static">
+            <span class="row1"><i class="dot" :style="{ background: rateColor(a.rate) }" /><b>{{ a.name }}</b>
+              <span class="mono dim">{{ tab === 'praise' ? a.support + ' 夸' : a.oppose + ' 批评' }} · {{ pctOr(a.rate) }} 好评</span></span>
+            <button v-for="id in (tab === 'praise' ? a.praise : a.criticism)" :key="id" class="quote" :class="tab" @click="emit('answer', id)">
+              <span>「{{ rv.topOf([id])?.excerpt.slice(0, 80) }}…」</span>
+              <span class="mono dim">{{ rv.topOf([id])?.author || '匿名用户' }} · {{ rv.topOf([id])?.votes }} 赞同</span>
+            </button>
+          </div>
+        </template>
+        <template v-else-if="rv && tab === 'time'">
+          <p v-if="!rv.d.temperature_by_band.length" class="note">星光还没走完回头的路。</p>
+          <div v-for="b in rv.d.temperature_by_band" :key="b.label" class="tband">
+            <span class="mono">{{ b.label }}</span>
+            <span class="pn wide"><i class="s" :style="{ width: b.rate * 100 + '%' }" /><i class="o" :style="{ width: (1 - b.rate) * 100 + '%' }" /></span>
+            <span class="mono dim">{{ Math.round(b.rate * 100) }}% · {{ b.stated }} 人</span>
+          </div>
+          <p v-if="rv.d.temperature_by_band.length" class="note">每一行是那几年发出的回答里，肯定与否定的比例（绿是肯定，红是否定）。</p>
+        </template>
+
+        <template v-else-if="tab === 'planets'">
           <button v-for="(c, i) in t.camps" :key="c.id" class="item" @click="emit('fly', i)">
             <span class="row1"><i class="dot" :style="{ background: CAMP_COLORS[i % 4] }" /><b>{{ c.label }}</b>
               <span class="mono dim">{{ c.size }} · {{ pct(c.share) }}% · {{ campVotes(c.id) }} 赞同</span><span class="go mono">fly →</span></span>
@@ -253,6 +289,15 @@ h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
 .chips .chip { font-size: 12px; }
 .btn.small { margin: 14px 10px; padding: 6px 12px; font-size: 13px; }
 
+/* 口碑透镜 */
+.pol { font-size: 10px; color: #f0883e; border: 1px solid rgba(240, 136, 62, .45); padding: 0 5px; }
+.pn { display: flex; width: 160px; height: 3px; background: rgba(230, 237, 243, .1); }
+.pn.wide { flex: 1; width: auto; height: 6px; }
+.pn .s { background: #3fb950; } .pn .o { background: #f85149; }
+.quote { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 3px; padding: 6px 10px; border-left: 2px solid #3fb950; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+.quote.criticism { border-left-color: #f85149; }
+.quote:hover { color: var(--ink); background: rgba(240, 246, 252, .03); }
+.tband { display: grid; grid-template-columns: 70px 1fr 90px; gap: 10px; align-items: center; padding: 8px 10px; font-size: 12px; }
 /* 阅读视图开头的答案卡 */
 .ans { list-style: none; margin: 10px 0 4px; padding: 0; display: grid; gap: 10px; max-width: 52em; }
 .ans li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: start; }

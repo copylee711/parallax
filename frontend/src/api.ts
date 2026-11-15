@@ -51,6 +51,8 @@ export interface Camp {
   share: number
   signature: string[]
   top_answers: string[]
+  /** 透镜自己给的颜色（口碑：按好评率从红到绿）；没有就用阵营色 */
+  color?: string
 }
 
 export interface Source { title: string; url: string; host: string; published_at?: number }
@@ -117,12 +119,38 @@ export interface Topic {
   route?: RouteInfo
   /** 答案卡（规格 06 §4.1）：每句绑定一条聚合结果；旧结果没有 */
   answer_card?: AnswerSentence[]
+  /** 各透镜的专属数据（规格 06 §6） */
+  lens_data?: { review?: ReviewData }
+}
+
+/** 口碑透镜（规格 06 §4.2）：方面 = 一条正面陈述，support 是夸、oppose 是批评 */
+export interface ReviewAspect {
+  id: string
+  name: string
+  statement: string
+  stated_by: number
+  support: number
+  oppose: number
+  rate: number | null          // 好评率；表态少于 5 个时为 null
+  polarized: boolean
+  mention: number
+  praise: string[]             // 夸的代表回答
+  criticism: string[]          // 批评的代表回答
+}
+export interface ReviewData {
+  subject: string
+  overall: string              // 整体陈述的 id（a0）
+  temperature: number | null   // 整体好评率
+  temperature_by_band: { label: string; from: number; to: number; answer_count: number; stated: number; rate: number }[]
+  aspects: ReviewAspect[]
+  main_aspect: Record<string, string>
+  overall_stats: { stated_by: number; support: number; oppose: number; rate: number | null; praise: string[]; criticism: string[] }
 }
 
 export interface AnswerSentence {
   text: string
   basis: string                 // 命题 id
-  kind: 'consensus' | 'crux' | 'majority' | 'split'
+  kind: 'consensus' | 'crux' | 'majority' | 'split' | 'overall' | 'praise' | 'criticism'
   stated: number
   support: number
   oppose: number

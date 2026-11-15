@@ -108,7 +108,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 <template>
   <a ref="el" class="tc" :class="{ shown, diving }" :href="`/t/${item.topic_id}`" @click="open" @pointermove="spot" @pointerenter="enter" @pointerleave="leave">
     <canvas ref="canvas" class="mini" aria-hidden="true" />
-    <span class="label">{{ item.summary ? `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} fault lines` : item.topic_id }}</span>
+    <span class="label">{{ !item.summary ? item.topic_id : item.route?.applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects · ${item.summary.crux_count} 两极` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} fault lines` }}</span>
     <span v-if="lensOf(item.route)" class="lens mono" :style="{ '--lc': lensOf(item.route)!.color }"><i />{{ lensOf(item.route)!.name }}</span>
     <span class="q">{{ item.question }}</span>
     <OneLiner v-if="item.summary?.one_liner" class="one" :text="item.summary.one_liner" />

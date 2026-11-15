@@ -18,7 +18,7 @@ ANSWER_PROMPT = """知乎问题：{topic}
 下面是从知乎回答里统计出来的结论，每条带编号和统计。请据此写 2–4 句话，直接回答这个问题，像一个读完所有回答的人给出的简短答复。
 要求：
 - 每句只依据一条结论，句末不要写编号，在 basis 字段里填这条结论的编号
-- 先说多数人认同的，再说真正有分歧的地方；有分歧的句子要把两边都点到
+- 按结论给出的顺序写；有分歧或两极的句子要把两边都点到
 - 不添加结论里没有的事实、数字或建议；每句不超过 50 字；不要用"综上""总之"
 只输出 JSON 数组：[{{"text": "...", "basis": "p3"}}]
 
@@ -51,13 +51,18 @@ def candidates(analysis: Analysis, prop_text: dict[str, str]) -> list[dict]:
     return out
 
 
+MIXED = ("crux", "split", "overall")
+
+
 def sources(pid: str, kind: str, labels: dict[str, dict[str, str]], answers: dict[str, RetrievedAnswer],
             relevant: list[str]) -> list[str]:
-    """来源回答：共识与多数取认同者里赞同最多的；分歧取两边各自赞同最多的。"""
+    """来源回答：共识、多数、好评取认同者里赞同最多的；差评取反对者；分歧、两极、整体两边交替取。"""
     def top(label: str, n: int) -> list[str]:
         ids = [c for c in relevant if labels.get(c, {}).get(pid) == label]
         return sorted(ids, key=lambda c: -answers[c].votes)[:n]
-    if kind in ("crux", "split"):
+    if kind == "criticism":
+        return top("oppose", SOURCES_PER_SENTENCE)
+    if kind in MIXED:
         sup, opp = top("support", 2), top("oppose", 2)
         mixed = [x for pair in zip(sup, opp) for x in pair] + sup[len(opp):] + opp[len(sup):]
         return mixed[:SOURCES_PER_SENTENCE]
@@ -69,13 +74,24 @@ TEMPLATE = {
     "majority": "多数回答认为：{text}。",
     "crux": "真正有分歧的是：{text}，两边看法相反。",
     "split": "在这一点上意见分成两半：{text}。",
+    "overall": "整体来看：{text}。",
+    "praise": "最受称赞的是{text}。",
+    "criticism": "槽点集中在{text}。",
 }
 
 
 async def answer_card(topic: str, analysis: Analysis, prop_text: dict[str, str], labels: dict[str, dict[str, str]],
                       answers: dict[str, RetrievedAnswer], relevant: list[str], llm: LLMClient, *,
                       topic_id: str | None = None, session: str | None = None) -> list[dict]:
-    cands = candidates(analysis, prop_text)
+    """争鸣透镜的答案卡。"""
+    return await compose_card(topic, candidates(analysis, prop_text), analysis.props, labels, answers, relevant, llm,
+                              topic_id=topic_id, session=session)
+
+
+async def compose_card(topic: str, cands: list[dict], stats: dict[str, dict], labels: dict[str, dict[str, str]],
+                       answers: dict[str, RetrievedAnswer], relevant: list[str], llm: LLMClient, *,
+                       topic_id: str | None = None, session: str | None = None) -> list[dict]:
+    """任一透镜：给定候选（id、kind、text、note）和每条的统计，组织成答案卡。"""
     if not cands:
         return []
     by_id = {c["id"]: c for c in cands}
@@ -98,7 +114,7 @@ async def answer_card(topic: str, analysis: Analysis, prop_text: dict[str, str],
         picked = [(c["id"], TEMPLATE[c["kind"]].format(text=c["text"])) for c in cands[:3]]
     card = []
     for basis, text in picked:
-        c, st = by_id[basis], analysis.props[basis]
+        c, st = by_id[basis], stats[basis]
         card.append({"text": text, "basis": basis, "kind": c["kind"],
                      "stated": st["stated_by"], "support": st["support"], "oppose": st["oppose"],
                      "answers": sources(basis, c["kind"], labels, answers, relevant)})

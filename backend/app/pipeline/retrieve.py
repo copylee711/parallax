@@ -22,10 +22,14 @@ KEEP_TYPES = {"Answer", "Article"}
 REWRITE_PROMPT = """议题：{topic}
 为在知乎检索这个议题下的多元观点，给出 5 个检索式：
 - 2 个贴近原问题的不同问法
-- 1 个偏向正方立场的常见说法
-- 1 个偏向反方立场的常见说法
+{slanted}
 - 1 个只含 2–3 个核心名词的短检索式
 每个不超过 16 个字，不要加引号或标点。只输出 JSON 数组。"""
+# 两条"偏向"检索式按透镜换说法（规格 06 §5）：争鸣要正反两方，口碑要好评和槽点
+SLANTED = {
+    "debate": "- 1 个偏向正方立场的常见说法\n- 1 个偏向反方立场的常见说法",
+    "review": "- 1 个偏向好评的常见说法（如“XX 好在哪”）\n- 1 个偏向差评、槽点的常见说法（如“XX 有哪些缺点”）",
+}
 
 Emit = Callable[[str, dict], Awaitable[None]]
 
@@ -100,10 +104,10 @@ def plan_arms(queries: list[str]) -> list[Arm]:
     return arms
 
 
-async def rewrite_queries(topic: str, llm: LLMClient, topic_id: str | None = None) -> list[str]:
+async def rewrite_queries(topic: str, llm: LLMClient, topic_id: str | None = None, lens: str = "debate") -> list[str]:
     queries = [topic.strip()]
     try:
-        out = await llm.chat_json(REWRITE_PROMPT.format(topic=topic), purpose="rewrite", max_tokens=300,
+        out = await llm.chat_json(REWRITE_PROMPT.format(topic=topic, slanted=SLANTED.get(lens, SLANTED["debate"])), purpose="rewrite", max_tokens=300,
                                   timeout=30, topic_id=topic_id)
     except LLMError:
         out = []

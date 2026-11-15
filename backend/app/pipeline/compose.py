@@ -173,3 +173,40 @@ def build_result(*, topic_id: str, question: str, source: str, created_at: int, 
 
 def dumps(result: dict) -> str:
     return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
+
+
+def build_review_result(*, topic_id: str, question: str, source: str, created_at: int, finished_at: int,
+                        retrieval: Retrieval, relevant: list[str], claims: list[Claim], asp,
+                        labels: dict[str, dict[str, str]], ra, card: list[dict]) -> dict:
+    """口碑透镜的结果（01 §1.1 的同一结构）：没有阵营、共识、分歧；条目放在 propositions，专属数据在 lens_data。"""
+    from .review import lens_data, one_liner
+
+    stance_code = {"support": 1, "oppose": -1}
+    propositions = [{"id": p.id, "text": p.text, "type": p.type, "bridging": None, "divisiveness": None, "by_camp": {},
+                     **{k: ra.props[p.id][k] for k in ("stated_by", "support", "oppose")}} for p in asp.norm.propositions]
+    answers = []
+    for cid in relevant:
+        a = retrieval.answers[cid]
+        answers.append({
+            "id": cid, "type": a.type or "answer", "title": a.title, "url": a.url, "author": a.author,
+            "badge": a.badge, "authority": a.authority, "votes": a.votes, "comments": a.comments,
+            "created_at": a.created_at, "excerpt": excerpt(a), "camp": None, "x": None,
+            "stances": {p: stance_code[l] for p, l in labels.get(cid, {}).items() if l in stance_code},
+        })
+    notices = list(ra.notices)
+    if not retrieval.saturated and retrieval.stop_reason in ("max_answers", "max_searches"):
+        notices.append("检索在数量上限处停下了，可能还有没看到的评价。")
+    return {
+        "id": topic_id, "question": question, "status": "done", "source": source,
+        "created_at": created_at, "finished_at": finished_at,
+        "summary": {"answer_count": len(relevant), "proposition_count": len(propositions) - 1,
+                    "consensus_count": 0, "crux_count": sum(1 for a in ra.aspects if a["polarized"]),
+                    "controversy": ra.controversy, "one_liner": one_liner(ra)},
+        "sample_ok": len(relevant) >= 20, "camp_strength": "none", "camps": [],
+        "propositions": propositions, "consensus": [], "cruxes": [],
+        "timeline": {"bands": band_trends(retrieval.answers, relevant, [p.id for p in asp.norm.propositions], labels),
+                     "predictions": []},
+        "coverage": coverage(retrieval, claims, asp.norm),
+        "answers": answers, "notices": notices,
+        "lens": "review", "answer_card": card, "lens_data": {"review": lens_data(asp, ra)},
+    }

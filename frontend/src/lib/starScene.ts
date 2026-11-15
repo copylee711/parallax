@@ -21,10 +21,14 @@ export type Focus =
   | { kind: 'camp'; i: number }
   | { kind: 'bridge' }
   | { kind: 'fault' }
+  | { kind: 'hub' }
   | { kind: 'years'; x: number }
   | null
 
 export const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
+/** 透镜视图（lenses/）可以给场景加一个中心天体：口碑透镜里它是被评价的对象，方面像卫星绕着它。
+ *  有 hub 时不画光桥和断层；laneProp 给定时，"星光的年份"一幕按回答对这条陈述的立场分上下两行并染色。 */
+export interface SceneHub { color: string; r: number; laneProp?: string }
 const SUP = new THREE.Color('#3fb950')
 const OPP = new THREE.Color('#f85149')
 const DUST = new THREE.Color('#8b949e')
@@ -58,6 +62,8 @@ export interface Hover { index: number; answer: Answer; x: number; y: number }
 export class StarScene {
   readonly answers: Answer[]
   readonly campIndex: Map<string, number>
+  private colors: string[] = []
+  private hub: SceneHub | null = null
   readonly centers: THREE.Vector3[] = []
   readonly years: number[] = []
   private renderer: THREE.WebGLRenderer
@@ -124,6 +130,8 @@ export class StarScene {
     this.answers = topic.answers
     this.n = this.answers.length
     this.campIndex = new Map(topic.camps.map((c, i) => [c.id, i]))
+    this.colors = topic.camps.map((c, i) => c.color ?? CAMP_COLORS[i % 4])
+    this.hub = (topic as { hub?: SceneHub }).hub ?? null
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.arrive = arrive
@@ -136,6 +144,8 @@ export class StarScene {
     // 行星中心：两个阵营左右各一，多于两个绕成一圈
     const k = topic.camps.length
     topic.camps.forEach((_, i) => {
+      // 有中心天体时，行星（方面）一律绕成一圈
+      if (this.hub) { const a = (i / k) * Math.PI * 2 - Math.PI / 2; this.centers.push(new THREE.Vector3(Math.cos(a) * 3.8, 0, Math.sin(a) * 3.8 * 0.75)); return }
       if (k <= 2) this.centers.push(new THREE.Vector3(k === 1 ? 0 : i === 0 ? -2.8 : 2.8, 0, 0))
       else { const a = (i / k) * Math.PI * 2; this.centers.push(new THREE.Vector3(Math.cos(a) * 3.6, 0, Math.sin(a) * 3.6)) }
     })
@@ -168,7 +178,9 @@ export class StarScene {
       p.toArray(this.planetPos, i * 3)
       // 光年：越早越靠左，按阵营分上下
       const tx = y1 === y0 ? 0 : -5 + ((this.years[i] - y0) / (y1 - y0)) * 10
-      const lane = ci === undefined ? 0 : (ci === 0 ? 1.4 : ci === 1 ? -1.4 : (ci - 1.5) * 1.4)
+      const lp = this.hub?.laneProp
+      const lane = lp ? (a.stances[lp] === 1 ? 1.4 : a.stances[lp] === -1 ? -1.4 : 0)
+        : ci === undefined ? 0 : (ci === 0 ? 1.4 : ci === 1 ? -1.4 : (ci - 1.5) * 1.4)
       new THREE.Vector3(tx + (r() - 0.5) * 0.5, lane + gauss(r) * 0.32, gauss(r) * 0.5).toArray(this.timePos, i * 3)
       this.size[i] = this.sizeT[i] = this.baseSize(a)
     })
@@ -190,17 +202,25 @@ export class StarScene {
     this.centers.forEach((c, i) => {
       const curve = new THREE.EllipseCurve(0, 0, radius[i] * 1.5, radius[i] * 1.5)
       const g = new THREE.BufferGeometry().setFromPoints(curve.getPoints(96).map(p => new THREE.Vector3(p.x, 0, p.y)))
-      const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: CAMP_COLORS[i % 4], transparent: true, opacity: 0 }))
+      const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: this.colors[i], transparent: true, opacity: 0 }))
       line.position.copy(c)
       line.rotation.x = 0.25
       this.orbits.push(line)
       this.scene.add(line)
-      const glow = this.glow(CAMP_COLORS[i % 4], radius[i])
+      const glow = this.glow(this.colors[i], radius[i])
       glow.position.copy(c)
       this.glows.push(glow)
       this.scene.add(glow)
     })
-    if (this.centers.length >= 2) {
+    if (this.hub) {
+      // 中心天体：一团光晕加一个实心小球，颜色是整体口碑
+      const g = this.glow(this.hub.color, this.hub.r)
+      this.scene.add(g)
+      const core = new THREE.Mesh(new THREE.SphereGeometry(this.hub.r * 0.32, 32, 24),
+        new THREE.MeshStandardMaterial({ color: this.hub.color, emissive: this.hub.color, emissiveIntensity: 0.35, roughness: 0.5 }))
+      this.scene.add(core)
+    }
+    if (this.centers.length >= 2 && !this.hub) {
       const a = this.centers[0], b = this.centers[1]
       this.bridgeCurve = new THREE.QuadraticBezierCurve3(a, new THREE.Vector3((a.x + b.x) / 2, 2.6, (a.z + b.z) / 2), b)
       this.bridge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(this.bridgeCurve.getPoints(80)),
@@ -279,7 +299,7 @@ export class StarScene {
 
   private campColor(i: number) {
     const ci = this.answers[i].camp != null ? this.campIndex.get(this.answers[i].camp!) : undefined
-    return ci === undefined ? DUST : new THREE.Color(CAMP_COLORS[ci % 4])
+    return ci === undefined ? DUST : new THREE.Color(this.colors[ci])
   }
 
   /** moveCam 为 false 时只换配色和布局（探索时切换"视角"用），镜头留在原处 */
@@ -291,7 +311,13 @@ export class StarScene {
       const st = 'prop' in s ? this.answers[i].stances[s.prop] : undefined
       switch (s.kind) {
         case 'verdict': a = free(i) ? 0.18 : 0.4; break
-        case 'planets': case 'explore': case 'time': a = free(i) ? 0.35 : 1; break
+        case 'planets': case 'explore': a = free(i) ? 0.35 : 1; break
+        case 'time': {
+          a = free(i) ? 0.35 : 1
+          const lp = this.hub?.laneProp
+          if (lp) { const v = this.answers[i].stances[lp]; c = v === 1 ? SUP.clone() : v === -1 ? OPP.clone() : DUST.clone(); a = v ? 1 : 0.3 }
+          break
+        }
         case 'consensus':
           if (st === 1) { c = WHITE; sz *= 1.35 } else a = 0.16
           break
@@ -304,7 +330,7 @@ export class StarScene {
       this.stageSize[i] = sz
     }
     this.layout = s.kind === 'time' ? 'time' : 'planet'
-    const two = this.centers.length >= 2
+    const two = this.centers.length >= 2 && !this.hub
     this.fadeT = {
       orbit: s.kind === 'planets' || s.kind === 'explore' ? 0.28 : s.kind === 'verdict' ? 0.1 : s.kind === 'time' ? 0 : 0.08,
       bridge: s.kind === 'consensus' && two ? 0.7 : 0,
@@ -339,7 +365,7 @@ export class StarScene {
       mul = i => (this.campOf(i) === f.i ? 1 : 0.22)
     } else if (f?.kind === 'bridge') {
       cam = { ...b, ty: 1.1, dist: b.dist * 0.78, phi: b.phi - 0.08 }
-    } else if (f?.kind === 'fault') {
+    } else if (f?.kind === 'fault' || f?.kind === 'hub') {
       cam = { ...b, dist: b.dist * 0.66 }
     } else if (f?.kind === 'years') {
       cam = { ...b, tx: f.x, dist: b.dist * 0.62 }

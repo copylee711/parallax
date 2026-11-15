@@ -25,4 +25,10 @@ export interface LensPlugin {
   slides: (t: Topic, ctx: DeckCtx) => Slide[]
   /** 侧栏栏目：[键, 名称, 只在阅读视图出现] */
   tabs: [string, string, boolean?][]
+  /** 星图要看的议题：可以把透镜自己的条目换成"行星"（口碑：方面当卫星），加中心天体。不给就用原议题 */
+  view?: (t: Topic) => Topic
+  /** 开场页最后一拍与侧栏顶部的四个读数：[数值, 标签] */
+  metrics?: (t: Topic) => [string, string][]
+  /** 开场页最后一拍刘看山说的话 */
+  closing?: (t: Topic) => string
 }

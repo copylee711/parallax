@@ -11,7 +11,8 @@ import ExploreSidebar from './ExploreSidebar.vue'
 import KanshanBuddy from './KanshanBuddy.vue'
 import OneLiner from './OneLiner.vue'
 import TypeText from './TypeText.vue'
-import { deckSlides, KIND_LABEL, type Slide } from '../lenses'
+import { deckSlides, KIND_LABEL, lensMetrics, lensPlugin, type Slide } from '../lenses'
+import { reviewData } from '../lenses/review'
 import { CAMP_COLORS, KIND_NAME, campIndex, campVotes as sharedCampVotes, pct as sharedPct, propOf, year as sharedYear } from '../lenses/shared'
 import { splitVerdict } from '../lib/verdict'
 
@@ -45,7 +46,13 @@ let raf = 0
 let beatTimer = 0
 let lineTimer = 0
 
-const t = computed(() => props.topic)
+// 星图看到的是透镜给的视图（口碑：方面当卫星）；侧栏与阅读视图拿原议题
+const t = computed(() => lensPlugin(props.topic).view?.(props.topic) ?? props.topic)
+const isReview = computed(() => props.topic.lens === 'review' && !!reviewData(props.topic))
+const colorOf = (i: number) => t.value.camps[i]?.color ?? CAMP_COLORS[i % 4]
+const metas = computed(() => lensMetrics(props.topic))
+/** 口碑透镜里行星卡的三格读数换成夸 / 批评 / 好评率 */
+function aspectOf(id: string) { return reviewData(props.topic)?.aspects.find(a => a.id === id) }
 const pct = sharedPct
 const year = sharedYear
 const prop = (id: string) => propOf(t.value, id)
@@ -284,7 +291,7 @@ function frame() {
   labels.value = showLabels
     ? t.value.camps.map((c, i) => {
       const p = scene!.project(scene!.centers[i].clone().setY(1.9))
-      return { x: p.x, y: p.y, text: c.label, sub: `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`, color: CAMP_COLORS[i % 4] }
+      return { x: p.x, y: p.y, text: c.label, sub: `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`, color: colorOf(i) }
     })
     : []
   if (k === 'time') {
@@ -457,19 +464,26 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <div v-if="campHint && mode === 'deck'" class="pickhint mono" :style="{ left: campHint.x + 16 + 'px', top: campHint.y + 14 + 'px', '--c': CAMP_COLORS[campHint.i % 4] }">
+    <div v-if="campHint && mode === 'deck'" class="pickhint mono" :style="{ left: campHint.x + 16 + 'px', top: campHint.y + 14 + 'px', '--c': colorOf(campHint.i) }">
       <i />{{ t.camps[campHint.i]?.label }} · click → 进入探索
     </div>
 
     <!-- 探索：靠近就出卡片 -->
-    <div v-if="planetCard" :key="'p' + planetCard.c.i" class="hud auto k-camp" :style="{ ...planetCard.style, '--c': CAMP_COLORS[planetCard.c.i % 4] }">
-      <div class="kind mono"><i />{{ KIND_LABEL.camp }}</div>
-      <div class="tag mono">planet-0{{ planetCard.c.i + 1 }}</div>
+    <div v-if="planetCard" :key="'p' + planetCard.c.i" class="hud auto k-camp" :style="{ ...planetCard.style, '--c': colorOf(planetCard.c.i) }">
+      <div class="kind mono"><i />{{ isReview ? 'aspect · 方面' : KIND_LABEL.camp }}</div>
+      <div class="tag mono">{{ isReview ? 'aspect' : 'planet' }}-0{{ planetCard.c.i + 1 }}</div>
       <div class="ht"><TypeText :text="planetCard.camp.label" :cps="22" /></div>
       <div class="metrics">
+        <template v-if="isReview && aspectOf(planetCard.camp.id)">
+          <span><b class="mono">{{ aspectOf(planetCard.camp.id)!.support }}</b><i class="mono">夸</i></span>
+          <span><b class="mono">{{ aspectOf(planetCard.camp.id)!.oppose }}</b><i class="mono">批评</i></span>
+          <span><b class="mono">{{ aspectOf(planetCard.camp.id)!.rate != null ? pct(aspectOf(planetCard.camp.id)!.rate!) + '%' : '—' }}</b><i class="mono">好评率</i></span>
+        </template>
+        <template v-else>
         <span><b class="mono">{{ planetCard.camp.size }}</b><i class="mono">answers</i></span>
         <span><b class="mono">{{ pct(planetCard.camp.share) }}%</b><i class="mono">share</i></span>
         <span><b class="mono">{{ campVotes(planetCard.camp.id) }}</b><i class="mono">赞同</i></span>
+        </template>
       </div>
       <ul class="sigs"><li v-for="id in planetCard.camp.signature.slice(0, 3)" :key="id">{{ prop(id)?.text ?? id }}</li></ul>
       <div v-if="planetCard.top" class="top">
@@ -483,7 +497,7 @@ onBeforeUnmount(() => {
     <div v-if="starCard" :key="'s' + starCard.s.i" class="hud auto star k-voice" :style="{ ...starCard.style, '--c': starCard.claim ? (starCard.claim.stance === 1 ? '#3fb950' : '#f85149') : '#e6edf3' }">
       <div class="kind mono"><i />{{ KIND_LABEL.voice }}</div>
       <div class="chips mono">
-        <span v-if="starCard.ci >= 0" :style="{ color: CAMP_COLORS[starCard.ci % 4] }">{{ t.camps[starCard.ci].label }}</span>
+        <span v-if="starCard.ci >= 0" :style="{ color: colorOf(starCard.ci) }">{{ t.camps[starCard.ci].label }}</span>
         <span v-else class="dim">未归入阵营</span>
         <span class="dim">认同 {{ starCard.sup }} · 不认同 {{ starCard.opp }} 条命题</span>
       </div>
@@ -526,13 +540,15 @@ onBeforeUnmount(() => {
         </li>
       </ol>
       <div v-if="slide.body === 'meta' || (slide.body === 'answer' && beat > answerLines.length)" class="meta">
-        <div :class="{ hid: beat < 1 }"><b><TypeText :text="String(t.summary.answer_count)" :run="beat >= 1" :cps="6" /></b><span class="mono dim">answers</span></div>
-        <div :class="{ hid: beat < 1 }"><b><TypeText :text="String(t.camps.length)" :run="beat >= 1" :cps="6" :delay="150" /></b><span class="mono dim">planets</span></div>
-        <div :class="{ hid: beat < 2 && slide.body === 'meta' }"><b><TypeText :text="String(t.summary.consensus_count)" :run="beat >= 2 || slide.body === 'answer'" :cps="6" /></b><span class="mono dim">common ground</span></div>
-        <div :class="{ hid: beat < 2 && slide.body === 'meta' }"><b><TypeText :text="String(t.summary.crux_count)" :run="beat >= 2 || slide.body === 'answer'" :cps="6" :delay="150" /></b><span class="mono dim">fault lines</span></div>
+        <div v-for="([v, k], j) in metas" :key="k" :class="{ hid: slide.body === 'meta' && beat < (j < 2 ? 1 : 2) }">
+          <b><TypeText :text="v" :run="slide.body === 'answer' || beat >= (j < 2 ? 1 : 2)" :cps="6" :delay="(j % 2) * 150" /></b><span class="mono dim">{{ k }}</span>
+        </div>
       </div>
+      <ul v-else-if="slide.body === 'aspects'" class="legend">
+        <li v-for="(c, i) in camps" :key="c.id" :class="{ cur: beat === i + 2 }"><i :style="{ background: colorOf(i) }" />{{ c.label }}<span class="mono dim">{{ aspectOf(c.id)?.rate != null ? pct(aspectOf(c.id)!.rate!) + '% 好评' : c.size + ' 提及' }}</span></li>
+      </ul>
       <ul v-else-if="slide.body === 'planets'" class="legend">
-        <li v-for="(c, i) in camps" :key="c.id" :class="{ cur: beat === i + 1 }"><i :style="{ background: CAMP_COLORS[i % 4] }" />{{ c.label }}<span class="mono dim">{{ pct(c.share) }}%</span></li>
+        <li v-for="(c, i) in camps" :key="c.id" :class="{ cur: beat === i + 1 }"><i :style="{ background: colorOf(i) }" />{{ c.label }}<span class="mono dim">{{ pct(c.share) }}%</span></li>
       </ul>
       <div v-else-if="slide.body === 'crux' && crux" class="mono dim">{{ KIND_NAME[crux.kind] ?? '' }} · {{ crux.sides.length }} sides</div>
       <p v-else-if="slide.body === 'time'" class="lede">每颗星按回答发出的年份排开。<template v-if="t.camps.length >= 2">上面一行是「{{ t.camps[0].label }}」，下面一行是「{{ t.camps[1].label }}」。</template></p>
@@ -541,7 +557,7 @@ onBeforeUnmount(() => {
      </div>
     </div>
 
-    <ExploreSidebar v-else-if="mode === 'explore'" :topic="t" :lens="lens" :collapsed="collapsed" :full="reading"
+    <ExploreSidebar v-else-if="mode === 'explore'" :topic="topic" :lens="lens" :collapsed="collapsed" :full="reading"
                     @toggle="toggleSide" @lens="setLens" @fly="i => scene?.flyTo({ camp: i })" @prop="id => emit('prop', id)" @answer="id => emit('answer', id)" @read="emit('read')" />
 
     <p v-if="failed3d" class="no3d mono dim">这台设备画不了星图，切到阅读视图看文字版。</p>

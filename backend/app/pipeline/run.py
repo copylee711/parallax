@@ -14,7 +14,9 @@ from ..clients.llm import LLMError
 from ..clients.zhihu import QuotaExhausted, ZhihuError
 from ..services import Services
 from .analyze import AnswerMeta, analyze
-from .answer import answer_card
+from .answer import answer_card, compose_card
+from .compose import build_review_result
+from .review import analyze_review, normalize_aspects, review_candidates
 from .claims import ClaimExtractor, store_claims
 from .compose import build_result, dumps, excerpt, name_and_argue
 from .curate import curate
@@ -24,8 +26,8 @@ from .route import Route, route, user_route
 from .stance import judge_matrix, store_stances
 
 Emit = Callable[[str, dict], Awaitable[None]]
-# 各透镜的流水线还没接入前，一律按争鸣画；路由结果照样记下（规格 06 §8）
-APPLIED_LENS = "debate"
+# 已接入流水线的透镜；路由到其他透镜的题目先按争鸣画，路由结果照样记下（规格 06 §8）
+IMPLEMENTED = ("debate", "review")
 MIN_RELEVANT = 8           # 相关回答太少就不画图
 BACKFILL_ARMS = 6          # 命题太少时回补的检索臂数（02 §C）
 ANSWER_EVENTS_PER_ROUND = 6  # 回答卡片事件节流
@@ -58,8 +60,9 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         # 路由与改写检索式同属"想想怎么搜"这一步
         await stage("rewrite", "start")
         rt: Route = user_route(lens) if lens else await route(question, llm=s.llm, judges=s.judges, topic_id=topic_id)
-        await emit("route", {**rt.to_json(), "applied": APPLIED_LENS})
-        queries = await rewrite_queries(question, s.llm, topic_id)
+        applied = rt.lens if rt.lens in IMPLEMENTED else "debate"
+        await emit("route", {**rt.to_json(), "applied": applied})
+        queries = await rewrite_queries(question, s.llm, topic_id, lens=applied)
         await stage("rewrite", "done")
 
         # A2–A3 检索，同时把新回答交给抽主张
@@ -67,7 +70,7 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
             await emit("claims", {"done": done, "total": total, "claim_count": count})
 
         extractor = ClaimExtractor(question, s.llm, topic_id=topic_id, session=session,
-                                   concurrency=s.settings.llm_concurrency, on_progress=on_claims)
+                                   concurrency=s.settings.llm_concurrency, on_progress=on_claims, lens=applied)
 
         async def on_new(fresh: list[RetrievedAnswer]) -> None:
             for a in fresh:
@@ -91,11 +94,17 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         if len(relevant) < MIN_RELEVANT:
             raise PipelineError("too_few", "知乎上关于这个问题的讨论太少，画不出地图。换个更常见的问法试试？")
 
-        # C 规范命题
+        # C 规范命题（口碑透镜：归成方面；归不出来就退回争鸣，用同一批主张重新归并）
         await stage("propositions", "start")
         claims = claims_in_order(results)
-        norm = await normalize(question, claims, s.llm, topic_id=topic_id, session=session)
-        if len(norm.propositions) < MIN_PROPS:
+        asp = None
+        if applied == "review":
+            asp = await normalize_aspects(question, claims, s.llm, topic_id=topic_id, session=session)
+            if asp is None:
+                applied = "debate"
+                await emit("route", {**rt.to_json(), "applied": applied})
+        norm = asp.norm if asp else await normalize(question, claims, s.llm, topic_id=topic_id, session=session)
+        if asp is None and len(norm.propositions) < MIN_PROPS:
             # 02 §C：命题太少，回到检索再跑 6 个臂，对新回答抽主张，重做归并。只回补一次。
             await stage("propositions", "done")
             await stage("retrieve", "start")
@@ -130,6 +139,11 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         if decided == 0:
             raise PipelineError("upstream_failed", "立场判官暂时没有响应，请稍后再试。")
 
+        if asp is not None:
+            return await finish_review(topic_id=topic_id, question=question, source=source, created_at=created_at,
+                                       retrieval=retrieval, relevant=relevant, claims=claims, asp=asp, labels=labels,
+                                       conf=conf, rt=rt, services=s, emit=emit, stage=stage, session=session)
+
         # E 阵营、共识、分歧
         await stage("camps", "start")
         meta = {cid: AnswerMeta(cid, retrieval.answers[cid].authority, retrieval.answers[cid].votes) for cid in relevant}
@@ -154,7 +168,7 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         common = dict(topic_id=topic_id, question=question, source=source, created_at=created_at,
                       retrieval=retrieval, relevant=relevant, claims=claims, norm=norm, labels=labels, analysis=analysis)
         draft = build_result(finished_at=int(time.time()), naming={}, **common)
-        draft.update(lens=APPLIED_LENS, route={**rt.to_json(), "applied": APPLIED_LENS})
+        draft.update(lens="debate", route={**rt.to_json(), "applied": "debate"})
         # 草稿整份存库，前端收到 partial 后用 GET /api/topics/{id} 取来画主图（status 仍是 running）
         s.db.execute("UPDATE topics SET result_json=? WHERE id=?", (dumps(draft), topic_id))
         await emit("partial", {"consensus": draft["consensus"], "cruxes": draft["cruxes"]})
@@ -168,7 +182,7 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
             answer_card(question, analysis, prop_text, labels, retrieval.answers, relevant, s.llm,
                         topic_id=topic_id, session=session))
         result = build_result(finished_at=int(time.time()), naming=naming, **common)
-        result.update(answer_card=card, lens=APPLIED_LENS, route={**rt.to_json(), "applied": APPLIED_LENS})
+        result.update(answer_card=card, lens="debate", route={**rt.to_json(), "applied": "debate"})
         await stage("compose", "done")
         return result
     except QuotaExhausted as e:
@@ -177,3 +191,32 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         raise PipelineError("upstream_failed", "知乎检索暂时不可用，请稍后再试。") from e
     except LLMError as e:
         raise PipelineError("upstream_failed", "分析用的大模型暂时不可用，请稍后再试。") from e
+
+
+async def finish_review(*, topic_id, question, source, created_at, retrieval, relevant, claims, asp, labels, conf, rt,
+                        services: Services, emit: Emit, stage, session) -> dict:
+    """口碑透镜的 E 段与组装（规格 06 §4.2、02 §R）：各方面好评率、两极方面、口碑温度与漂移、答案卡。"""
+    s = services
+    await stage("camps", "start")
+    ra = analyze_review(asp, relevant, labels, conf, retrieval.answers)
+    for pid, st in ra.props.items():
+        s.db.execute("UPDATE propositions SET stats_json=? WHERE topic_id=? AND id=?",
+                     (json.dumps(st, ensure_ascii=False), topic_id, pid))
+    await emit("camps", {"camps": [], "sample_ok": len(relevant) >= 20})
+    await stage("camps", "done")
+    common = dict(topic_id=topic_id, question=question, source=source, created_at=created_at, retrieval=retrieval,
+                  relevant=relevant, claims=claims, asp=asp, labels=labels, ra=ra)
+    route_json = {**rt.to_json(), "applied": "review"}
+    draft = build_review_result(finished_at=int(time.time()), card=[], **common)
+    draft["route"] = route_json
+    s.db.execute("UPDATE topics SET result_json=? WHERE id=?", (dumps(draft), topic_id))
+    await emit("partial", {"consensus": [], "cruxes": []})
+
+    await stage("compose", "start")
+    prop_text = {p.id: p.text for p in asp.norm.propositions}
+    card = await compose_card(question, review_candidates(ra, prop_text), ra.props, labels, retrieval.answers, relevant,
+                              s.llm, topic_id=topic_id, session=session)
+    result = build_review_result(finished_at=int(time.time()), card=card, **common)
+    result["route"] = route_json
+    await stage("compose", "done")
+    return result
