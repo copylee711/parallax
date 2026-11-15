@@ -20,6 +20,7 @@
   --serif: var(--sans);   /* 旧组件里的 serif 一律改走无衬线 */
   --brush: var(--sans);
   --mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --top-h: 57px;   /* 页头高度；沉浸模式下为 0（lib/ui.ts） */
   color-scheme: dark;
 }
 

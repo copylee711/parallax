@@ -1,27 +1,30 @@
 <script setup lang="ts">
-// 结果页的星图演示（规格 05 §4）：一页讲一件事，页内再分"拍"，由主到次逐拍出现。
-// 每一拍：文字像终端打字一样吐出来，镜头推近这一拍讲的东西（某颗行星、光桥、断层、某段年份），HUD 准星框住它，
-// 刘看山在底部字幕里说一句。前面的拍淡下去，眼睛只落在当前这一拍。
-// 第一次进入时自动播；手动翻页后本页的拍照样播完，但不再自动翻到下一页。最后一页可拖拽、悬停、点星看回答。
+// 结果页的星图（规格 05 §4）：先放一段演示，再进入探索。整屏铺满，页面本身不滚动。
+// 演示：一页讲一件事，页内分拍。左栏只放这一页的大字，翻页时才变；每一拍的细节放进星图里，
+// 跟着 HUD 准星出现在镜头推近的那个东西旁边（镜头先到，卡片后到），眼睛始终只追一处。
+// 探索：滚轮朝鼠标所指处缩放，拖动旋转；靠近一颗行星自动弹出行星卡，再近到一颗星自动弹出星卡，不用悬停；
+// 点星飞过去，再点一下打开原文。原来星图下方的详情收进可收起的侧栏（ExploreSidebar）。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { Topic } from '../api'
+import type { Answer, Topic } from '../api'
 import type { Focus, Hover, Stage, StarScene } from '../lib/starScene'
+import ExploreSidebar from './ExploreSidebar.vue'
 import KanshanBuddy from './KanshanBuddy.vue'
 import TypeText from './TypeText.vue'
 
 const props = defineProps<{ topic: Topic }>()
-const emit = defineEmits<{ answer: [id: string]; details: [] }>()
+const emit = defineEmits<{ answer: [id: string]; prop: [id: string]; read: [] }>()
 
 const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
+const KIND_NAME: Record<string, string> = { fact: '事实之争', value: '取舍不同', definition: '说法不同', prediction: '对未来的判断' }
 const KIND_NOTE: Record<string, string> = {
-  fact: '这是事实之争：可以查证。',
-  value: '这是取舍不同：不是谁对谁错。',
-  definition: '这是说法不同：先对齐概念。',
-  prediction: '这是对未来的判断：时间会给答案。',
+  fact: '可以查证：去找数据就能分出对错。',
+  value: '不是谁对谁错，是看重的东西不一样。',
+  definition: '双方说的不是一回事，先对齐概念。',
+  prediction: '对未来的判断，时间会给答案。',
 }
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const narrow = () => innerWidth <= 760
 
-const root = ref<HTMLElement>()
 const canvas = ref<HTMLCanvasElement>()
 const buddy = ref<InstanceType<typeof KanshanBuddy>>()
 let scene: StarScene | null = null
@@ -29,150 +32,253 @@ const hover = ref<Hover | null>(null)
 const labels = ref<{ x: number; y: number; text: string; sub: string; color: string }[]>([])
 const ticks = ref<{ x: number; y: number; year: number }[]>([])
 const reticle = ref<{ x: number; y: number; r: number; kind: string; i: number } | null>(null)
-const idx = ref(-1)
+const mode = ref<'deck' | 'explore'>('deck')
+const idx = ref(0)
 const beat = ref(0)
 const playing = ref(!reduced)
-const inView = ref(true)
 const failed3d = ref(false)
 const line = ref('')
+const collapsed = ref(narrow())   // 窄屏上侧栏是底部抽屉，默认收起
+const lens = ref('')
+const zoom = ref(0)
+const near = ref<{ camp: { i: number; x: number; y: number; r: number } | null; star: { i: number; x: number; y: number } | null }>({ camp: null, star: null })
 let raf = 0
 let beatTimer = 0
+let lineTimer = 0
 
 const t = computed(() => props.topic)
 const pct = (a: number) => Math.round(a * 100)
 const prop = (id: string) => t.value.propositions.find(p => p.id === id)
 const campIdx = (id: string) => t.value.camps.findIndex(c => c.id === id)
+const year = (s: number) => new Date(s * 1000).getFullYear()
 
-/** 主页面只放一条共识：表态人数最多的那条 */
 const consensusProp = computed(() => t.value.consensus.map(prop).filter(p => p).sort((a, b) => b!.stated_by - a!.stated_by)[0])
 const crux = computed(() => t.value.cruxes[0])
-const shownCamps = computed(() => t.value.camps.slice(0, 4))
+const camps = computed(() => t.value.camps.slice(0, 4))
+function campRate(campId: string) { return pct(consensusProp.value?.by_camp[campId]?.support ?? 0) }
 
-/** 早年与近两年，第一个阵营占比的变化 */
+const years = computed(() => t.value.answers.map(a => year(a.created_at)))
+const yr = computed(() => [Math.min(...years.value), Math.max(...years.value)] as const)
 const timeTitle = computed(() => {
   const tt = t.value
   if (!tt.camps.length) return '这些年，讨论一直在变'
-  const ys = tt.answers.map(a => new Date(a.created_at * 1000).getFullYear())
-  const y1 = Math.max(...ys)
+  const y1 = yr.value[1]
   const share = (pick: (y: number) => boolean) => {
-    const xs = tt.answers.filter((a, i) => a.camp && pick(ys[i]))
+    const xs = tt.answers.filter((a, i) => a.camp && pick(years.value[i]))
     return xs.length ? pct(xs.filter(a => a.camp === tt.camps[0].id).length / xs.length) : 0
   }
   return `「${tt.camps[0].label}」早年占 ${share(y => y <= y1 - 4)}%，近两年占 ${share(y => y >= y1 - 1)}%`
 })
+/** 时间幕里某一段（镜头 x 附近）的回答 */
+function span(x: number) {
+  const [y0, y1] = yr.value
+  const xOf = (y: number) => (y1 === y0 ? 0 : -5 + ((y - y0) / (y1 - y0)) * 10)
+  const xs = t.value.answers.filter((_, i) => Math.abs(xOf(years.value[i]) - x) < 3)
+  const ys = xs.map(a => year(a.created_at))
+  const inCamp = xs.filter(a => a.camp)
+  const c0 = t.value.camps[0]
+  return {
+    title: ys.length ? `${Math.min(...ys)}–${Math.max(...ys)}` : '—',
+    lines: [`${xs.length} 个回答`, ...(c0 && inCamp.length ? [`「${c0.label}」占 ${pct(inCamp.filter(a => a.camp === c0.id).length / inCamp.length)}%`] : [])],
+  }
+}
 
-interface Beat { ms: number; focus?: Focus; say?: string }
+interface Card { tag: string; title: string; color?: string; lines: string[]; meter?: number }
+interface Beat { ms: number; focus?: Focus; say?: string; card?: Card; voice?: string }
 interface Slide { label: string; title: string; stage: Stage; body: string; beats: Beat[] }
 const slides = computed<Slide[]>(() => {
-  const tt = t.value, s = tt.summary, camps = shownCamps.value
-  const campBeats = (say: (i: number) => string, ms: number): Beat[] => camps.map((_, i) => ({ ms, focus: { kind: 'camp', i }, say: say(i) }))
+  const tt = t.value, s = tt.summary, cs = camps.value
   const out: Slide[] = [{
     label: 'verdict', body: 'meta', stage: { kind: 'verdict' }, title: s.one_liner || tt.question,
     beats: [
-      { ms: 3400, say: `我读完了 ${s.answer_count} 个回答。先说结论。` },
+      { ms: 3600, say: `我读完了 ${s.answer_count} 个回答。先说结论。` },
       { ms: 2400 },
-      { ms: 2600, say: `${s.consensus_count} 条共识，${s.crux_count} 处真正的分歧。` },
+      { ms: 2800, say: `${s.consensus_count} 条共识，${s.crux_count} 处真正的分歧。` },
     ],
-  }, {
-    label: 'planets', body: 'planets', stage: { kind: 'planets' },
-    title: tt.camps.length ? `${s.answer_count} 个回答，聚成 ${tt.camps.length} 颗星球` : '观点很分散，没有聚成星球',
-    beats: tt.camps.length ? [
-      { ms: 2600, say: '同一种看法的回答，会被引力拉到一起。' },
-      ...campBeats(i => `「${camps[i].label}」：${camps[i].size} 个回答，占 ${pct(camps[i].share)}%。`, 3600),
-      { ms: 2400, say: '两颗星球之间隔着的，就是分歧。' },
-    ] : [{ ms: 2600, say: '大家各说各的，没形成阵营。' }, { ms: 2600 }],
   }]
+  if (tt.camps.length) out.push({
+    label: 'planets', body: 'planets', stage: { kind: 'planets' }, title: `${s.answer_count} 个回答，聚成 ${tt.camps.length} 颗星球`,
+    beats: [
+      { ms: 2800, say: '同一种看法的回答，会被引力拉到一起。' },
+      ...cs.map((c, i) => ({
+        ms: 5600, focus: { kind: 'camp' as const, i }, say: `这颗是「${c.label}」。`, voice: c.top_answers[0],
+        card: { tag: `planet-0${i + 1} · ${c.size} answers · ${pct(c.share)}%`, title: c.label, color: CAMP_COLORS[i % 4],
+          lines: c.signature.slice(0, 2).map(id => prop(id)?.text ?? id) },
+      })),
+      { ms: 2400, say: '两颗星球之间隔着的，就是分歧。' },
+    ],
+  })
   const cp = consensusProp.value
   if (cp && tt.camps.length) out.push({
     label: 'common-ground', body: 'consensus', stage: { kind: 'consensus', prop: cp.id }, title: cp.text,
     beats: [
-      { ms: 3400, focus: { kind: 'bridge' }, say: '这一条，两颗星球都认。' },
-      ...campBeats(i => `「${camps[i].label}」里 ${campRate(camps[i].id)}% 认同。`, 2800),
-      { ms: 2400, focus: { kind: 'bridge' }, say: '亮着的星，是明确表态认同的回答。' },
+      { ms: 5200, focus: { kind: 'bridge' }, say: '这一条，两颗星球都认。', voice: tt.answers.filter(a => a.stances[cp.id] === 1).sort((a, b) => b.votes - a.votes)[0]?.id,
+        card: { tag: 'common ground', title: '两颗星球都认', lines: [`${cp.stated_by} 个回答表了态，亮着的是认同的`] } },
+      ...cs.map((c, i) => ({
+        ms: 3000, focus: { kind: 'camp' as const, i },
+        card: { tag: `planet-0${i + 1}`, title: c.label, color: CAMP_COLORS[i % 4], meter: campRate(c.id),
+          lines: [`${campRate(c.id)}% 认同 · ${cp.by_camp[c.id]?.stated ?? 0} 人表态`] },
+      })),
     ],
   })
   const cx = crux.value
   if (cx) out.push({
     label: 'fault-line', body: 'crux', stage: { kind: 'crux', prop: cx.proposition }, title: cx.question,
     beats: [
-      { ms: 3400, focus: { kind: 'fault' }, say: '真正吵的在这里。' },
-      ...cx.sides.map(sd => ({
-        ms: 4600, focus: campIdx(sd.camp) >= 0 ? { kind: 'camp' as const, i: campIdx(sd.camp) } : { kind: 'fault' as const },
-        say: sd.stance === 'support' ? '绿色的星认同这一条。' : '红色的星不认同。',
-      })),
-      { ms: 3000, focus: { kind: 'fault' }, say: KIND_NOTE[cx.kind] },
+      { ms: 3600, focus: { kind: 'fault' }, say: '真正吵的在这里。绿的认同，红的不认同。',
+        card: { tag: 'fault line', title: KIND_NAME[cx.kind] ?? '分歧', lines: [KIND_NOTE[cx.kind] ?? ''] } },
+      ...cx.sides.map(sd => {
+        const i = campIdx(sd.camp)
+        return {
+          ms: 6200, focus: i >= 0 ? { kind: 'camp' as const, i } : { kind: 'fault' as const }, voice: sd.answers[0],
+          card: { tag: sd.stance === 'support' ? 'support · 认同' : 'oppose · 不认同', title: tt.camps[i]?.label ?? '',
+            color: sd.stance === 'support' ? '#3fb950' : '#f85149', lines: sd.argument ? [sd.argument] : [] },
+        }
+      }),
     ],
   })
   out.push({
     label: 'light-years', body: 'time', stage: { kind: 'time' }, title: timeTitle.value,
     beats: [
-      { ms: 3000, say: '把星按年份排开。' },
-      { ms: 3400, focus: { kind: 'years', x: -3.4 }, say: '越靠左的星，光出发得越早。' },
-      { ms: 3400, focus: { kind: 'years', x: 3.4 }, say: '右边是最近两年的回答。' },
-      { ms: 2200 },
+      { ms: 3000, say: '把星按年份排开：越靠左，光出发得越早。' },
+      { ms: 3800, focus: { kind: 'years', x: -3.4 }, card: { tag: 'early light', ...span(-3.4) } },
+      { ms: 3800, focus: { kind: 'years', x: 3.4 }, card: { tag: 'recent light', ...span(3.4) } },
     ],
-  })
-  out.push({
-    label: 'explore', body: 'explore', stage: { kind: 'explore' }, title: '剩下的，自己看',
-    beats: [{ ms: 0, say: '拖一拖，转一转。点任意一颗星，看它的原话。' }],
   })
   return out
 })
 const slide = computed(() => slides.value[idx.value])
 const lastBeat = computed(() => (slide.value?.beats.length ?? 1) - 1)
+const card = computed(() => (mode.value === 'deck' ? slide.value?.beats[beat.value]?.card ?? null : null))
 
-/** 第 n 拍的元素：没到就藏着，正在讲就高亮，讲过了就淡下去 */
-const at = (n: number) => ({ hid: beat.value < n, cur: beat.value === n && n > 0, past: beat.value > n && n > 0 })
-const on = (n: number) => beat.value >= n
+function say(text: string, hold = 0) {
+  line.value = text
+  clearTimeout(lineTimer)
+  if (hold) lineTimer = window.setTimeout(() => { line.value = '' }, hold)
+}
 
+// ---- 演示 ----
 function runBeat() {
   clearTimeout(beatTimer)
   const s = slide.value
-  if (!s) return
+  if (!s || mode.value !== 'deck') return
   const b = s.beats[beat.value]
   scene?.focus(b.focus ?? null)
-  if (b.say) { line.value = b.say; buddy.value?.mood(b.focus ? 'point' : beat.value === 0 && idx.value === 0 ? 'wave' : 'idle') }
-  if (!b.ms) { if (idx.value >= slides.value.length - 1) playing.value = false; return }
+  if (b.say) { say(b.say); buddy.value?.mood(b.focus ? 'point' : idx.value === 0 && beat.value === 0 ? 'wave' : 'idle') }
   beatTimer = window.setTimeout(() => {
     if (beat.value < lastBeat.value) { beat.value++; runBeat() }
-    else if (playing.value && idx.value < slides.value.length - 1) goTo(idx.value + 1, false)
+    else if (playing.value) { if (idx.value < slides.value.length - 1) goTo(idx.value + 1, false); else explore() }
   }, b.ms)
 }
 function goTo(i: number, manual = true) {
   if (manual) playing.value = false
+  if (mode.value === 'explore') leaveExplore()
   idx.value = Math.max(0, Math.min(slides.value.length - 1, i))
   beat.value = 0
   scene?.setStage(slides.value[idx.value].stage)
   runBeat()
 }
 function next() {
+  if (mode.value === 'explore') return
   if (beat.value < lastBeat.value) { playing.value = false; beat.value++; runBeat() }
-  else goTo(idx.value + 1)
+  else if (idx.value < slides.value.length - 1) goTo(idx.value + 1)
+  else explore()
 }
 function prev() {
+  if (mode.value === 'explore') return goTo(slides.value.length - 1)
   if (beat.value > 0) { playing.value = false; beat.value--; runBeat() }
   else goTo(idx.value - 1)
 }
 function togglePlay() {
   if (playing.value) { playing.value = false; clearTimeout(beatTimer); return }
   playing.value = true
+  if (mode.value === 'explore') return goTo(0, false)
   if (beat.value < lastBeat.value) { beat.value++; runBeat() }
   else if (idx.value < slides.value.length - 1) goTo(idx.value + 1, false)
-  else goTo(0, false)
+  else explore()
 }
 
+// ---- 探索 ----
+const seenCamp = new Set<number>()
+let seenStar = false
+function explore() {
+  clearTimeout(beatTimer)
+  playing.value = false
+  mode.value = 'explore'
+  lens.value = ''
+  scene?.setStage({ kind: 'explore' })
+  scene?.setExplore(true)
+  syncInset()
+  buddy.value?.mood('wave')
+  say('滚轮放大，靠近一颗星球看看。', 7000)
+}
+function leaveExplore() {
+  mode.value = 'deck'
+  scene?.setExplore(false)
+  syncInset()
+}
+function setLens(s: Stage | null, key: string) {
+  lens.value = key
+  scene?.setStage(s ?? { kind: 'explore' }, false)
+}
+function onPick(a: Answer, i: number) {
+  if (near.value.star?.i === i) emit('answer', a.id)
+  else scene?.flyTo({ star: i })
+}
+function reset() { scene?.flyTo('overview') }
+
+/** 左侧留给文字栏/侧栏的宽度，星图的视觉中心让到右边剩下的区域 */
+function syncInset() {
+  if (!scene) return
+  if (narrow()) return scene.setInset(0, mode.value === 'deck' ? 0.16 : 0)
+  if (mode.value === 'deck') scene.setInset(Math.min(400, innerWidth * 0.34))
+  else scene.setInset(collapsed.value ? 40 : 340)
+}
+function toggleSide() { collapsed.value = !collapsed.value; syncInset() }
+
+// ---- 输入 ----
+let lastWheel = 0
+function deckWheel(dy: number) {
+  const now = performance.now()
+  if (Math.abs(dy) < 6 || now - lastWheel < 650) return
+  lastWheel = now
+  if (dy > 0) next(); else prev()
+}
 function onKey(e: KeyboardEvent) {
-  if (!inView.value || (e.target as HTMLElement)?.closest('input, textarea, [contenteditable]')) return
-  if (e.key === 'ArrowRight') { e.preventDefault(); next() }
+  if ((e.target as HTMLElement)?.closest('input, textarea, [contenteditable]')) return
+  if (mode.value === 'explore') {
+    if (e.key === '+' || e.key === '=') scene?.zoomBy(0.8)
+    else if (e.key === '-') scene?.zoomBy(1.25)
+    else if (e.key === 'Escape') reset()
+    else if (e.key === 'ArrowLeft') prev()
+    return
+  }
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); next() }
   if (e.key === 'ArrowLeft') { e.preventDefault(); prev() }
 }
 
+// ---- 每帧：标签、准星、卡片位置 ----
+const W = ref(1), H = ref(1)
 function frame() {
   raf = requestAnimationFrame(frame)
   if (!scene) return
-  const k = slide.value?.stage.kind
-  reticle.value = scene.focusScreen()
-  labels.value = k && k !== 'time' && k !== 'verdict' && !reticle.value
+  W.value = canvas.value?.clientWidth ?? 1
+  H.value = canvas.value?.clientHeight ?? 1
+  const k = mode.value === 'explore' ? (lens.value === 'time' ? 'time' : 'explore') : slide.value?.stage.kind
+  reticle.value = mode.value === 'deck' ? scene.focusScreen() : null
+  voicePos.value = voice.value ? scene.starScreen(voice.value.i) : null
+  if (mode.value === 'explore') {
+    const p = scene.peek()
+    near.value = { camp: p.camp, star: p.star }
+    zoom.value = p.zoom
+    if (p.camp && !seenCamp.has(p.camp.i) && !p.star) {
+      seenCamp.add(p.camp.i)
+      say(seenCamp.size === 1 ? `这是「${t.value.camps[p.camp.i]?.label}」。再靠近，能看清每颗星。` : `「${t.value.camps[p.camp.i]?.label}」。`, 5000)
+    }
+    if (p.star && !seenStar) { seenStar = true; say('每颗星是一个回答。点它飞过去，再点一下读原文。', 6000) }
+  }
+  const showLabels = k && k !== 'time' && k !== 'verdict' && !reticle.value && !(mode.value === 'explore' && near.value.camp)
+  labels.value = showLabels
     ? t.value.camps.map((c, i) => {
       const p = scene!.project(scene!.centers[i].clone().setY(1.9))
       return { x: p.x, y: p.y, text: c.label, sub: `planet-0${i + 1} · ${c.size} answers`, color: CAMP_COLORS[i % 4] }
@@ -187,28 +293,66 @@ function frame() {
   } else ticks.value = []
 }
 
-const reticleText = computed(() => {
-  const r = reticle.value
-  if (!r) return { name: '', sub: '', color: '' }
-  if (r.kind === 'camp') {
-    const c = t.value.camps[r.i]
-    return { name: c?.label ?? '', sub: `planet-0${r.i + 1} · ${c?.size ?? 0} answers`, color: CAMP_COLORS[r.i % 4] }
-  }
-  return r.kind === 'bridge' ? { name: 'common ground', sub: '两颗星球都认', color: '#f0f6fc' } : { name: 'fault line', sub: '断层', color: '#f0f6fc' }
+/** 卡片挨着目标放：右边放得下就放右边，否则放左边；上下不出画面 */
+const insetPx = computed(() => (narrow() ? 0 : mode.value === 'deck' ? Math.min(400, W.value * 0.34) : collapsed.value ? 40 : 340))
+function place(x: number, y: number, r: number, w = 300, h = 210) {
+  const right = x + r + 28 + w < W.value - 150
+  const left = right ? x + r + 28 : Math.max(insetPx.value + 12, x - r - 28 - w)
+  const top = Math.max(64, Math.min(H.value - h - 70, y - r * 0.6 - 20))
+  return { left: left + 'px', top: top + 'px' }
+}
+const cardStyle = computed(() => (reticle.value ? place(reticle.value.x, reticle.value.y, reticle.value.r) : {}))
+
+/** 关键节点上点名一颗代表性的星：它的原话以小卡片弹出，细线连到那颗星（放在主卡片的另一侧） */
+const voicePos = ref<{ x: number; y: number } | null>(null)
+const voice = computed(() => {
+  const id = mode.value === 'deck' ? slide.value?.beats[beat.value]?.voice : undefined
+  const i = id ? t.value.answers.findIndex(a => a.id === id) : -1
+  return i >= 0 ? { i, a: t.value.answers[i] } : null
+})
+const voiceStyle = computed(() => {
+  const v = voicePos.value, r = reticle.value
+  if (!v || !r) return null
+  const mainRight = r.x + r.r + 28 + 300 < W.value - 150
+  const w = 270
+  let left = mainRight ? v.x - w - 40 : v.x + 40
+  left = Math.max(insetPx.value + 12, Math.min(W.value - w - 150, left))
+  const top = Math.max(64, Math.min(H.value - 200, v.y + 30))
+  return { left: left + 'px', top: top + 'px', lx: v.x, ly: v.y, cx: mainRight ? left + w : left, cy: top + 16 }
 })
 
-let io: IntersectionObserver | null = null
+const planetCard = computed(() => {
+  const c = near.value.camp
+  if (!c || near.value.star) return null
+  const camp = t.value.camps[c.i]
+  if (!camp) return null
+  const top = camp.top_answers.map(id => t.value.answers.find(a => a.id === id)).filter(Boolean)[0]
+  return { c, camp, top, style: place(c.x, c.y, c.r * 1.1, 320, 260) }
+})
+const starCard = computed(() => {
+  const s = near.value.star
+  if (!s) return null
+  const a = t.value.answers[s.i]
+  const ci = a.camp ? campIdx(a.camp) : -1
+  const lensProp = lens.value.length > 1 && (lens.value[0] === 'c' || lens.value[0] === 'x') ? lens.value.slice(1) : ''
+  const st = lensProp ? a.stances[lensProp] : undefined
+  const sup = Object.values(a.stances).filter(v => v === 1).length
+  const opp = Object.values(a.stances).filter(v => v === -1).length
+  return { s, a, ci, st, sup, opp, style: place(s.x, s.y, 14, 320, 250) }
+})
+
 onMounted(async () => {
   window.addEventListener('keydown', onKey)
-  io = new IntersectionObserver(([e]) => { inView.value = e.intersectionRatio > 0.5 }, { threshold: [0, 0.5, 1] })
-  if (root.value) io.observe(root.value)
+  window.addEventListener('resize', syncInset)
   try {
     const { StarScene } = await import('../lib/starScene')
     await nextTick()
     if (!canvas.value) return
     scene = new StarScene(canvas.value, t.value)
     scene.onHover = h => { hover.value = h }
-    scene.onPick = a => emit('answer', a.id)
+    scene.onPick = onPick
+    scene.onWheelIdle = deckWheel
+    syncInset()
   } catch {
     failed3d.value = true
   }
@@ -217,18 +361,16 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
-  io?.disconnect()
+  window.removeEventListener('resize', syncInset)
   cancelAnimationFrame(raf)
   clearTimeout(beatTimer)
+  clearTimeout(lineTimer)
   scene?.dispose()
 })
-
-const year = (s: number) => new Date(s * 1000).getFullYear()
-function campRate(campId: string) { return pct(consensusProp.value?.by_camp[campId]?.support ?? 0) }
 </script>
 
 <template>
-  <section ref="root" class="stage" aria-label="星图">
+  <section class="stage" :class="mode" aria-label="星图">
     <canvas v-show="!failed3d" ref="canvas" class="scene" />
 
     <div v-for="l in labels" :key="l.text" class="plabel" :style="{ left: l.x + 'px', top: l.y + 'px' }">
@@ -237,185 +379,214 @@ function campRate(campId: string) { return pct(consensusProp.value?.by_camp[camp
     </div>
     <div v-for="tk in ticks" :key="tk.year" class="tick mono" :style="{ left: tk.x + 'px', top: tk.y + 'px' }">{{ tk.year }}</div>
 
-    <!-- HUD 准星：框住这一拍讲的东西 -->
+    <!-- 演示：准星框住焦点，卡片在旁边稍后出现 -->
     <div v-if="reticle" :key="reticle.kind + reticle.i" class="reticle"
-         :style="{ left: reticle.x + 'px', top: reticle.y + 'px', width: reticle.r * 2 + 'px', height: reticle.r * 2 + 'px', '--c': reticleText.color }">
+         :style="{ left: reticle.x + 'px', top: reticle.y + 'px', width: reticle.r * 2 + 'px', height: reticle.r * 2 + 'px', '--c': card?.color ?? '#e6edf3' }">
       <i class="c tl" /><i class="c tr" /><i class="c bl" /><i class="c br" />
-      <div class="rtag">
-        <TypeText class="rname" :text="reticleText.name" :cps="30" />
-        <span class="mono dim">{{ reticleText.sub }} · x{{ Math.round(reticle.x) }} y{{ Math.round(reticle.y) }}</span>
+      <span class="rxy mono">x{{ Math.round(reticle.x) }} y{{ Math.round(reticle.y) }}</span>
+    </div>
+    <div v-if="card && reticle" :key="`${idx}-${beat}`" class="hud deck" :style="{ ...cardStyle, '--c': card.color ?? '#e6edf3' }">
+      <div class="tag mono">{{ card.tag }}</div>
+      <div class="ht"><TypeText :text="card.title" :delay="700" :cps="22" /></div>
+      <div v-if="card.meter != null" class="meter"><span :style="{ width: card.meter + '%' }" /></div>
+      <p v-for="(l, k) in card.lines" :key="k"><TypeText :text="l" :delay="950 + k * 250" :cps="60" :max-ms="2000" /></p>
+    </div>
+
+    <!-- 代表性的原话：一颗星 + 一张小卡，细线相连 -->
+    <template v-if="voice && voiceStyle">
+      <svg :key="'vl' + idx + '-' + beat" class="vline" :width="W" :height="H"><line :x1="voiceStyle.lx" :y1="voiceStyle.ly" :x2="voiceStyle.cx" :y2="voiceStyle.cy" /></svg>
+      <i :key="'vr' + idx + '-' + beat" class="vring" :style="{ left: voiceStyle.lx + 'px', top: voiceStyle.ly + 'px' }" />
+      <div :key="'vc' + idx + '-' + beat" class="hud voice" :style="{ left: voiceStyle.left, top: voiceStyle.top }">
+        <div class="tag mono">voice · {{ voice.a.author || '匿名用户' }} · {{ year(voice.a.created_at) }} · {{ voice.a.votes }} 赞同</div>
+        <p><TypeText :text="'「' + voice.a.excerpt.slice(0, 78) + (voice.a.excerpt.length > 78 ? '…」' : '」')" :delay="1900" :cps="70" :max-ms="1400" /></p>
       </div>
+    </template>
+
+    <!-- 探索：靠近就出卡片 -->
+    <div v-if="planetCard" :key="'p' + planetCard.c.i" class="hud auto" :style="{ ...planetCard.style, '--c': CAMP_COLORS[planetCard.c.i % 4] }">
+      <div class="tag mono">planet-0{{ planetCard.c.i + 1 }} · {{ planetCard.camp.size }} answers · {{ pct(planetCard.camp.share) }}%</div>
+      <div class="ht"><TypeText :text="planetCard.camp.label" :cps="22" /></div>
+      <ul class="sigs"><li v-for="id in planetCard.camp.signature.slice(0, 3)" :key="id">{{ prop(id)?.text ?? id }}</li></ul>
+      <div v-if="planetCard.top" class="top">
+        <span class="mono dim">top answer · {{ planetCard.top.author || '匿名用户' }} · {{ planetCard.top.votes }} 赞同</span>
+        <p>「{{ planetCard.top.excerpt.slice(0, 70) }}…」</p>
+      </div>
+      <div class="hint mono">scroll to zoom in → stars</div>
+    </div>
+    <i v-if="starCard" :key="'sr' + starCard.s.i" class="vring now" :style="{ left: starCard.s.x + 'px', top: starCard.s.y + 'px' }" />
+    <div v-if="starCard" :key="'s' + starCard.s.i" class="hud auto star" :style="{ ...starCard.style, '--c': starCard.ci >= 0 ? CAMP_COLORS[starCard.ci % 4] : '#8b949e' }">
+      <div class="tag mono">star · {{ year(starCard.a.created_at) }} · {{ starCard.a.votes }} 赞同 · {{ starCard.a.comments }} 评论</div>
+      <div class="ht"><TypeText :text="starCard.a.author || '匿名用户'" :cps="22" /></div>
+      <div class="chips mono">
+        <span v-if="starCard.ci >= 0" :style="{ color: CAMP_COLORS[starCard.ci % 4] }">{{ t.camps[starCard.ci].label }}</span>
+        <span v-else class="dim">未归入阵营</span>
+        <span v-if="starCard.st === 1" class="sup">认同这条</span><span v-else-if="starCard.st === -1" class="opp">不认同这条</span>
+        <span class="dim">认同 {{ starCard.sup }} · 不认同 {{ starCard.opp }} 条</span>
+      </div>
+      <p class="ex"><TypeText :text="starCard.a.excerpt.slice(0, 150) + (starCard.a.excerpt.length > 150 ? '…' : '')" :cps="90" :max-ms="1200" /></p>
+      <button class="open mono" @click="emit('answer', starCard.a.id)">read full answer →</button>
     </div>
 
-    <div v-if="hover" class="hcard" :style="{ left: hover.x + 16 + 'px', top: hover.y + 'px' }">
+    <div v-if="hover && !starCard && mode === 'explore'" class="hcard" :style="{ left: Math.min(hover.x + 16, W - 290) + 'px', top: hover.y + 'px' }">
       <div class="mono dim">{{ hover.answer.author || '匿名用户' }} · {{ year(hover.answer.created_at) }} · {{ hover.answer.votes }} 赞同</div>
-      <p>{{ hover.answer.excerpt.slice(0, 120) }}…</p>
-      <div class="mono dim">click → 看这条回答</div>
+      <p>{{ hover.answer.excerpt.slice(0, 100) }}…</p>
+      <div class="mono dim">click → 飞过去</div>
     </div>
 
-    <div v-if="slide" :key="idx" class="copy">
+    <!-- 演示的文字栏：只有这一页的大字，翻页时才变 -->
+    <div v-if="mode === 'deck' && slide" :key="idx" class="copy">
       <div class="mono lbl"><span class="num">{{ String(idx + 1).padStart(2, '0') }}</span><TypeText :text="slide.label" :cps="24" /></div>
       <h2 :class="{ long: slide.title.length > 34 }"><TypeText :text="slide.title" :cps="26" :max-ms="1800" :delay="200" /></h2>
-
       <div v-if="slide.body === 'meta'" class="meta">
-        <div class="it" :class="at(1)"><b><TypeText :text="String(t.summary.answer_count)" :run="on(1)" :cps="6" /></b><span class="mono dim">answers</span></div>
-        <div class="it" :class="at(1)"><b><TypeText :text="String(t.camps.length)" :run="on(1)" :cps="6" :delay="150" /></b><span class="mono dim">planets</span></div>
-        <div class="it" :class="at(2)"><b><TypeText :text="String(t.summary.consensus_count)" :run="on(2)" :cps="6" /></b><span class="mono dim">common ground</span></div>
-        <div class="it" :class="at(2)"><b><TypeText :text="String(t.summary.crux_count)" :run="on(2)" :cps="6" :delay="150" /></b><span class="mono dim">fault lines</span></div>
+        <div :class="{ hid: beat < 1 }"><b><TypeText :text="String(t.summary.answer_count)" :run="beat >= 1" :cps="6" /></b><span class="mono dim">answers</span></div>
+        <div :class="{ hid: beat < 1 }"><b><TypeText :text="String(t.camps.length)" :run="beat >= 1" :cps="6" :delay="150" /></b><span class="mono dim">planets</span></div>
+        <div :class="{ hid: beat < 2 }"><b><TypeText :text="String(t.summary.consensus_count)" :run="beat >= 2" :cps="6" /></b><span class="mono dim">common ground</span></div>
+        <div :class="{ hid: beat < 2 }"><b><TypeText :text="String(t.summary.crux_count)" :run="beat >= 2" :cps="6" :delay="150" /></b><span class="mono dim">fault lines</span></div>
       </div>
-
-      <div v-else-if="slide.body === 'planets'" class="rows">
-        <div v-for="(c, i) in shownCamps" :key="c.id" class="row it" :class="at(i + 1)">
-          <i class="dot" :style="{ background: CAMP_COLORS[i % 4] }" />
-          <div>
-            <div class="rname"><TypeText :text="c.label" :run="on(i + 1)" :cps="16" /> <span class="mono dim">{{ c.size }} · {{ pct(c.share) }}%</span></div>
-            <div class="rsub"><TypeText :text="c.signature.slice(0, 2).map(id => prop(id)?.text ?? id).join('；')" :run="on(i + 1)" :cps="60" :delay="250" /></div>
-          </div>
-        </div>
-        <p v-if="!t.camps.length" class="lede it" :class="at(1)"><TypeText text="回答之间的立场没有形成稳定的分组，下面的详情按命题逐条列出。" :run="on(1)" :cps="50" /></p>
-      </div>
-
-      <div v-else-if="slide.body === 'consensus' && consensusProp" class="rows">
-        <div v-for="(c, i) in shownCamps" :key="c.id" class="row bar-row it" :class="at(i + 1)">
-          <span class="rname" :style="{ color: CAMP_COLORS[i % 4] }">{{ c.label }}</span>
-          <span class="meter"><span :style="{ width: (on(i + 1) ? campRate(c.id) : 0) + '%' }" /></span>
-          <span class="mono">{{ campRate(c.id) }}% 认同 · {{ consensusProp.by_camp[c.id]?.stated ?? 0 }} 人表态</span>
-        </div>
-      </div>
-
-      <div v-else-if="slide.body === 'crux' && crux" class="sides">
-        <div v-for="(sd, j) in crux.sides" :key="sd.camp" class="side it" :class="[sd.stance, at(j + 1)]">
-          <div class="mono">{{ sd.stance === 'support' ? '认同' : '不认同' }} · <span :style="{ color: CAMP_COLORS[campIdx(sd.camp) % 4] }">{{ t.camps[campIdx(sd.camp)]?.label }}</span></div>
-          <p v-if="sd.argument"><TypeText :text="sd.argument" :run="on(j + 1)" :cps="70" :max-ms="2200" :delay="200" /></p>
-        </div>
-        <div class="mono dim note it" :class="at(crux.sides.length + 1)"><TypeText :text="KIND_NOTE[crux.kind] ?? ''" :run="on(crux.sides.length + 1)" :cps="30" /></div>
-      </div>
-
-      <p v-else-if="slide.body === 'time'" class="lede it" :class="at(1)">
-        <TypeText :text="`每颗星按回答发出的年份排开。${t.camps.length >= 2 ? `上面一行是「${t.camps[0].label}」，下面一行是「${t.camps[1].label}」，` : ''}中间是没归入阵营的回答。悬停可以看原话。`" :run="on(1)" :cps="60" />
-      </p>
-
-      <div v-else-if="slide.body === 'explore'" class="explore">
-        <p class="lede"><TypeText text="拖动旋转 · 悬停看回答 · 点一颗星看它的原话。全部共识、分歧和这些年的变化在下面。" :cps="60" :delay="500" /></p>
-        <button class="btn ghost" @click="emit('details')">往下看详情 ↓</button>
-      </div>
+      <ul v-else-if="slide.body === 'planets'" class="legend">
+        <li v-for="(c, i) in camps" :key="c.id" :class="{ cur: beat === i + 1 }"><i :style="{ background: CAMP_COLORS[i % 4] }" />{{ c.label }}<span class="mono dim">{{ pct(c.share) }}%</span></li>
+      </ul>
+      <div v-else-if="slide.body === 'crux' && crux" class="mono dim">{{ KIND_NAME[crux.kind] ?? '' }} · {{ crux.sides.length }} sides</div>
+      <p v-else-if="slide.body === 'time'" class="lede">每颗星按回答发出的年份排开。<template v-if="t.camps.length >= 2">上面一行是「{{ t.camps[0].label }}」，下面一行是「{{ t.camps[1].label }}」。</template></p>
+      <button class="skip mono" @click="explore">skip → explore</button>
     </div>
 
-    <p v-if="failed3d" class="no3d mono dim">这台设备画不了星图，往下看文字版。</p>
+    <ExploreSidebar v-else-if="mode === 'explore'" :topic="t" :lens="lens" :collapsed="collapsed"
+                    @toggle="toggleSide" @lens="setLens" @fly="i => scene?.flyTo({ camp: i })" @prop="id => emit('prop', id)" @read="emit('read')" />
 
-    <!-- 刘看山缩在右下角；他的话放进底部字幕，不用气泡挡星图 -->
-    <div class="comms" aria-live="polite">
+    <p v-if="failed3d" class="no3d mono dim">这台设备画不了星图，切到阅读视图看文字版。</p>
+
+    <!-- 刘看山缩在右下角，台词进底部字幕 -->
+    <div class="comms" aria-live="polite" :class="{ off: !line }">
       <span class="mono who"><i />kanshan</span>
       <TypeText :key="line" class="say" :text="line" :cps="22" />
     </div>
     <div class="buddy-slot"><KanshanBuddy ref="buddy" :width="120" :height="148" :show-bubble="false" /></div>
 
-    <nav class="segs" aria-label="翻页">
+    <nav v-if="mode === 'deck'" class="segs" aria-label="翻页">
       <button v-for="(s, i) in slides" :key="s.label" class="seg" :class="{ on: i === idx, past: i < idx }"
               :style="{ '--p': i === idx ? (beat + 1) / s.beats.length : i < idx ? 1 : 0 }" @click="goTo(i)">
         <span class="mono">{{ s.label }}</span>
         <span class="pips"><i v-for="(_, k) in s.beats" :key="k" :class="{ lit: i < idx || (i === idx && k <= beat) }" /></span>
       </button>
+      <button class="seg go" @click="explore"><span class="mono">explore →</span></button>
       <div class="ctrl">
         <button class="mono" :disabled="idx <= 0 && beat <= 0" aria-label="上一步" @click="prev">←</button>
         <button class="mono play" @click="togglePlay">{{ playing ? 'pause' : 'play' }}</button>
-        <span class="mono">{{ String(idx + 1).padStart(2, '0') }} / {{ String(slides.length).padStart(2, '0') }}</span>
-        <button class="mono" :disabled="idx >= slides.length - 1" aria-label="下一步" @click="next">→</button>
+        <button class="mono" aria-label="下一步" @click="next">→</button>
       </div>
     </nav>
+    <div v-else class="tools" :class="{ wide: collapsed }">
+      <button class="mono" aria-label="缩小" @click="scene?.zoomBy(1.3)">−</button>
+      <span class="zbar"><span :style="{ width: Math.round(zoom * 100) + '%' }" /></span>
+      <button class="mono" aria-label="放大" @click="scene?.zoomBy(0.75)">+</button>
+      <button class="mono" @click="reset">overview</button>
+      <button class="mono" @click="goTo(0, false); playing = true">replay ▸</button>
+      <span class="mono dim tip">scroll 缩放 · drag 旋转 · click 飞到星</span>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.stage {
-  position: relative; height: calc(100svh - 57px); min-height: 560px; overflow: hidden;
-  width: 100vw; margin-left: calc(50% - 50vw); border-bottom: 1px solid var(--line);
-}
-.scene { position: absolute; inset: 0 0 56px; width: 100%; height: calc(100% - 56px); display: block; touch-action: none; }
+.stage { position: relative; height: calc(100svh - var(--top-h)); min-height: 540px; overflow: hidden; width: 100vw; margin-left: calc(50% - 50vw); }
+.scene { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - 56px); display: block; touch-action: none; }
+.explore .scene { height: 100%; }
 .dim { color: var(--ink-3); }
-.copy {
-  position: absolute; left: 0; top: 0; bottom: 56px; width: min(520px, 40vw); padding: clamp(28px, 6vh, 56px) 40px 32px;
-  border-right: 1px solid var(--line); background: linear-gradient(90deg, rgba(10, 12, 16, .92) 70%, rgba(10, 12, 16, .4));
-  display: flex; flex-direction: column; gap: clamp(14px, 2.4vh, 22px); z-index: 2; overflow: hidden;
-}
+
+/* 演示文字栏 */
+.copy { position: absolute; left: 0; top: 0; bottom: 56px; width: min(400px, 34vw); padding: 84px 32px 28px; z-index: 2;
+  display: flex; flex-direction: column; gap: 18px; border-right: 1px solid var(--line);
+  background: linear-gradient(90deg, rgba(10, 12, 16, .9) 60%, rgba(10, 12, 16, .35)); animation: in .6s ease-out both; }
+@keyframes in { from { opacity: 0; } }
 .lbl { color: var(--ink-3); }
 .lbl .num { color: var(--ink); margin-right: 10px; }
-h2 { font-size: clamp(26px, 2.7vw, 40px); line-height: 1.28; font-weight: 420; margin: 0; }
-h2.long { font-size: clamp(22px, 2.1vw, 31px); }
-.lede { color: var(--ink-2); font-size: 15px; line-height: 1.8; margin: 0; }
-
-/* 逐拍：没到的藏着；正在讲的亮，左侧一条亮线；讲过的淡下去 */
-.it { position: relative; transition: opacity .6s, transform .7s cubic-bezier(.16, 1, .3, 1), filter .6s; }
-.it.hid { opacity: 0; transform: translateY(10px); filter: blur(4px); }
-.it.past { opacity: .42; }
-.it.cur::after { content: ""; position: absolute; left: -40px; top: 12px; bottom: 12px; width: 2px; background: var(--ink); box-shadow: 0 0 10px var(--ink);
-  animation: grow .5s cubic-bezier(.16, 1, .3, 1) both; }
-@keyframes grow { from { transform: scaleY(0); } }
-
+h2 { font-size: clamp(24px, 2.4vw, 36px); line-height: 1.3; font-weight: 420; margin: 0; }
+h2.long { font-size: clamp(20px, 1.9vw, 28px); }
+.lede { color: var(--ink-2); font-size: 14px; line-height: 1.8; margin: 0; }
 .meta { display: grid; grid-template-columns: repeat(2, 1fr); border-top: 1px solid var(--line); }
-.meta > div { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
-.meta .it.cur::after { display: none; }
-.meta b { font: 500 clamp(26px, 2.4vw, 32px) var(--mono); font-variant-numeric: tabular-nums; }
-.rows { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.row { display: flex; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
-.dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 8px; flex: none; }
-.cur .dot { box-shadow: 0 0 0 4px rgba(255, 255, 255, .08), 0 0 12px currentColor; }
-.rname { font-size: 16px; font-weight: 500; }
-.rsub { color: var(--ink-2); font-size: 13px; line-height: 1.7; margin-top: 4px; }
-.bar-row { align-items: center; }
-.bar-row .rname { width: 7em; flex: none; font-size: 14px; }
-.meter { flex: 1; height: 2px; background: var(--line); position: relative; }
-.meter span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); transition: width 1.2s cubic-bezier(.2, .7, .2, 1) .2s; }
-.sides { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.side { padding: 12px 0 12px 14px; border-bottom: 1px solid var(--line); border-left: 2px solid; }
-.side.support { border-left-color: var(--sup); }
-.side.oppose { border-left-color: var(--opp); }
-.side.it.cur::after { display: none; }
-.side.cur.support { background: linear-gradient(90deg, rgba(63, 185, 80, .08), transparent); }
-.side.cur.oppose { background: linear-gradient(90deg, rgba(248, 81, 73, .08), transparent); }
-.side p { margin: 6px 0 0; font-size: 14px; line-height: 1.75; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.note { padding-top: 10px; }
-.note.it.cur::after { display: none; }
-.explore { display: flex; flex-direction: column; gap: 18px; align-items: flex-start; }
+.meta > div { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; transition: opacity .5s, filter .5s; }
+.meta > div.hid { opacity: 0; filter: blur(4px); }
+.meta b { font: 500 clamp(24px, 2.2vw, 30px) var(--mono); }
+.legend { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.legend li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--ink-3); transition: color .4s; }
+.legend li i { width: 8px; height: 8px; border-radius: 50%; opacity: .5; transition: opacity .4s, box-shadow .4s; }
+.legend li .mono { margin-left: auto; }
+.legend li.cur { color: var(--ink); }
+.legend li.cur i { opacity: 1; box-shadow: 0 0 10px currentColor; }
+.skip { all: unset; cursor: pointer; margin-top: auto; align-self: flex-start; color: var(--ink-3); font-size: 12px; }
+.skip:hover { color: var(--ink); }
 
-.plabel { white-space: nowrap; position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; z-index: 1;
-  animation: fadein .6s both; }
-@keyframes fadein { from { opacity: 0; } }
+.plabel { white-space: nowrap; position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 2px;
+  pointer-events: none; z-index: 1; animation: in .6s both; }
 .pname { font-size: 15px; font-weight: 500; letter-spacing: .06em; }
 .tick { position: absolute; transform: translate(-50%, 0); color: var(--ink-3); pointer-events: none; }
 
-.reticle { position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 1; animation: lock .7s cubic-bezier(.16, 1, .3, 1) both;
-  transition: left .12s linear, top .12s linear, width .3s, height .3s; }
-@keyframes lock { from { opacity: 0; scale: 1.6; } 60% { opacity: 1; } }
-.reticle .c { position: absolute; width: 14px; height: 14px; border: 0 solid var(--c); opacity: .85; }
+.reticle { position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 1; animation: lock .7s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes lock { from { opacity: 0; scale: 1.5; } 60% { opacity: 1; } }
+.reticle .c { position: absolute; width: 14px; height: 14px; border: 0 solid var(--c); opacity: .8; }
 .reticle .tl { left: 0; top: 0; border-width: 1px 0 0 1px; } .reticle .tr { right: 0; top: 0; border-width: 1px 1px 0 0; }
 .reticle .bl { left: 0; bottom: 0; border-width: 0 0 1px 1px; } .reticle .br { right: 0; bottom: 0; border-width: 0 1px 1px 0; }
-.rtag { position: absolute; left: 0; bottom: calc(100% + 8px); display: flex; flex-direction: column; gap: 1px; white-space: nowrap; }
-.rtag .rname { color: var(--c); font-size: 15px; letter-spacing: .04em; }
+.rxy { position: absolute; right: 0; top: calc(100% + 6px); color: var(--ink-3); font-size: 10px; }
 
-.hcard {
-  position: absolute; width: 300px; transform: translateY(-50%); z-index: 4; pointer-events: none;
-  background: rgba(17, 21, 28, .92); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; backdrop-filter: blur(6px);
-}
-.hcard p { font-size: 13px; line-height: 1.7; margin: 6px 0; color: var(--ink-2); }
+/* HUD 卡片：深色玻璃、细线、四角刻痕、左边一条阵营色 */
+.hud { position: absolute; z-index: 4; width: 300px; padding: 12px 16px 14px; background: rgba(13, 17, 23, .82); border: 1px solid rgba(230, 237, 243, .14);
+  border-left: 2px solid var(--c); border-radius: 3px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 0 40px rgba(0, 0, 0, .4); transition: left .15s linear, top .15s linear; }
+.hud.deck { animation: card .6s .55s cubic-bezier(.16, 1, .3, 1) both; }
+.hud.voice { width: 270px; --c: rgba(230, 237, 243, .5); padding: 9px 14px 11px; animation: card .5s 1.7s cubic-bezier(.16, 1, .3, 1) both; }
+.hud.voice p { font-size: 12.5px; margin-top: 4px; }
+.vline { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; animation: in .4s 1.6s both; }
+.vline line { stroke: rgba(230, 237, 243, .35); stroke-width: 1; stroke-dasharray: 3 3; }
+.vring { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 1px solid var(--ink); border-radius: 50%; z-index: 3; pointer-events: none;
+  animation: ring 1.6s 1.5s ease-out both; }
+.vring.now { animation-delay: 0s; }
+@keyframes ring { 0% { opacity: 0; transform: scale(2.4); } 40% { opacity: 1; transform: scale(1); } 100% { opacity: .8; } }
+.hud.auto { width: 320px; pointer-events: auto; animation: card .45s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes card { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+.tag { font-size: 10.5px; color: var(--ink-3); letter-spacing: .03em; }
+.ht { font-size: 19px; font-weight: 500; color: var(--c); margin: 4px 0 6px; }
+.hud p { margin: 6px 0 0; font-size: 13px; line-height: 1.7; color: var(--ink-2); }
+.hud .meter { height: 2px; background: var(--line); position: relative; margin: 8px 0 4px; }
+.hud .meter span { position: absolute; inset: 0 auto 0 0; background: var(--c); animation: fill 1.2s 1s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes fill { from { width: 0 !important; } }
+.sigs { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.sigs li { font-size: 13px; color: var(--ink-2); line-height: 1.6; padding-left: 14px; position: relative; }
+.sigs li::before { content: "—"; position: absolute; left: 0; color: var(--ink-3); }
+.top { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.top .mono { font-size: 10.5px; }
+.top p { margin: 4px 0 0; font-size: 12.5px; }
+.hint { margin-top: 10px; font-size: 10.5px; color: var(--ink-3); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; }
+.chips .sup { color: var(--sup); } .chips .opp { color: var(--opp); }
+.ex { min-height: 4.5em; }
+.open { all: unset; cursor: pointer; display: inline-block; margin-top: 10px; font-size: 11px; color: var(--ink); border-bottom: 1px solid var(--ink-3); }
+.open:hover { border-color: var(--ink); }
+.hcard { position: absolute; width: 280px; transform: translateY(-50%); z-index: 4; pointer-events: none;
+  background: rgba(13, 17, 23, .9); border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; backdrop-filter: blur(6px); }
+.hcard p { font-size: 12.5px; line-height: 1.7; margin: 6px 0; color: var(--ink-2); }
 .no3d { position: absolute; right: 40px; top: 50%; }
 
-/* 底部通讯字幕 */
-.comms { position: absolute; left: min(520px, 40vw); right: 150px; bottom: 76px; z-index: 3; display: flex; justify-content: center; align-items: baseline; gap: 12px;
-  pointer-events: none; padding: 0 24px; }
+/* 底部字幕与刘看山 */
+.comms { position: absolute; left: min(400px, 34vw); right: 150px; bottom: 74px; z-index: 3; display: flex; justify-content: center; align-items: baseline; gap: 12px;
+  pointer-events: none; padding: 0 24px; transition: opacity .5s; }
+.explore .comms { left: 340px; bottom: 70px; }
+.comms.off { opacity: 0; }
 .comms .who { color: var(--ink-3); display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .comms .who i { width: 6px; height: 6px; border-radius: 50%; background: var(--sup); box-shadow: 0 0 6px var(--sup); animation: blink 1.4s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .3; } }
 .comms .say { font-size: 15px; color: var(--ink); text-shadow: 0 1px 12px #0a0c10, 0 0 2px #0a0c10; }
 .buddy-slot { position: absolute; right: 14px; bottom: 60px; z-index: 5; }
+.explore .buddy-slot { bottom: 14px; }
 
+/* 演示翻页条 */
 .segs { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; display: flex; border-top: 1px solid var(--line); background: var(--paper); z-index: 3; }
 .seg { all: unset; cursor: pointer; flex: 1; border-right: 1px solid var(--line); padding: 0 16px; position: relative; color: var(--ink-3);
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.seg::before { content: ""; position: absolute; left: 0; top: -1px; height: 2px; width: 100%; transform-origin: 0 50%; transform: scaleX(var(--p));
+.seg::before { content: ""; position: absolute; left: 0; top: -1px; height: 2px; width: 100%; transform-origin: 0 50%; transform: scaleX(var(--p, 0));
   background: var(--ink); transition: transform .8s cubic-bezier(.2, .7, .2, 1); }
 .seg.past::before { background: rgba(240, 246, 252, .35); }
 .seg.on, .seg:hover { color: var(--ink); }
+.seg.go { flex: .7; color: var(--ink-2); }
 .pips { display: flex; gap: 4px; }
 .pips i { width: 4px; height: 4px; border-radius: 50%; background: var(--line); transition: background .4s; }
 .pips i.lit { background: currentColor; }
@@ -425,17 +596,33 @@ h2.long { font-size: clamp(22px, 2.1vw, 31px); }
 .ctrl button:disabled { opacity: .3; cursor: default; }
 .ctrl .play { width: 3.5em; text-align: center; }
 
-@media (max-width: 1100px) { .pips { display: none; } }
+/* 探索工具条 */
+.tools { position: absolute; left: calc(340px + 24px); bottom: 18px; z-index: 5; display: flex; align-items: center; gap: 14px; padding: 8px 14px;
+  background: rgba(13, 17, 23, .75); border: 1px solid var(--line); border-radius: 6px; backdrop-filter: blur(10px); animation: in .6s .3s both;
+  transition: left .45s cubic-bezier(.16, 1, .3, 1); }
+.tools.wide { left: 64px; }
+.tools button { all: unset; cursor: pointer; font: 12px var(--mono); color: var(--ink-2); }
+.tools button:hover { color: var(--ink); }
+.zbar { width: 90px; height: 2px; background: var(--line); position: relative; }
+.zbar span { position: absolute; inset: 0 auto 0 0; background: var(--ink); transition: width .2s; }
+.tip { font-size: 11px; }
+
+@media (max-width: 1100px) { .pips, .tip { display: none; } }
 @media (max-width: 760px) {
   .stage { min-height: 600px; }
-  .copy { width: 100%; top: auto; max-height: 60%; padding: 18px 16px 16px; border-right: 0; gap: 10px;
-    background: linear-gradient(0deg, rgba(10, 12, 16, .96) 82%, transparent); }
-  .it.cur::after { left: -16px; }
-  h2, h2.long { font-size: 21px; }
+  .scene { height: calc(100% - 48px); }
+  .copy { width: 100%; top: auto; bottom: 48px; max-height: 50%; padding: 16px; border-right: 0; gap: 10px;
+    background: linear-gradient(0deg, rgba(10, 12, 16, .96) 80%, transparent); }
+  h2, h2.long { font-size: 20px; }
   .meta b { font-size: 22px; }
+  .hud { width: min(300px, calc(100vw - 24px)); left: 12px !important; top: 64px !important; }
+  .segs { height: 48px; }
   .seg .mono { display: none; }
+  .seg.go .mono { display: inline; }
   .seg { padding: 0; }
   .ctrl { gap: 12px; padding: 0 12px; }
-  .buddy-slot, .hcard, .comms { display: none; }
+  .buddy-slot, .hcard, .comms, .voice, .vline, .vring { display: none; }
+  .tools { left: 12px; right: 12px; bottom: 56px; justify-content: space-between; }
+  .tools.wide { left: 12px; }
 }
 </style>

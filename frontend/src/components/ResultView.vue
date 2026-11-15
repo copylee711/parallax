@@ -1,6 +1,8 @@
 <script setup lang="ts">
-// 结果页（规格 05 §4）：上半屏是星图幻灯片，先结论后证据；往下是详情：全部共识、分歧、时间、视野、方法。
-import { computed, defineAsyncComponent, ref } from 'vue'
+// 结果页（规格 05 §4）有两种视图：
+//   星图视图（默认）：整屏星图，先演示再探索，详情在可收起的侧栏里，页面不滚动、页头收成悬浮小标；
+//   阅读视图：传统长页，全部共识、分歧、时间、视野、方法依次往下排。右上角随时切换，选择会被记住。
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import type { Proposition, Topic } from '../api'
 import { hasCamps, orderedCamps } from '../lib/geo'
 import ConsensusCard from './ConsensusCard.vue'
@@ -9,6 +11,7 @@ import CruxCard from './CruxCard.vue'
 import ListView from './ListView.vue'
 import SideDrawer from './SideDrawer.vue'
 import TimeSection from './TimeSection.vue'
+import { saveView, savedView, ui } from '../lib/ui'
 
 const StarStage = defineAsyncComponent(() => import('./StarStage.vue'))
 
@@ -20,8 +23,9 @@ function selectProp(id: string) { selectedAnswer.value = null; selected.value = 
 function selectAnswer(id: string) { selected.value = null; selectedAnswer.value = id }
 function closeDrawer() { selected.value = null; selectedAnswer.value = null }
 
-const details = ref<HTMLElement>()
-function toDetails() { details.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+const view = ref(savedView())
+watch(view, v => { ui.immersive = v === 'map'; saveView(v); scrollTo(0, 0) }, { immediate: true })
+onBeforeUnmount(() => { ui.immersive = false })
 const asList = ref(false)
 
 const t = computed(() => props.topic)
@@ -46,10 +50,21 @@ const strengthNote = computed(() => (t.value.camp_strength === 'weak' && split.v
 </script>
 
 <template>
-  <div class="result">
-    <StarStage :topic="t" @answer="selectAnswer" @details="toDetails" />
+  <div class="viewbar" :class="{ low: view === 'read' }">
+    <button class="mono" :class="{ on: view === 'map' }" @click="view = 'map'">star map</button>
+    <button class="mono" :class="{ on: view === 'read' }" @click="view = 'read'">reading</button>
+    <button class="mono share" @click="share">{{ copied ? 'copied ✓' : 'share' }}</button>
+  </div>
 
-    <header ref="details" class="head">
+  <div v-if="view === 'map'" class="map">
+    <StarStage :topic="t" @answer="selectAnswer" @prop="selectProp" @read="view = 'read'" />
+    <p class="credit mono">数据来自知乎开放平台 · 内容由 AI 分析，可能有误</p>
+    <SideDrawer v-if="selected || selectedAnswer" :topic="t" :prop="selected" :answer="selectedAnswer"
+                @close="closeDrawer" @select="selectProp" @answer="selectAnswer" />
+  </div>
+
+  <div v-else class="result">
+    <header class="head">
       <div class="label">topic · {{ t.id }}</div>
       <h1>{{ t.question }}</h1>
       <p v-if="t.summary.one_liner" class="one">{{ t.summary.one_liner }}</p>
@@ -112,7 +127,18 @@ const strengthNote = computed(() => (t.value.camp_strength === 'weak' && split.v
 
 <style scoped>
 .result { padding: 0 0 100px; }
-.head { padding-top: 64px; scroll-margin-top: 8px; }
+/* 右上角的视图切换：悬浮在星图上，阅读视图里也在 */
+.viewbar { position: fixed; top: 14px; right: 14px; z-index: 21; display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden;
+  background: rgba(10, 12, 16, .6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.viewbar.low { top: 70px; }
+.viewbar button { all: unset; cursor: pointer; padding: 9px 14px; font-size: 12px; color: var(--ink-3); border-right: 1px solid var(--line); transition: color .2s, background .2s; }
+.viewbar button:last-child { border-right: 0; }
+.viewbar button:hover { color: var(--ink); }
+.viewbar button.on { color: var(--ink); background: rgba(240, 246, 252, .07); }
+.credit { position: absolute; right: 16px; top: 60px; font-size: 10px; color: var(--ink-3); opacity: .7; pointer-events: none; z-index: 2; }
+.map { position: relative; }
+@media (max-width: 760px) { .credit { display: none; } .viewbar button { padding: 8px 10px; } .viewbar .share { display: none; } }
+.head { padding-top: 96px; }
 .head h1 { font-size: clamp(26px, 3.2vw, 38px); margin: 8px 0 10px; max-width: 30em; }
 .one { font-size: 18px; color: var(--ink-2); margin: 0 0 22px; max-width: 40em; }
 .nums { display: flex; flex-wrap: wrap; gap: 6px 28px; align-items: baseline; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 14px 0; }

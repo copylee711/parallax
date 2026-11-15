@@ -11,6 +11,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Live, LiveAnswer, StageState } from '../lib/live'
 import type { Phase, Voyage } from '../lib/voyage'
+import { ui } from '../lib/ui'
 
 const props = defineProps<{ question: string; live: Live; connected: boolean; failed: { message: string } | null }>()
 
@@ -94,6 +95,7 @@ function frame() {
 }
 
 onMounted(async () => {
+  ui.immersive = true
   try {
     const { Voyage } = await import('../lib/voyage')
     if (!canvas.value) return
@@ -105,7 +107,7 @@ onMounted(async () => {
     no3d.value = true
   }
 })
-onBeforeUnmount(() => { cancelAnimationFrame(raf); voyage?.dispose() })
+onBeforeUnmount(() => { ui.immersive = false; cancelAnimationFrame(raf); voyage?.dispose() })
 
 // 字幕：每一步一句话，只说这一步在做什么
 const caption = computed(() => {
@@ -202,7 +204,7 @@ const KANSHAN: Record<string, string> = {
 
 <style scoped>
 /* 铺满一屏：从 .wrap 里撑出去，高度是视口减去页头 */
-.ana { position: relative; width: 100vw; margin-left: calc(50% - 50vw); height: calc(100svh - 57px); min-height: 520px; overflow: hidden;
+.ana { position: relative; width: 100vw; margin-left: calc(50% - 50vw); height: calc(100svh - var(--top-h)); min-height: 520px; overflow: hidden;
   background: radial-gradient(ellipse at 50% 60%, rgba(86, 212, 221, .05), transparent 60%); }
 .cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; animation: fade 1.2s ease-out both; }
 @keyframes fade { from { opacity: 0; } }
@@ -210,12 +212,12 @@ const KANSHAN: Record<string, string> = {
 
 /* 取景框四角 */
 .corner { position: absolute; width: 18px; height: 18px; border: 0 solid rgba(230, 237, 243, .35); pointer-events: none; }
-.tl { left: 20px; top: 20px; border-width: 1px 0 0 1px; } .tr { right: 20px; top: 20px; border-width: 1px 1px 0 0; }
+.tl { display: none; } .tr { right: 20px; top: 20px; border-width: 1px 1px 0 0; }
 .bl { left: 20px; bottom: 20px; border-width: 0 0 1px 1px; } .br { right: 20px; bottom: 20px; border-width: 0 1px 1px 0; }
 
 .hud { position: absolute; z-index: 2; pointer-events: none; animation: hud-in .9s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes hud-in { from { opacity: 0; filter: blur(6px); translate: 0 8px; } }
-.top { left: 44px; top: 40px; max-width: min(46vw, 620px); }
+.top { left: 44px; top: 76px; max-width: min(46vw, 620px); }
 .blink { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--sup); margin-right: 8px; vertical-align: 1px;
   box-shadow: 0 0 8px var(--sup); animation: blink 1.4s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .25; } }
@@ -284,7 +286,7 @@ h1 { font-size: clamp(22px, 2.6vw, 34px); font-weight: 430; margin: 8px 0 14px; 
 .fail .btn { margin-top: 14px; }
 
 @media (max-width: 820px) {
-  .top { left: 18px; right: 18px; top: 22px; max-width: none; }
+  .top { left: 18px; right: 18px; top: 66px; max-width: none; }
   .route { right: 18px; top: 26px; flex-direction: row; gap: 6px; }
   .route li { height: auto; grid-template-columns: 14px; }
   .route li::after, .route .nm, .route .tm { display: none; }

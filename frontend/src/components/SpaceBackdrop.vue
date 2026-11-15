@@ -133,7 +133,7 @@ function draw(now: number) {
   // 火花与波纹
   for (let k = skyState.pulses.length - 1; k >= 0; k--) {
     const p = skyState.pulses[k]
-    const age = (now - p.t) / 750
+    const age = Math.max(0, (now - p.t) / 750)   // rAF 的时间戳可能比点击时刻还早一点
     if (age >= 1) { skyState.pulses.splice(k, 1); continue }
     const e = 1 - (1 - age) ** 3
     if (p.ring) {

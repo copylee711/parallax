@@ -6,6 +6,7 @@ import AboutPage from './pages/AboutPage.vue'
 import HomePage from './pages/HomePage.vue'
 import TopicPage from './pages/TopicPage.vue'
 import { linkClick, route } from './router'
+import { ui } from './lib/ui'
 
 // 页头底边的航迹：滚动进度画成一条亮线，线头一颗小星
 const progress = ref(0)
@@ -21,7 +22,7 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
 
 <template>
   <SpaceBackdrop />
-  <header class="top">
+  <header class="top" :class="{ float: ui.immersive }">
     <div class="bar">
       <a class="brand cell" href="/" @click="linkClick($event, '/')">
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="6" cy="9" r="3.2" /><circle cx="13" cy="9" r="2" /><path d="M1 9h16" /></svg>
@@ -30,7 +31,7 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
       <span class="cell grow label">debates, mapped as stars · zhihu hackathon s3</span>
       <nav class="cell"><a href="/about" @click="linkClick($event, '/about')">about</a></nav>
     </div>
-    <div class="trail" :class="{ on: scrollable }" aria-hidden="true">
+    <div v-if="!ui.immersive" class="trail" :class="{ on: scrollable }" aria-hidden="true">
       <i :style="{ transform: `scaleX(${progress})` }" /><b :style="{ left: progress * 100 + '%' }" />
     </div>
   </header>
@@ -46,7 +47,7 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
       </div>
     </Transition>
   </main>
-  <footer class="foot">
+  <footer v-if="!ui.immersive" class="foot">
     <div class="wrap label">数据来自知乎开放平台 · 内容由 AI 分析，可能有误 · 知乎黑客松 S3 参赛作品</div>
   </footer>
 </template>
@@ -54,6 +55,13 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
 <style scoped>
 .top { position: sticky; top: 0; z-index: 20; background: rgba(10, 12, 16, .72); backdrop-filter: blur(12px) saturate(1.2);
   -webkit-backdrop-filter: blur(12px) saturate(1.2); border-bottom: 1px solid var(--line); }
+/* 沉浸模式：页头收成左上角一枚悬浮小标，不占版面 */
+.top.float { position: fixed; top: 14px; left: 14px; border: 1px solid var(--line); border-radius: 6px; background: rgba(10, 12, 16, .6); }
+.float .bar { height: 38px; }
+.float .grow { display: none; }
+.float .cell { padding: 0 14px; }
+.float .brand { font-size: 14px; gap: 8px; }
+.float .brand svg { width: 15px; height: 15px; }
 .trail { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; opacity: 0; transition: opacity .4s; pointer-events: none; }
 .trail.on { opacity: 1; }
 .trail i { position: absolute; inset: 0; transform-origin: 0 50%; background: linear-gradient(90deg, transparent, rgba(230, 237, 243, .55)); }
@@ -80,5 +88,5 @@ nav a:hover { color: var(--ink); }
 .missing { padding: 18vh 24px; }
 .missing h1 { font-size: 36px; margin: 10px 0 24px; }
 .foot { border-top: 1px solid var(--line); padding: 22px 0 30px; }
-@media (max-width: 640px) { .grow { visibility: hidden; padding: 0; } .cell { padding: 0 16px; } }
+@media (max-width: 640px) { .grow { visibility: hidden; padding: 0; } .cell { padding: 0 16px; } .float nav { display: none; } }
 </style>
