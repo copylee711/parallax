@@ -31,7 +31,7 @@ backend/app/services.py      装配各客户端，API 与命令行共用
 backend/app/main.py          FastAPI 入口；存在 frontend/dist 时一并托管前端
 backend/app/cli.py           命令行：status / retrieve / judge-smoke
 backend/tests/               单元测试，全部用假传输层，不打真实接口
-frontend/                    Vue 3 + TypeScript + Vite；pages/ 页面，components/ 组件，lib/ 主图几何与分析进度状态；lib/starScene.ts 星图场景、lib/kanshan.ts 3D 刘看山；品牌名在 src/brand.ts
+frontend/                    Vue 3 + TypeScript + Vite；pages/ 页面，components/ 组件，lib/ 主图几何与分析进度状态；lib/starScene.ts 星图场景、lib/voyage.ts + lib/cruise.ts 分析中的巡星与巡航、lib/kanshan.ts 3D 刘看山、components/SpaceBackdrop.vue 全站星空（lib/sky.ts 触发动效）；品牌名在 src/brand.ts
 deploy/                      Dockerfile、compose.yaml、deploy.sh
 training/                    自训立场小模型（M3）
 docs/                        设计规格与开发日志

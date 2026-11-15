@@ -17,7 +17,7 @@ const OPP = new THREE.Color('#f85149')
 const DUST = new THREE.Color('#8b949e')
 const WHITE = new THREE.Color('#f0f6fc')
 
-function rand(seed: string) {
+export function rand(seed: string) {
   let h = 2166136261
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619)
   return () => {
@@ -26,11 +26,11 @@ function rand(seed: string) {
     return ((h ^= h >>> 16) >>> 0) / 4294967296
   }
 }
-function gauss(r: () => number) {
+export function gauss(r: () => number) {
   return Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(2 * Math.PI * r())
 }
 
-const VERT = `
+export const VERT = `
 attribute float size; attribute float alpha; attribute vec3 tint;
 varying vec3 vTint; varying float vAlpha;
 uniform float uScale;
@@ -40,7 +40,7 @@ void main() {
   gl_PointSize = size * uScale / -mv.z;
   gl_Position = projectionMatrix * mv;
 }`
-const FRAG = `
+export const FRAG = `
 varying vec3 vTint; varying float vAlpha;
 void main() {
   float d = length(gl_PointCoord - 0.5);

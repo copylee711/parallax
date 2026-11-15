@@ -1,12 +1,26 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { BRAND } from './brand'
+import SpaceBackdrop from './components/SpaceBackdrop.vue'
 import AboutPage from './pages/AboutPage.vue'
 import HomePage from './pages/HomePage.vue'
 import TopicPage from './pages/TopicPage.vue'
 import { linkClick, route } from './router'
+
+// 页头底边的航迹：滚动进度画成一条亮线，线头一颗小星
+const progress = ref(0)
+const scrollable = ref(false)
+function onScroll() {
+  const max = document.documentElement.scrollHeight - innerHeight
+  scrollable.value = max > 120
+  progress.value = max > 0 ? Math.min(1, scrollY / max) : 0
+}
+onMounted(() => { addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll); onScroll() })
+onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventListener('resize', onScroll) })
 </script>
 
 <template>
+  <SpaceBackdrop />
   <header class="top">
     <div class="bar">
       <a class="brand cell" href="/" @click="linkClick($event, '/')">
@@ -16,16 +30,21 @@ import { linkClick, route } from './router'
       <span class="cell grow label">debates, mapped as stars · zhihu hackathon s3</span>
       <nav class="cell"><a href="/about" @click="linkClick($event, '/about')">about</a></nav>
     </div>
+    <div class="trail" :class="{ on: scrollable }" aria-hidden="true">
+      <i :style="{ transform: `scaleX(${progress})` }" /><b :style="{ left: progress * 100 + '%' }" />
+    </div>
   </header>
   <main>
-    <HomePage v-if="route.name === 'home'" />
-    <TopicPage v-else-if="route.name === 'topic'" :id="route.id" />
-    <AboutPage v-else-if="route.name === 'about'" />
-    <div v-else class="wrap missing">
-      <div class="label">404 · lost in space</div>
-      <h1>这一页不存在</h1>
-      <a class="btn" href="/" @click="linkClick($event, '/')">回首页</a>
-    </div>
+    <Transition name="page" mode="out-in" @after-enter="onScroll">
+      <HomePage v-if="route.name === 'home'" key="home" />
+      <TopicPage v-else-if="route.name === 'topic'" :id="route.id" :key="'t' + route.id" />
+      <AboutPage v-else-if="route.name === 'about'" key="about" />
+      <div v-else key="404" class="wrap missing">
+        <div class="label">404 · lost in space</div>
+        <h1>这一页不存在</h1>
+        <a class="btn" href="/" @click="linkClick($event, '/')">回首页</a>
+      </div>
+    </Transition>
   </main>
   <footer class="foot">
     <div class="wrap label">数据来自知乎开放平台 · 内容由 AI 分析，可能有误 · 知乎黑客松 S3 参赛作品</div>
@@ -33,7 +52,22 @@ import { linkClick, route } from './router'
 </template>
 
 <style scoped>
-.top { position: sticky; top: 0; z-index: 20; background: var(--paper); border-bottom: 1px solid var(--line); }
+.top { position: sticky; top: 0; z-index: 20; background: rgba(10, 12, 16, .72); backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2); border-bottom: 1px solid var(--line); }
+.trail { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; opacity: 0; transition: opacity .4s; pointer-events: none; }
+.trail.on { opacity: 1; }
+.trail i { position: absolute; inset: 0; transform-origin: 0 50%; background: linear-gradient(90deg, transparent, rgba(230, 237, 243, .55)); }
+.trail b { position: absolute; top: -2px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink);
+  box-shadow: 0 0 8px 2px rgba(230, 237, 243, .6); }
+/* 品牌小图标：悬停时小星绕着大星转一圈 */
+.brand svg circle:last-of-type { transform-origin: 6px 9px; transition: transform .2s; }
+.brand:hover svg circle:last-of-type { animation: orbit 1.6s linear infinite; }
+@keyframes orbit { to { transform: rotate(360deg); } }
+/* 换页：旧页淡出缩远，新页从稍近处落回 */
+.page-enter-active { transition: opacity .45s ease-out, transform .6s cubic-bezier(.16, 1, .3, 1), filter .45s; }
+.page-leave-active { transition: opacity .22s ease-in, transform .22s ease-in, filter .22s; }
+.page-enter-from { opacity: 0; transform: scale(1.015) translateY(10px); filter: blur(6px); }
+.page-leave-to { opacity: 0; transform: scale(.985); filter: blur(4px); }
 .bar { display: flex; height: 56px; }
 .cell { display: flex; align-items: center; padding: 0 24px; border-right: 1px solid var(--line); }
 .cell:last-child { border-right: 0; }

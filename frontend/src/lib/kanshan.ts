@@ -60,79 +60,8 @@ export class Kanshan {
   }
 
   private build() {
-    const white = new THREE.MeshPhysicalMaterial({ color: 0xf4f4f2, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.6 })
-    const black = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.62, metalness: 0, envMapIntensity: 0.35 })
-
-    // 身体：上窄下宽、顶部平的圆角柱，用旋转体画轮廓
-    const pts: THREE.Vector2[] = []
-    const prof: [number, number][] = [[0, -0.86], [0.38, -0.84], [0.56, -0.74], [0.63, -0.5], [0.62, -0.1],
-      [0.58, 0.35], [0.54, 0.62], [0.46, 0.8], [0.3, 0.88], [0, 0.9]]
-    for (const [x, y] of prof) pts.push(new THREE.Vector2(x, y))
-    const spline = new THREE.SplineCurve(pts)
-    const trunk = new THREE.Mesh(new THREE.LatheGeometry(spline.getPoints(40), 48), white)
-    trunk.scale.set(1, 1, 0.82)
-    this.body.add(trunk)
-
-    // 耳朵：三视图里是从头顶两角长出的圆钝三角，底宽、尖圆、比较扁，和头连成一体。
-    // 用球体往上收窄做成水滴形，下半截埋进头里，只露出上面一截。
-    const earGeo = new THREE.SphereGeometry(1, 32, 24)
-    const pos = earGeo.attributes.position
-    for (let i = 0; i < pos.count; i++) {
-      const k = 1 - 0.5 * (pos.getY(i) + 1) / 2   // 底部 1，顶部 0.5
-      pos.setX(i, pos.getX(i) * k)
-      pos.setZ(i, pos.getZ(i) * k)
-    }
-    earGeo.computeVertexNormals()
-    for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(earGeo, white)
-      ear.scale.set(0.2, 0.3, 0.12)
-      ear.position.set(0.33 * s, 0.86, -0.04)
-      ear.rotation.z = -0.22 * s
-      this.body.add(ear)
-    }
-    // 鼻子与眼睛
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.27, 40, 24), black)
-    nose.scale.set(1, 0.92, 1)
-    nose.position.set(0, 0.28, 0.5)
-    this.body.add(nose)
-    for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), black)
-      eye.position.set(0.33 * s, 0.4, 0.42)
-      this.body.add(eye)
-      this.eyes.push(eye)
-    }
-    // 胳膊：从肩膀垂下的细管，手腕微微外翻；放在一个以肩为轴的组里，方便挥手
-    for (const [arm, s] of [[this.armL, -1], [this.armR, 1]] as const) {
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.06 * s, -0.25, 0.02), new THREE.Vector3(0.1 * s, -0.55, 0.04),
-        new THREE.Vector3(0.14 * s, -0.68, 0.06),
-      ])
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.055, 10, false), black)
-      arm.add(tube)
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), black)
-      hand.scale.set(0.8, 1.1, 0.8)
-      hand.position.set(0.14 * s, -0.7, 0.06)
-      arm.add(hand)
-      arm.position.set(0.6 * s, 0.05, 0.02)
-      this.body.add(arm)
-    }
-    // 尾巴
-    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16), white)
-    tail.position.set(0, -0.55, -0.5)
-    this.body.add(tail)
-    this.root.add(this.body)
-
-    // 腿和脚（不随身体浮动，站在地上）
-    for (const s of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.32, 6, 14), black)
-      leg.position.set(0.24 * s, -1.08, 0)
-      this.root.add(leg)
-      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), black)
-      foot.scale.set(1, 0.6, 1.4)
-      foot.position.set(0.24 * s, -1.33, 0.07)
-      this.root.add(foot)
-    }
-    this.root.position.y = 0.25
+    const k = buildKanshan()
+    this.root = k.root; this.body = k.body; this.armL = k.armL; this.armR = k.armR; this.eyes = k.eyes
   }
 
   setMood(m: Mood) {
@@ -198,4 +127,86 @@ export class Kanshan {
     this.ro.disconnect()
     this.renderer.dispose()
   }
+}
+
+export interface KanshanParts { root: THREE.Group; body: THREE.Group; armL: THREE.Group; armR: THREE.Group; eyes: THREE.Mesh[] }
+
+/** 拼出刘看山模型；飞船驾驶舱里也用这一份 */
+export function buildKanshan(): KanshanParts {
+  const root = new THREE.Group(), bodyG = new THREE.Group(), armL = new THREE.Group(), armR = new THREE.Group()
+  const eyes: THREE.Mesh[] = []
+  const white = new THREE.MeshPhysicalMaterial({ color: 0xf4f4f2, roughness: 0.55, clearcoat: 0.15, clearcoatRoughness: 0.6 })
+  const black = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.62, metalness: 0, envMapIntensity: 0.35 })
+
+  // 身体：上窄下宽、顶部平的圆角柱，用旋转体画轮廓
+  const pts: THREE.Vector2[] = []
+  const prof: [number, number][] = [[0, -0.86], [0.38, -0.84], [0.56, -0.74], [0.63, -0.5], [0.62, -0.1],
+    [0.58, 0.35], [0.54, 0.62], [0.46, 0.8], [0.3, 0.88], [0, 0.9]]
+  for (const [x, y] of prof) pts.push(new THREE.Vector2(x, y))
+  const spline = new THREE.SplineCurve(pts)
+  const trunk = new THREE.Mesh(new THREE.LatheGeometry(spline.getPoints(40), 48), white)
+  trunk.scale.set(1, 1, 0.82)
+  bodyG.add(trunk)
+
+  // 耳朵：三视图里是从头顶两角长出的圆钝三角，底宽、尖圆、比较扁，和头连成一体。
+  // 用球体往上收窄做成水滴形，下半截埋进头里，只露出上面一截。
+  const earGeo = new THREE.SphereGeometry(1, 32, 24)
+  const pos = earGeo.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const k = 1 - 0.5 * (pos.getY(i) + 1) / 2   // 底部 1，顶部 0.5
+    pos.setX(i, pos.getX(i) * k)
+    pos.setZ(i, pos.getZ(i) * k)
+  }
+  earGeo.computeVertexNormals()
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(earGeo, white)
+    ear.scale.set(0.2, 0.3, 0.12)
+    ear.position.set(0.33 * s, 0.86, -0.04)
+    ear.rotation.z = -0.22 * s
+    bodyG.add(ear)
+  }
+  // 鼻子与眼睛
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.27, 40, 24), black)
+  nose.scale.set(1, 0.92, 1)
+  nose.position.set(0, 0.28, 0.5)
+  bodyG.add(nose)
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), black)
+    eye.position.set(0.33 * s, 0.4, 0.42)
+    bodyG.add(eye)
+    eyes.push(eye)
+  }
+  // 胳膊：从肩膀垂下的细管，手腕微微外翻；放在一个以肩为轴的组里，方便挥手
+  for (const [arm, s] of [[armL, -1], [armR, 1]] as const) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.06 * s, -0.25, 0.02), new THREE.Vector3(0.1 * s, -0.55, 0.04),
+      new THREE.Vector3(0.14 * s, -0.68, 0.06),
+    ])
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.055, 10, false), black)
+    arm.add(tube)
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), black)
+    hand.scale.set(0.8, 1.1, 0.8)
+    hand.position.set(0.14 * s, -0.7, 0.06)
+    arm.add(hand)
+    arm.position.set(0.6 * s, 0.05, 0.02)
+    bodyG.add(arm)
+  }
+  // 尾巴
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16), white)
+  tail.position.set(0, -0.55, -0.5)
+  bodyG.add(tail)
+  root.add(bodyG)
+
+  // 腿和脚（不随身体浮动，站在地上）
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.32, 6, 14), black)
+    leg.position.set(0.24 * s, -1.08, 0)
+    root.add(leg)
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14), black)
+    foot.scale.set(1, 0.6, 1.4)
+    foot.position.set(0.24 * s, -1.33, 0.07)
+    root.add(foot)
+  }
+  root.position.y = 0.25
+  return { root, body: bodyG, armL, armR, eyes }
 }
