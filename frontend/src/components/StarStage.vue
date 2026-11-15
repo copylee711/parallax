@@ -298,10 +298,16 @@ function frame() {
       const p = scene!.project(scene!.centers[i].clone().setY(1.9))
       const r = isReview.value ? aspectOf(c.id)?.rate : undefined
       const gn = gd.value ? nodeOf(c.id) : undefined
-      const sub = gn ? `${ROLE_NAME[gn.role]} · ${gn.support} 推荐` : isReview.value ? `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`
+      const sub = gn ? '' : isReview.value ? `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`
       return { x: p.x, y: p.y, text: c.label, sub, color: colorOf(i) }
     })
     : []
+  // 演示时标签不压左上角的标题区（星座节点多，最容易压上去）
+  const tr = mode.value === 'deck' ? readEl.value?.getBoundingClientRect() : null
+  const cr = canvas.value?.getBoundingClientRect()
+  if (tr && cr && tr.width) {
+    labels.value = labels.value.filter(l => !(l.x > tr.left - cr.left - 60 && l.x < tr.right - cr.left + 60 && l.y > tr.top - cr.top - 30 && l.y < tr.bottom - cr.top + 30))
+  }
   if (k === 'time') {
     const [y0, y1] = scene.yearRange
     const step = y1 - y0 > 8 ? 2 : 1
