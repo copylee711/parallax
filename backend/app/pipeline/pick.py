@@ -178,7 +178,7 @@ def analyze_pick(opts: Options, claims: list[Claim], relevant: list[str], labels
 
     props = {oid: stat(oid) for oid in ids}
     ranking = sorted((o for o in ids if props[o]["support"] >= 2 and not props[o]["polarized"]
-                      and props[o]["support"] >= 1.5 * props[o]["oppose"]), key=lambda o: -props[o]["score"])
+                      and props[o]["support"] >= 1.5 * props[o]["oppose"]), key=lambda o: (props[o]["stale"], -props[o]["score"]))   # 可能过时的排在后面
     disputed = sorted((o for o in ids if props[o]["polarized"]), key=lambda o: -props[o]["stated_by"])
     discouraged = sorted((o for o in ids if props[o]["oppose"] >= 2 and props[o]["oppose"] > props[o]["support"]
                           and o not in disputed), key=lambda o: -props[o]["oppose"])
