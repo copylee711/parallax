@@ -173,12 +173,50 @@ function runBeat() {
   const b = s.beats[beat.value]
   scene?.focus(b.focus ?? null)
   if (b.say) { say(b.say); buddy.value?.mood(b.focus ? 'point' : idx.value === 0 && beat.value === 0 ? 'wave' : 'idle') }
-  beatTimer = window.setTimeout(() => {
-    if (beat.value < lastBeat.value) { beat.value++; runBeat() }
-    else if (playing.value) { if (idx.value < slides.value.length - 1) goTo(idx.value + 1, false); else explore() }
-  }, b.ms)
+  if (held.value) remaining = b.ms
+  else armBeat(b.ms)
 }
+function armBeat(ms: number) {
+  clearTimeout(beatTimer)
+  beatEnd = performance.now() + ms
+  beatTimer = window.setTimeout(advance, ms)
+}
+function advance() {
+  if (beat.value < lastBeat.value) { beat.value++; runBeat() }
+  else if (playing.value) { if (idx.value < slides.value.length - 1) goTo(idx.value + 1, false); else explore() }
+}
+
+// ---- 悬停阅读：鼠标移进任何 HUD 卡片（卡片、原话、标题）就停住；移开并静止一会儿后接着播。
+// 只认"移动进来"：卡片弹到一动不动的光标下面时不算（pointermove 只在鼠标真的动了才触发）。
+// 接着播时用这一拍剩下的时间，太短就至少留 1.5 秒。
+const held = ref(false)
+const heldOn = ref('')   // 正在读哪一块：card / voice / title
+let beatEnd = 0, remaining = 0, restTimer = 0, leaving = false
+function hold() {
+  if (held.value || mode.value !== 'deck') return
+  held.value = true
+  remaining = Math.max(0, beatEnd - performance.now())
+  clearTimeout(beatTimer)
+  buddy.value?.mood('look')
+}
+function release() {
+  if (!held.value) return
+  held.value = false
+  if (mode.value === 'deck') armBeat(Math.max(remaining, 1500))
+}
+function unhold() { held.value = false; leaving = false; clearTimeout(restTimer) }
+function onCardMove(e: PointerEvent, where = '') {
+  // 卡片自己移到光标下时，浏览器可能补发一次没有位移的 pointermove，不算用户移动进来
+  if (!e.movementX && !e.movementY) return
+  heldOn.value = where
+  leaving = false; clearTimeout(restTimer); hold()
+}
+function onCardLeave() { if (!held.value) return; leaving = true; clearTimeout(restTimer); restTimer = window.setTimeout(settle, 700) }
+function settle() { leaving = false; release() }
+function onAnyMove() { if (leaving) { clearTimeout(restTimer); restTimer = window.setTimeout(settle, 700) } }
+
 function goTo(i: number, manual = true) {
+  unhold()
   if (manual) playing.value = false
   if (mode.value === 'explore') leaveExplore()
   idx.value = Math.max(0, Math.min(slides.value.length - 1, i))
@@ -188,17 +226,21 @@ function goTo(i: number, manual = true) {
   runBeat()
 }
 function next() {
+  unhold()
   if (mode.value === 'explore') return
   if (beat.value < lastBeat.value) { playing.value = false; beat.value++; runBeat() }
   else if (idx.value < slides.value.length - 1) goTo(idx.value + 1)
   else explore()
 }
 function prev() {
+  unhold()
   if (mode.value === 'explore') return goTo(slides.value.length - 1)
   if (beat.value > 0) { playing.value = false; beat.value--; runBeat() }
   else goTo(idx.value - 1)
 }
 function togglePlay() {
+  if (playing.value && held.value) { unhold(); playing.value = false; return }
+  unhold()
   if (playing.value) { playing.value = false; clearTimeout(beatTimer); return }
   playing.value = true
   if (mode.value === 'explore') return goTo(0, false)
@@ -353,6 +395,7 @@ const starCard = computed(() => {
 onMounted(async () => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('resize', syncInset)
+  window.addEventListener('pointermove', onAnyMove, { passive: true })
   try {
     const { StarScene } = await import('../lib/starScene')
     await nextTick()
@@ -372,6 +415,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('resize', syncInset)
+  window.removeEventListener('pointermove', onAnyMove)
+  clearTimeout(restTimer)
   cancelAnimationFrame(raf)
   clearTimeout(beatTimer)
   clearTimeout(lineTimer)
@@ -380,7 +425,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="stage" :class="mode" aria-label="星图">
+  <section class="stage" :class="[mode, { held }]" aria-label="星图">
     <canvas v-show="!failed3d" ref="canvas" class="scene" />
 
     <div v-for="l in labels" :key="l.text" class="plabel" :style="{ left: l.x + 'px', top: l.y + 'px' }">
@@ -395,7 +440,7 @@ onBeforeUnmount(() => {
       <i class="c tl" /><i class="c tr" /><i class="c bl" /><i class="c br" />
       <span class="rxy mono">x{{ Math.round(reticle.x) }} y{{ Math.round(reticle.y) }}</span>
     </div>
-    <div v-if="card && reticle" :key="`${idx}-${beat}`" class="hud deck" :style="{ ...cardStyle, '--c': card.color ?? '#e6edf3' }">
+    <div v-if="card && reticle" :key="`${idx}-${beat}`" class="hud deck" :class="{ reading: held && heldOn === 'card' }" :style="{ ...cardStyle, '--c': card.color ?? '#e6edf3' }" @pointermove="onCardMove($event, 'card')" @pointerleave="onCardLeave">
       <div class="tag mono">{{ card.tag }}</div>
       <div class="ht"><TypeText :text="card.title" :delay="700" :cps="22" /></div>
       <div v-if="card.meter != null" class="meter"><span :style="{ width: card.meter + '%' }" /></div>
@@ -406,7 +451,7 @@ onBeforeUnmount(() => {
     <template v-if="voice && voiceStyle">
       <svg :key="'vl' + idx + '-' + beat" class="vline" :width="W" :height="H"><line :x1="voiceStyle.lx" :y1="voiceStyle.ly" :x2="voiceStyle.cx" :y2="voiceStyle.cy" /></svg>
       <i :key="'vr' + idx + '-' + beat" class="vring" :style="{ left: voiceStyle.lx + 'px', top: voiceStyle.ly + 'px' }" />
-      <div :key="'vc' + idx + '-' + beat" class="hud voice" :style="{ left: voiceStyle.left, top: voiceStyle.top }">
+      <div :key="'vc' + idx + '-' + beat" class="hud voice" :class="{ reading: held && heldOn === 'voice' }" :style="{ left: voiceStyle.left, top: voiceStyle.top }" @pointermove="onCardMove($event, 'voice')" @pointerleave="onCardLeave">
         <div class="tag mono">voice · {{ voice.a.author || '匿名用户' }} · {{ year(voice.a.created_at) }} · {{ voice.a.votes }} 赞同</div>
         <p><TypeText :text="'「' + voice.a.excerpt.slice(0, 78) + (voice.a.excerpt.length > 78 ? '…」' : '」')" :delay="1900" :cps="70" :max-ms="1400" /></p>
       </div>
@@ -446,6 +491,7 @@ onBeforeUnmount(() => {
     <!-- 演示的文字栏：只有这一页的大字，翻页时才变 -->
     <div v-if="mode === 'deck' && slide && !holdCopy" class="copy" :class="slide.body === 'meta' ? 'wide' : 'hudt'">
      <div :key="idx" class="cin">
+      <div class="read" :class="{ reading: held && heldOn === 'title' }" @pointermove="onCardMove($event, 'title')" @pointerleave="onCardLeave">
       <div class="mono lbl"><span class="num">{{ String(idx + 1).padStart(2, '0') }}</span><TypeText :text="slide.label" :cps="24" /></div>
       <OneLiner v-if="slide.body === 'meta' && verdictParts" class="vlead" size="lg" :text="t.summary.one_liner" typed :delay="200" />
       <h2 v-else :class="{ long: slide.title.length > 34 }"><TypeText :text="slide.title" :cps="26" :max-ms="1800" :delay="200" /></h2>
@@ -460,6 +506,7 @@ onBeforeUnmount(() => {
       </ul>
       <div v-else-if="slide.body === 'crux' && crux" class="mono dim">{{ KIND_NAME[crux.kind] ?? '' }} · {{ crux.sides.length }} sides</div>
       <p v-else-if="slide.body === 'time'" class="lede">每颗星按回答发出的年份排开。<template v-if="t.camps.length >= 2">上面一行是「{{ t.camps[0].label }}」，下面一行是「{{ t.camps[1].label }}」。</template></p>
+      </div>
       <button class="skip mono" @click="explore">skip → explore</button>
      </div>
     </div>
@@ -485,7 +532,7 @@ onBeforeUnmount(() => {
       <button class="seg go" @click="explore"><span class="mono">explore →</span></button>
       <div class="ctrl">
         <button class="mono" :disabled="idx <= 0 && beat <= 0" aria-label="上一步" @click="prev">←</button>
-        <button class="mono play" @click="togglePlay">{{ playing ? 'pause' : 'play' }}</button>
+        <button class="mono play" :class="{ hold: held }" @click="togglePlay">{{ held ? 'reading' : playing ? 'pause' : 'play' }}</button>
         <button class="mono" aria-label="下一步" @click="next">→</button>
       </div>
     </nav>
@@ -510,6 +557,14 @@ onBeforeUnmount(() => {
 .copy { position: absolute; left: 0; top: 0; bottom: 56px; width: min(560px, 44vw); z-index: 2; animation: in .6s ease-out both;
   transition: width .9s cubic-bezier(.65, 0, .35, 1), bottom .9s cubic-bezier(.65, 0, .35, 1), background .9s; pointer-events: none; }
 .copy button { pointer-events: auto; }
+.read { pointer-events: auto; display: flex; flex-direction: column; gap: inherit; width: fit-content; max-width: 100%; }
+.wide .read { width: auto; }
+/* 悬停阅读时：卡片角上标出"正在读"，翻页条上的播放按钮也写 reading */
+.hud.reading::after { content: "❙❙ reading"; position: absolute; bottom: calc(100% + 6px); right: 0; font: 10px var(--mono);
+  color: var(--ink-2); letter-spacing: .04em; animation: in .3s both; }
+.hud.reading { border-color: rgba(230, 237, 243, .3); }
+.read.reading .lbl::after { content: "  ·  ❙❙ reading"; white-space: pre; color: var(--ink-2); animation: in .3s both; }
+.ctrl .play.hold { color: var(--ink); }
 /* 其余页：标题是星图左上角的一块 HUD，不占侧栏 */
 .copy.hudt { bottom: 45%; background: radial-gradient(ellipse 100% 100% at 0 0, rgba(10, 12, 16, .88) 30%, rgba(10, 12, 16, 0) 72%); }
 .hudt .cin { padding: 76px 32px 20px; gap: 14px; }
@@ -559,7 +614,7 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
   border-left: 2px solid var(--c); border-radius: 3px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 0 40px rgba(0, 0, 0, .4); transition: left .15s linear, top .15s linear; }
 .hud.deck { animation: card .6s .55s cubic-bezier(.16, 1, .3, 1) both; }
-.hud.voice { width: 270px; --c: rgba(230, 237, 243, .5); padding: 9px 14px 11px; animation: card .5s 1.7s cubic-bezier(.16, 1, .3, 1) both; }
+.hud.voice { pointer-events: auto; width: 270px; --c: rgba(230, 237, 243, .5); padding: 9px 14px 11px; animation: card .5s 1.7s cubic-bezier(.16, 1, .3, 1) both; }
 .hud.voice p { font-size: 12.5px; margin-top: 4px; }
 .vline { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; animation: in .4s 1.6s both; }
 .vline line { stroke: rgba(230, 237, 243, .35); stroke-width: 1; stroke-dasharray: 3 3; }
@@ -568,7 +623,7 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .vring.now { animation-delay: 0s; }
 @keyframes ring { 0% { opacity: 0; transform: scale(2.4); } 40% { opacity: 1; transform: scale(1); } 100% { opacity: .8; } }
 .hud.auto { width: 320px; pointer-events: auto; animation: card .45s cubic-bezier(.16, 1, .3, 1) both; }
-@keyframes card { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+@keyframes card { from { opacity: 0; clip-path: inset(-24px -24px 100% -24px); } to { opacity: 1; clip-path: inset(-24px -24px -24px -24px); } }
 .tag { font-size: 10.5px; color: var(--ink-3); letter-spacing: .03em; }
 .ht { font-size: 19px; font-weight: 500; color: var(--c); margin: 4px 0 6px; }
 .hud p { margin: 6px 0 0; font-size: 13px; line-height: 1.7; color: var(--ink-2); }
