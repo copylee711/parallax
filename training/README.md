@@ -80,6 +80,8 @@ Parallax 要判断"某个知乎回答对某条命题是**支持**、**反对**�
 - 不要提交到 git（`training/data/` 已经被 git 忽略）；
 - 不要传到公开网盘，或设为公开的 Kaggle 数据集。
 
+下面命令里的 `chengling-app-1`、`/opt/chengling` 是服务器上真实的容器名和目录（项目改名前建的，没有跟着改），照抄即可。
+
 ```bash
 # 1) 训练样本（两判官一致且高置信）
 ssh xa 'docker exec chengling-app-1 sh -c "cd /app/backend && .venv/bin/python -m app.cli export-training --out /data/export/stance.jsonl"'
@@ -202,7 +204,7 @@ val   2290 {'support': 650, 'oppose': 250, 'none': 1390}
 1. 本机新建一个文件夹（例如 `kaggle_upload`），放进这些文件：
    - `training/` 下的 `common.py`、`train.py`、`predict.py`、`requirements.txt`
    - `training/data/` 下的 `train.jsonl`、`val.jsonl`、`annotation.csv`
-2. Kaggle 网页左侧 **Datasets → New Dataset**，把文件夹里的文件全部拖进去，标题写 `chengling-stance`。**Visibility 一定选 Private。** 点 Create。
+2. Kaggle 网页左侧 **Datasets → New Dataset**，把文件夹里的文件全部拖进去，标题写 `parallax-stance`。**Visibility 一定选 Private。** 点 Create。
 3. 数据更新时，打开这个数据集 → **New Version** 重新上传即可。
 
 ### 8.2 新建 Notebook
@@ -210,12 +212,12 @@ val   2290 {'support': 650, 'oppose': 250, 'none': 1390}
 2. 右侧面板 **Session options**（有的界面叫 Settings）里：
    - **Accelerator** 选 **GPU T4 x2**（选不了就是手机号没验证）；
    - **Internet** 打开（要下载底座模型）。
-3. 右侧 **Input → Add Input**，搜你刚建的 `chengling-stance` 加进来。它会出现在 `/kaggle/input/chengling-stance/` 下。具体路径以右侧面板显示的为准，下面命令里的路径要跟着改。
+3. 右侧 **Input → Add Input**，搜你刚建的 `parallax-stance` 加进来。它会出现在 `/kaggle/input/parallax-stance/` 下。具体路径以右侧面板显示的为准，下面命令里的路径要跟着改。
 
 ### 8.3 第一个代码格：准备环境
 ```python
-!cp /kaggle/input/chengling-stance/*.py /kaggle/input/chengling-stance/requirements.txt /kaggle/working/
-!mkdir -p /kaggle/working/data && cp /kaggle/input/chengling-stance/*.jsonl /kaggle/input/chengling-stance/*.csv /kaggle/working/data/
+!cp /kaggle/input/parallax-stance/*.py /kaggle/input/parallax-stance/requirements.txt /kaggle/working/
+!mkdir -p /kaggle/working/data && cp /kaggle/input/parallax-stance/*.jsonl /kaggle/input/parallax-stance/*.csv /kaggle/working/data/
 %cd /kaggle/working
 !pip install -q -r requirements.txt
 !nvidia-smi
