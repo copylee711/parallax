@@ -201,7 +201,7 @@ val   2290 {'support': 650, 'oppose': 250, 'none': 1390}
 ### 8.1 上传数据和代码（每次数据更新做一次）
 1. 本机新建一个文件夹（例如 `kaggle_upload`），放进这些文件：
    - `training/` 下的 `common.py`、`train.py`、`predict.py`、`requirements.txt`
-   - `training/data/` 下的 `train.jsonl`、`val.jsonl`、`annotation.csv`（训 v2 时再加 `train_v2.jsonl`、`val_v2.jsonl`，见 8.5.1）
+   - `training/data/` 下的 `train.jsonl`、`val.jsonl`、`annotation.csv`（训 v2 时再加 `train_v2.jsonl`、`val_v2.jsonl`、`debate5_eval.jsonl`，见 8.5.1）
 2. Kaggle 网页左侧 **Datasets → New Dataset**，把文件夹里的文件全部拖进去，标题写 `parallax-stance`。**Visibility 一定选 Private。** 点 Create。
 3. 数据更新时，打开这个数据集 → **New Version** 重新上传即可。
 
@@ -273,11 +273,16 @@ Kaggle 上把数据集 New Version 加进两个新文件，8.5 的命令换成�
 
 ```python
 !python train.py --base BAAI/bge-reranker-v2-m3 --out runs/bge-v2 --train data/train_v2.jsonl --val data/val_v2.jsonl --batch 4 --grad-accum 2
+!python predict.py runs/bge-v2 data/debate5_eval.jsonl --out runs/bge-v2/debate5_pred.jsonl   # 独立评测集，下载后在本机算分
 ```
 
-样本多了一半，T4 ×2 上大约 5–6 小时。
+样本多了约 75%，T4 ×2 上大约 6–7 小时（Kaggle 单次上限 12 小时）。
 
-真实反对的评测集：`training/data/debate10_eval.jsonl`（10 个新争鸣题、双判官高置信一致的 5289 条，反对 369 条，不进训练）。v2 训完在本机跑 `python training/predict.py <模型目录> training/data/debate10_eval.jsonl --out ...` 与 v1 对比。【实测】v1：macro F1 0.757，反对 F1 0.55（召回 0.455）。8.6 里的 `runs/bge-v1` 相应改成 `runs/bge-v2`。
+真实反对（2026-11-15 补）：服务器上新跑 10 个对立鲜明的争鸣题，取双判官高置信一致的格子，按议题对半分：
+- 5 题并进 `train.jsonl`（`debate5_train.jsonl`，2522 条，反对 215），其命题也写了反向命题、参与增广；
+- 5 题留作独立评测集 `debate5_eval.jsonl`（2767 条，反对 154），不进训练也不进验证。
+
+【实测】重新增广后 `train_v2.jsonl` 30551 条（真实反对 823、合成反对 5378），`val_v2.jsonl` 不变。v1 在 `debate5_eval` 上：macro F1 0.785，支持 0.84、未涉及 0.92、反对 0.60（召回 0.50）。v2 训完在本机跑 `python training/predict.py <模型目录> training/data/debate5_eval.jsonl --out ...` 对比。8.6 里的 `runs/bge-v1` 相应改成 `runs/bge-v2`。
 
 ### 8.6 在标注集上预测
 ```python
