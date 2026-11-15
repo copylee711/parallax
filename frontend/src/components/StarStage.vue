@@ -61,6 +61,8 @@ const nodeOf = (id: string) => gd.value?.nodes.find(n => n.id === id)
 // 推荐透镜（候选星团）
 const pd = computed(() => (props.topic.lens === 'pick' ? pickData(props.topic) : null))
 const optionOf = (id: string) => pd.value?.options.find(o => o.id === id)
+/** 图例顺序：推荐榜、有争议、劝退、其他 */
+const pickOrder = computed(() => { const d = pd.value; if (!d) return []; const ids = [...d.ranking, ...d.disputed, ...d.discouraged]; return [...ids, ...d.options.map(o => o.id).filter(id => !ids.includes(id))].map(id => optionOf(id)!).filter(Boolean) })
 const optRate = (id: string) => { const o = optionOf(id); return o && o.stated_by >= 2 ? pct(o.support / o.stated_by) + '%' : '—' }
 const roleCounts = computed(() => (['route', 'branch', 'supply', 'reef'] as const).map(r => [r, gd.value?.nodes.filter(n => n.role === r).length ?? 0] as const).filter(([, n]) => n))
 const pct = sharedPct
@@ -304,7 +306,7 @@ function frame() {
       const r = isReview.value ? aspectOf(c.id)?.rate : undefined
       const gn = gd.value ? nodeOf(c.id) : undefined
       const po = pd.value ? optionOf(c.id) : undefined
-      const sub = gn ? '' : po ? `${po.support} 推荐 · ${po.oppose} 劝退${po.stale ? ' · 可能过时' : ''}` : isReview.value ? `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`
+      const sub = gn ? '' : po ? (po.stale ? '可能过时' : '') : isReview.value ? `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`
       return { x: p.x, y: p.y, text: c.label, sub, color: colorOf(i) }
     })
     : []
@@ -465,7 +467,7 @@ onBeforeUnmount(() => {
       <span class="rxy mono">x{{ Math.round(reticle.x) }} y{{ Math.round(reticle.y) }}</span>
     </div>
     <div v-if="card && reticle" :key="`${idx}-${beat}`" class="hud deck" :class="['k-' + (card.kind ?? 'data'), { reading: held && heldOn === 'card' }]" :style="{ ...cardStyle, '--c': card.color ?? '#e6edf3' }" @pointermove="onCardMove($event, 'card')" @pointerleave="onCardLeave">
-      <div class="kind mono"><i />{{ KIND_LABEL[card.kind ?? 'data'] }}</div>
+      <div class="kind mono"><i />{{ card.kindLabel ?? KIND_LABEL[card.kind ?? 'data'] }}</div>
       <div class="tag mono">{{ card.tag }}</div>
       <div class="ht"><TypeText :text="card.title" :delay="700" :cps="22" /></div>
       <div v-if="card.metrics" class="metrics"><span v-for="[k, v] in card.metrics" :key="k"><b class="mono">{{ v }}</b><i class="mono">{{ k }}</i></span></div>
@@ -575,7 +577,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <ul v-else-if="slide.body === 'options' && pd" class="legend">
-        <li v-for="o in pd.options.filter(o => o.role !== 'minor').slice(0, 8)" :key="o.id"><i :style="{ background: optionColor(o) }" />{{ o.name }}<span class="mono dim">{{ PICK_ROLE[o.role] }} · {{ o.support }}:{{ o.oppose }}</span></li>
+        <li v-for="o in pickOrder.slice(0, 8)" :key="o.id"><i :style="{ background: optionColor(o) }" />{{ o.name }}<span class="mono dim">{{ PICK_ROLE[o.role] }} · {{ o.support }}:{{ o.oppose }}</span></li>
       </ul>
       <ol v-else-if="slide.body === 'ranking' && pd" class="legend route">
         <li v-for="(id, k) in pd.ranking.slice(0, 6)" :key="id" :class="{ cur: beat === k, done: beat > k && k < 3 }"><span class="mono num">{{ String(k + 1).padStart(2, '0') }}</span>{{ optionOf(id)?.name }}<span class="mono dim">{{ optionOf(id)?.support }} 推荐<template v-if="optionOf(id)?.ad_support"> · +{{ optionOf(id)?.ad_support }} 带货</template></span></li>

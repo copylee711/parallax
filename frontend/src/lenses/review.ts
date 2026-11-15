@@ -24,7 +24,7 @@ function topOf(t: Topic, ids: string[]): Answer | undefined {
 
 function aspectCard(a: ReviewAspect, i: number) {
   return {
-    kind: 'camp' as const, tag: `aspect-0${i + 1} · 方面`, title: a.name, color: rateColor(a.rate),
+    kind: 'camp' as const, kindLabel: 'aspect · 方面', tag: `aspect-0${i + 1} · 方面`, title: a.name, color: rateColor(a.rate),
     metrics: [['夸', String(a.support)], ['批评', String(a.oppose)], ['好评率', pctOrDash(a.rate)]] as [string, string][],
     lines: [a.statement],
   }

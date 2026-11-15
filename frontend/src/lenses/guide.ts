@@ -43,7 +43,7 @@ function layout(d: GuideData): Map<string, [number, number, number]> {
 
 function nodeCard(n: GuideNode, tag: string) {
   return {
-    kind: 'camp' as const, tag, title: n.name, color: ROLE_COLOR[n.role],
+    kind: 'camp' as const, kindLabel: 'star · ' + ROLE_NAME[n.role], tag, title: n.name, color: ROLE_COLOR[n.role],
     metrics: [['推荐', String(n.support)], ['反对', String(n.oppose)], ['提及', pct(n.mention) + '%']] as [string, string][],
     lines: [n.statement],
   }

@@ -85,6 +85,8 @@ async def test_analyze_pick_ranking_dispute_discourage_ads_and_stale():
     assert pa.props["o4"]["stale"] and not pa.props[a]["stale"]
     assert pa.radar["ad_recommenders"] == 1 and pa.radar["ad_cells"] == 2
     assert {c["label"] for c in pa.conditions} == {"通勤", "学生党"}
+    opts.perishable = False                                                         # 书、电影之类不会过时
+    assert not analyze_pick(opts, cs, relevant, labels, conf, answers, {"r0"}, now=NOW).props["o4"]["stale"]
     roles = {o["id"]: o["role"] for o in pa.options}
     assert roles[a] == "top" and roles[b] == "disputed" and roles["o3"] == "discouraged"
     kinds = [c["kind"] for c in pick_candidates(pa)]

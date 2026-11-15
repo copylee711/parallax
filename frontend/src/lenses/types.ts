@@ -9,7 +9,7 @@ import type { Focus, Stage } from '../lib/starScene'
 export type Kind = 'camp' | 'voice' | 'data'
 export const KIND_LABEL: Record<Kind, string> = { camp: 'planet · 派系', voice: 'voice · 观点', data: 'readout · 数据' }
 
-export interface Card { tag: string; title: string; color?: string; lines: string[]; meter?: number; kind?: Kind; metrics?: [string, string][] }
+export interface Card { kindLabel?: string; tag: string; title: string; color?: string; lines: string[]; meter?: number; kind?: Kind; metrics?: [string, string][] }
 export interface Beat { ms: number; focus?: Focus; say?: string; card?: Card; voice?: string }
 /** body 决定左上角标题区下面画什么：answer 答案卡、meta 结论读数、planets 星球图例、crux、time …… */
 export interface Slide { label: string; title: string; stage: Stage; body: string; beats: Beat[] }

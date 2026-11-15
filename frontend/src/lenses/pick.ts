@@ -38,12 +38,14 @@ function layout(d: PickData): Map<string, [number, number, number]> {
   })
   // 首选放中间，第二、第三放两侧
   const top = d.ranking.slice(0, 3)
-  row(top.length === 3 ? [top[1], top[0], top[2]] : top, 2.6, 6.4, 0.2)
-  row(d.ranking.slice(3, 8), 0, 9)
-  row(d.disputed.slice(0, 4), -2.4, 6, -0.2)
-  row(d.discouraged.slice(0, 4), -5, 7, -0.5)
-  const rest = d.options.map(o => o.id).filter(id => !pos.has(id))
-  row(rest, -0.8, 13, 0.8)
+  row(top.length === 3 ? [top[1], top[0], top[2]] : top, 3.2, 7.5, 0.2)
+  row(d.ranking.slice(3, 9), 0.2, 12)
+  // 第三排：有争议的居中，其余（排在后面的推荐、没归类的）分到两侧
+  const rest = d.options.map(o => o.id).filter(id => !d.ranking.slice(0, 9).includes(id) && !d.disputed.includes(id) && !d.discouraged.includes(id))
+  const mid = d.disputed.slice(0, 4)
+  row([...rest.slice(0, Math.ceil(rest.length / 2)), ...mid, ...rest.slice(Math.ceil(rest.length / 2))], -2.9, 13, -0.2)
+  row(d.discouraged.slice(0, 5), -5.8, 8, -0.5)
+  row(d.options.map(o => o.id).filter(id => !pos.has(id)), -7.5, 12, 0.6)
   return pos
 }
 
@@ -53,7 +55,7 @@ function optionCard(o: PickOption, tag: string) {
   if (o.ad_support) lines.push(`另有 ${o.ad_support} 个像带货的回答推荐它，没有计入`)
   if (o.stale) lines.push('推荐都来自两年前，可能已过时')
   return {
-    kind: 'camp' as const, tag, title: o.name, color: optionColor(o),
+    kind: 'camp' as const, kindLabel: 'option · 选项', tag, title: o.name, color: optionColor(o),
     metrics: [['推荐', String(o.support)], ['劝退', String(o.oppose)], ['推荐率', o.stated_by >= 2 ? pct(o.support / o.stated_by) + '%' : '—']] as [string, string][],
     lines,
   }
@@ -105,7 +107,7 @@ export const pick: LensPlugin = {
 
     out.push({
       label: 'cluster', body: 'options', stage: { kind: 'planets' },
-      title: `${d.options.length} 个候选，${d.ranking.length} 个被多数回答推荐`,
+      title: `${d.options.length} 个候选，${d.ranking.length} 个推荐多于劝退`,
       beats: [
         { ms: 4200, say: '每颗星球是回答里被推荐或劝退的一个选项；越大，谈到它的回答越多。' },
         { ms: 3400, say: '越绿推荐的人越多，越红劝退的人越多。最前面一排是推荐榜前三。' },
