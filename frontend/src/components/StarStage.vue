@@ -210,7 +210,7 @@ function backToTour() {
 }
 const held = ref(false)
 const heldOn = ref('')   // 正在读哪一块：card / voice / title
-let beatEnd = 0, remaining = 0, restTimer = 0, leaving = false
+let beatEnd = 0, remaining = 0, restTimer = 0, intentTimer = 0, leaving = false
 function hold() {
   if (held.value || mode.value !== 'deck') return
   held.value = true
@@ -223,14 +223,20 @@ function release() {
   held.value = false
   if (mode.value === 'deck') armBeat(Math.max(remaining, 1500))
 }
-function unhold() { held.value = false; leaving = false; clearTimeout(restTimer) }
+function unhold() { held.value = false; leaving = false; clearTimeout(restTimer); clearTimeout(intentTimer); intentTimer = 0 }
 function onCardMove(e: PointerEvent, where = '') {
   // 卡片自己移到光标下时，浏览器可能补发一次没有位移的 pointermove，不算用户移动进来
   if (!e.movementX && !e.movementY) return
-  heldOn.value = where
-  leaving = false; clearTimeout(restTimer); hold()
+  leaving = false; clearTimeout(restTimer)
+  if (held.value) { heldOn.value = where; return }
+  // 要在卡片里停留 0.4 秒才算想读，鼠标只是路过不暂停
+  // 标题区面积大、最容易被路过，要停得更久一点
+  if (!intentTimer) intentTimer = window.setTimeout(() => { intentTimer = 0; heldOn.value = where; hold() }, where === 'title' ? 650 : 400)
 }
-function onCardLeave() { if (!held.value) return; leaving = true; clearTimeout(restTimer); restTimer = window.setTimeout(settle, 700) }
+function onCardLeave(e: PointerEvent) {
+  // 从一张卡片移到（或被盖上）另一张卡片，仍算在读
+  if ((e.relatedTarget as HTMLElement | null)?.closest?.('.hud, .read')) return
+  clearTimeout(intentTimer); intentTimer = 0; if (!held.value) return; leaving = true; clearTimeout(restTimer); restTimer = window.setTimeout(settle, 700) }
 function settle() { leaving = false; release() }
 function onAnyMove() { if (leaving) { clearTimeout(restTimer); restTimer = window.setTimeout(settle, 700) } }
 
@@ -373,7 +379,13 @@ function place(x: number, y: number, r: number, w = 300, h = 210) {
   const top = Math.max(64, Math.min(H.value - h - 70, y - r * 0.6 - 20))
   return { left: left + 'px', top: top + 'px' }
 }
-const cardStyle = computed(() => (reticle.value ? place(reticle.value.x, reticle.value.y, reticle.value.r) : {}))
+let frozenCard: Record<string, string> = {}
+const cardStyle = computed(() => {
+  if (held.value && frozenCard.left) return frozenCard
+  const st = reticle.value ? place(reticle.value.x, reticle.value.y, reticle.value.r) : {}
+  frozenCard = st as Record<string, string>
+  return st
+})
 
 /** 关键节点上点名一颗代表性的星：它的原话以小卡片弹出，细线连到那颗星（放在主卡片的另一侧） */
 const voicePos = ref<{ x: number; y: number } | null>(null)
@@ -382,7 +394,13 @@ const voice = computed(() => {
   const i = id ? t.value.answers.findIndex(a => a.id === id) : -1
   return i >= 0 ? { i, a: t.value.answers[i] } : null
 })
+let frozenVoice: ReturnType<typeof voiceRaw> = null
 const voiceStyle = computed(() => {
+  if (held.value && frozenVoice) return frozenVoice
+  frozenVoice = voiceRaw()
+  return frozenVoice
+})
+function voiceRaw() {
   const v = voicePos.value, r = reticle.value
   if (!v || !r) return null
   const mainRight = r.x + r.r + 28 + 300 < W.value - 150
@@ -391,7 +409,7 @@ const voiceStyle = computed(() => {
   left = Math.max(insetPx.value + 12, Math.min(W.value - w - 150, left))
   const top = Math.max(64, Math.min(H.value - 200, v.y + 30))
   return { left: left + 'px', top: top + 'px', lx: v.x, ly: v.y, cx: mainRight ? left + w : left, cy: top + 16 }
-})
+}
 
 const planetCard = computed(() => {
   const c = near.value.camp
@@ -410,7 +428,15 @@ const starCard = computed(() => {
   const st = lensProp ? a.stances[lensProp] : undefined
   const sup = Object.values(a.stances).filter(v => v === 1).length
   const opp = Object.values(a.stances).filter(v => v === -1).length
-  return { s, a, ci, st, sup, opp, style: place(s.x, s.y, 14, 320, 250) }
+  // 观点：有视角时就是它对这条命题的态度；否则取它认同的、表态人数最多的那条命题
+  let claim: { stance: 1 | -1; text: string } | null = null
+  if (lensProp && (st === 1 || st === -1)) claim = { stance: st, text: prop(lensProp)?.text ?? '' }
+  else {
+    const best = Object.entries(a.stances).filter(([, v]) => v === 1).map(([id]) => prop(id)).filter(Boolean)
+      .sort((x, y) => y!.stated_by - x!.stated_by)[0]
+    if (best) claim = { stance: 1, text: best.text }
+  }
+  return { s, a, ci, st, sup, opp, claim, style: place(s.x, s.y, 14, 340, 260) }
 })
 
 onMounted(async () => {
@@ -475,8 +501,9 @@ onBeforeUnmount(() => {
       <svg :key="'vl' + idx + '-' + beat" class="vline" :width="W" :height="H"><line :x1="voiceStyle.lx" :y1="voiceStyle.ly" :x2="voiceStyle.cx" :y2="voiceStyle.cy" /></svg>
       <i :key="'vr' + idx + '-' + beat" class="vring" :style="{ left: voiceStyle.lx + 'px', top: voiceStyle.ly + 'px' }" />
       <div :key="'vc' + idx + '-' + beat" class="hud voice" :class="{ reading: held && heldOn === 'voice' }" :style="{ left: voiceStyle.left, top: voiceStyle.top }" @pointermove="onCardMove($event, 'voice')" @pointerleave="onCardLeave">
-        <div class="tag mono">voice · {{ voice.a.author || '匿名用户' }} · {{ year(voice.a.created_at) }} · {{ voice.a.votes }} 赞同</div>
+        <div class="tag mono">voice · 代表性的原话</div>
         <p><TypeText :text="'「' + voice.a.excerpt.slice(0, 78) + (voice.a.excerpt.length > 78 ? '…」' : '」')" :delay="1900" :cps="70" :max-ms="1400" /></p>
+        <div class="by mono">{{ voice.a.author || '匿名用户' }} · {{ year(voice.a.created_at) }} · {{ voice.a.votes }} 赞同</div>
       </div>
     </template>
 
@@ -490,22 +517,25 @@ onBeforeUnmount(() => {
       <div class="ht"><TypeText :text="planetCard.camp.label" :cps="22" /></div>
       <ul class="sigs"><li v-for="id in planetCard.camp.signature.slice(0, 3)" :key="id">{{ prop(id)?.text ?? id }}</li></ul>
       <div v-if="planetCard.top" class="top">
-        <span class="mono dim">top answer · {{ planetCard.top.author || '匿名用户' }} · {{ planetCard.top.votes }} 赞同</span>
-        <p>「{{ planetCard.top.excerpt.slice(0, 70) }}…」</p>
+        <span class="mono dim">top answer · 赞同最多的一条</span>
+        <p class="topq">「{{ planetCard.top.excerpt.slice(0, 70) }}…」</p>
+        <div class="by mono">{{ planetCard.top.author || '匿名用户' }} · {{ planetCard.top.votes }} 赞同</div>
       </div>
       <div class="hint mono">scroll to zoom in → stars</div>
     </div>
     <i v-if="starCard" :key="'sr' + starCard.s.i" class="vring now" :style="{ left: starCard.s.x + 'px', top: starCard.s.y + 'px' }" />
     <div v-if="starCard" :key="'s' + starCard.s.i" class="hud auto star" :style="{ ...starCard.style, '--c': starCard.ci >= 0 ? CAMP_COLORS[starCard.ci % 4] : '#8b949e' }">
-      <div class="tag mono">star · {{ year(starCard.a.created_at) }} · {{ starCard.a.votes }} 赞同 · {{ starCard.a.comments }} 评论</div>
-      <div class="ht"><TypeText :text="starCard.a.author || '匿名用户'" :cps="22" /></div>
       <div class="chips mono">
         <span v-if="starCard.ci >= 0" :style="{ color: CAMP_COLORS[starCard.ci % 4] }">{{ t.camps[starCard.ci].label }}</span>
         <span v-else class="dim">未归入阵营</span>
-        <span v-if="starCard.st === 1" class="sup">认同这条</span><span v-else-if="starCard.st === -1" class="opp">不认同这条</span>
-        <span class="dim">认同 {{ starCard.sup }} · 不认同 {{ starCard.opp }} 条</span>
+        <span class="dim">认同 {{ starCard.sup }} · 不认同 {{ starCard.opp }} 条命题</span>
       </div>
-      <p class="ex"><TypeText :text="starCard.a.excerpt.slice(0, 150) + (starCard.a.excerpt.length > 150 ? '…' : '')" :cps="90" :max-ms="1200" /></p>
+      <div v-if="starCard.claim" class="claim">
+        <span class="st mono" :class="starCard.claim.stance === 1 ? 'sup' : 'opp'">{{ starCard.claim.stance === 1 ? '认同' : '不认同' }}</span>
+        <TypeText :text="starCard.claim.text" :cps="26" />
+      </div>
+      <p class="ex"><TypeText :text="'「' + starCard.a.excerpt.slice(0, 140) + (starCard.a.excerpt.length > 140 ? '…」' : '」')" :cps="90" :max-ms="1200" :delay="300" /></p>
+      <div class="by mono">{{ starCard.a.author || '匿名用户' }} · {{ year(starCard.a.created_at) }} · {{ starCard.a.votes }} 赞同 · {{ starCard.a.comments }} 评论</div>
       <button class="open mono" @click="emit('answer', starCard.a.id)">read full answer →</button>
     </div>
 
@@ -586,7 +616,7 @@ onBeforeUnmount(() => {
   transition: width .9s cubic-bezier(.65, 0, .35, 1), bottom .9s cubic-bezier(.65, 0, .35, 1), background .9s; pointer-events: none; }
 .copy button { pointer-events: auto; }
 .read { pointer-events: auto; display: flex; flex-direction: column; gap: inherit; width: fit-content; max-width: 100%; }
-.wide .read { width: auto; }
+.wide .read { width: fit-content; }
 /* 悬停阅读时：卡片角上标出"正在读"，翻页条上的播放按钮也写 reading */
 .hud.reading::after { content: "❙❙ reading"; position: absolute; bottom: calc(100% + 6px); right: 0; font: 10px var(--mono);
   color: var(--ink-2); letter-spacing: .04em; animation: in .3s both; }
@@ -643,7 +673,7 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
   box-shadow: 0 0 40px rgba(0, 0, 0, .4); transition: left .15s linear, top .15s linear; }
 .hud.deck { animation: card .6s .55s cubic-bezier(.16, 1, .3, 1) both; }
 .hud.voice { pointer-events: auto; width: 270px; --c: rgba(230, 237, 243, .5); padding: 9px 14px 11px; animation: card .5s 1.7s cubic-bezier(.16, 1, .3, 1) both; }
-.hud.voice p { font-size: 12.5px; margin-top: 4px; }
+.hud.voice p { font-size: 13.5px; margin-top: 4px; color: var(--ink); opacity: .88; }
 .vline { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; animation: in .4s 1.6s both; }
 .vline line { stroke: rgba(230, 237, 243, .35); stroke-width: 1; stroke-dasharray: 3 3; }
 .vring { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 1px solid var(--ink); border-radius: 50%; z-index: 3; pointer-events: none;
@@ -663,11 +693,18 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .sigs li::before { content: "—"; position: absolute; left: 0; color: var(--ink-3); }
 .top { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .top .mono { font-size: 10.5px; }
-.top p { margin: 4px 0 0; font-size: 12.5px; }
+.top p { margin: 4px 0 0; font-size: 13px; }
+.top .topq { color: var(--ink); opacity: .86; }
 .hint { margin-top: 10px; font-size: 10.5px; color: var(--ink-3); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; }
 .chips .sup { color: var(--sup); } .chips .opp { color: var(--opp); }
-.ex { min-height: 4.5em; }
+.star { width: 340px; }
+.claim { margin: 8px 0 2px; font-size: 17px; line-height: 1.5; font-weight: 500; color: var(--ink); }
+.claim .st { display: inline-block; font-size: 10.5px; font-weight: 400; padding: 0 6px; margin-right: 8px; border: 1px solid; border-radius: 2px; vertical-align: 2px; line-height: 1.7; }
+.claim .st.sup { color: #9be9a8; border-color: rgba(63, 185, 80, .5); }
+.claim .st.opp { color: #ffa198; border-color: rgba(248, 81, 73, .5); }
+.hud.star .ex { font-size: 14px; color: var(--ink); opacity: .86; min-height: 4.5em; }
+.by { margin-top: 8px; font-size: 10px; color: var(--ink-3); opacity: .8; }
 .open { all: unset; cursor: pointer; display: inline-block; margin-top: 10px; font-size: 11px; color: var(--ink); border-bottom: 1px solid var(--ink-3); }
 .open:hover { border-color: var(--ink); }
 .hcard { position: absolute; width: 280px; transform: translateY(-50%); z-index: 4; pointer-events: none;
