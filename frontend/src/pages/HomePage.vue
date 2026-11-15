@@ -112,8 +112,8 @@ async function submit(question = q.value) {
         <form ref="form" class="ask rise d4" @submit.prevent="submit()">
           <div class="field">
             <svg class="scope" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" /><path d="M11 11l3.5 3.5" /></svg>
-            <input ref="input" v-model="q" :disabled="!accepting || busy" maxlength="60" placeholder="探索一个有争议的问题"
-                   aria-label="探索一个有争议的问题" @focus="onFocus" @blur="onBlur" @input="onType" />
+            <input ref="input" v-model="q" :disabled="!accepting || busy" maxlength="60" placeholder="问一个知乎上的问题：争论、口碑、攻略都行"
+                   aria-label="输入一个知乎上的问题" @focus="onFocus" @blur="onBlur" @input="onType" />
             <span class="scan" aria-hidden="true" />
           </div>
           <button class="btn go" :disabled="!accepting || busy">
@@ -143,7 +143,7 @@ async function submit(question = q.value) {
 
   <div class="wrap">
     <section v-if="hot === null || hot.items.length" class="list">
-      <h2 v-reveal class="section-title" data-label="hot-today">今日热榜 <small>{{ hotDateNote || '每天从知乎热榜挑出有争议的问题，提前画好' }}</small></h2>
+      <h2 v-reveal class="section-title" data-label="hot-today">今日热榜 <small>{{ hotDateNote || '每天从知乎热榜挑题，按题型提前画好：争论画成两颗星球，口碑画成绕着作品的卫星' }}</small></h2>
       <div v-if="hot" class="grid">
         <TopicCard v-for="(it, i) in hot.items" :key="it.topic_id" v-reveal="(i % 3) * 90" :item="it" />
       </div>

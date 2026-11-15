@@ -551,6 +551,7 @@ onBeforeUnmount(() => {
         <li v-for="(c, i) in camps" :key="c.id" :class="{ cur: beat === i + 1 }"><i :style="{ background: colorOf(i) }" />{{ c.label }}<span class="mono dim">{{ pct(c.share) }}%</span></li>
       </ul>
       <div v-else-if="slide.body === 'crux' && crux" class="mono dim">{{ KIND_NAME[crux.kind] ?? '' }} · {{ crux.sides.length }} sides</div>
+      <p v-else-if="slide.body === 'time' && isReview" class="lede">每颗星按回答发出的年份排开。上面一行是整体肯定的回答，下面一行是整体否定的。</p>
       <p v-else-if="slide.body === 'time'" class="lede">每颗星按回答发出的年份排开。<template v-if="t.camps.length >= 2">上面一行是「{{ t.camps[0].label }}」，下面一行是「{{ t.camps[1].label }}」。</template></p>
       </div>
       <button class="skip mono" @click="explore">skip → explore</button>

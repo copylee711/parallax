@@ -11,6 +11,8 @@ export interface Summary {
   crux_count: number
   controversy: number
   one_liner: string
+  /** 口碑透镜：整体好评率 */
+  temperature?: number | null
 }
 
 export interface Answer {
@@ -166,7 +168,7 @@ export interface TopicStub {
   partial?: undefined
 }
 
-export interface TopicItem { topic_id: string; question: string; summary: Summary; has_timeline?: boolean; route?: RouteInfo }
+export interface TopicItem { topic_id: string; question: string; summary: Summary; has_timeline?: boolean; route?: RouteInfo; day?: string }
 
 export class ApiError extends Error {
   code: string

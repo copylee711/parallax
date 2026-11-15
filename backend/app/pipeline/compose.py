@@ -201,7 +201,7 @@ def build_review_result(*, topic_id: str, question: str, source: str, created_at
         "created_at": created_at, "finished_at": finished_at,
         "summary": {"answer_count": len(relevant), "proposition_count": len(propositions) - 1,
                     "consensus_count": 0, "crux_count": sum(1 for a in ra.aspects if a["polarized"]),
-                    "controversy": ra.controversy, "one_liner": one_liner(ra)},
+                    "controversy": ra.controversy, "one_liner": one_liner(ra), "temperature": ra.temperature},
         "sample_ok": len(relevant) >= 20, "camp_strength": "none", "camps": [],
         "propositions": propositions, "consensus": [], "cruxes": [],
         "timeline": {"bands": band_trends(retrieval.answers, relevant, [p.id for p in asp.norm.propositions], labels),

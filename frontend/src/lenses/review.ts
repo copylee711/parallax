@@ -3,7 +3,7 @@
 // 演示：口碑温度 → 几个主要方面 → 最受称赞 → 槽点最集中 → 两极的方面 → 口碑这些年怎么变的。
 import type { Answer, Camp, ReviewAspect, ReviewData, Topic } from '../api'
 import type { SceneHub } from '../lib/starScene'
-import { pct, year } from './shared'
+import { pct, recentHeavy, year } from './shared'
 import type { Beat, LensPlugin, Slide } from './types'
 
 const RED = [248, 81, 73], AMBER = [227, 179, 65], GREEN = [63, 185, 80]
@@ -126,7 +126,7 @@ export const review: LensPlugin = {
     })
 
     const bands = d.temperature_by_band
-    if (bands.length >= 2) {
+    if (bands.length >= 2 && !recentHeavy(t)) {
       const first = bands[0], last = bands[bands.length - 1]
       const years = t.answers.map(a => year(a.created_at))
       const y0 = Math.min(...years), y1 = Math.max(...years)

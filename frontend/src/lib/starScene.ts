@@ -64,6 +64,7 @@ export class StarScene {
   readonly campIndex: Map<string, number>
   private colors: string[] = []
   private hub: SceneHub | null = null
+  private hubParts: THREE.Object3D[] = []
   readonly centers: THREE.Vector3[] = []
   readonly years: number[] = []
   private renderer: THREE.WebGLRenderer
@@ -216,9 +217,11 @@ export class StarScene {
       // 中心天体：一团光晕加一个实心小球，颜色是整体口碑
       const g = this.glow(this.hub.color, this.hub.r)
       this.scene.add(g)
+      this.hubParts.push(g)
       const core = new THREE.Mesh(new THREE.SphereGeometry(this.hub.r * 0.32, 32, 24),
         new THREE.MeshStandardMaterial({ color: this.hub.color, emissive: this.hub.color, emissiveIntensity: 0.35, roughness: 0.5 }))
       this.scene.add(core)
+      this.hubParts.push(core)
     }
     if (this.centers.length >= 2 && !this.hub) {
       const a = this.centers[0], b = this.centers[1]
@@ -330,6 +333,8 @@ export class StarScene {
       this.stageSize[i] = sz
     }
     this.layout = s.kind === 'time' ? 'time' : 'planet'
+    // 星按年份排开时，中心天体让开
+    for (const o of this.hubParts) o.visible = s.kind !== 'time'
     const two = this.centers.length >= 2 && !this.hub
     this.fadeT = {
       orbit: s.kind === 'planets' || s.kind === 'explore' ? 0.28 : s.kind === 'verdict' ? 0.1 : s.kind === 'time' ? 0 : 0.08,

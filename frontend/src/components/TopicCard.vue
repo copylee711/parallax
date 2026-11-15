@@ -2,14 +2,21 @@
 // 首页议题卡：一格一个议题，细线分隔；等宽标签写数字，正文是标题和一句话结论，底部是争议度刻度。
 // 悬停时取回这个议题的真实数据，在卡片右侧画一张缓缓转动的迷你星图（每颗星是一个真实回答，按阵营上色）；
 // 点击时镜头冲进这张星图、全屏跃迁，再换页（规格 05 §7）。
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import type { Topic, TopicItem } from '../api'
 import { api, isFull } from '../api'
 import { gauss, planetRadii, rand } from '../lib/rng'
 import { skyFocus, skyWarp } from '../lib/sky'
 import { go } from '../router'
 import OneLiner from './OneLiner.vue'
-import { lensOf } from '../lib/lens'
+import { LENS, lensOf } from '../lib/lens'
+
+// 卡片按"实际用哪个透镜画的"呈现（topic.lens / route.applied）：口碑卡是好评率刻度，争鸣卡是争议度刻度。
+// 题型判断与实际画法不一致时（那个透镜还没接入），标签如实写"暂按争鸣"
+const applied = computed(() => props.item.route?.applied ?? 'debate')
+const detected = computed(() => lensOf(props.item.route))
+const pending = computed(() => !!detected.value && props.item.route!.lens !== applied.value)
+const temp = computed(() => props.item.summary?.temperature ?? null)
 
 const props = defineProps<{ item: TopicItem }>()
 const CAMP_RGB = ['86,212,221', '240,136,62', '163,113,247', '227,179,65']
@@ -108,11 +115,17 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 <template>
   <a ref="el" class="tc" :class="{ shown, diving }" :href="`/t/${item.topic_id}`" @click="open" @pointermove="spot" @pointerenter="enter" @pointerleave="leave">
     <canvas ref="canvas" class="mini" aria-hidden="true" />
-    <span class="label">{{ !item.summary ? item.topic_id : item.route?.applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects · ${item.summary.crux_count} 两极` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} fault lines` }}</span>
-    <span v-if="lensOf(item.route)" class="lens mono" :style="{ '--lc': lensOf(item.route)!.color }"><i />{{ lensOf(item.route)!.name }}</span>
+    <span class="label">{{ !item.summary ? item.topic_id : applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects · ${item.summary.crux_count} 两极` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} fault lines` }}</span>
+    <span v-if="detected" class="lens mono" :class="{ pending }" :style="{ '--lc': detected.color }"
+          :title="pending ? `题型是${detected.name}，这种画法还在造，先按正反两方画` : '题型'"><i />{{ detected.name }}<template v-if="pending"> · 暂按{{ LENS.debate.name }}</template></span>
     <span class="q">{{ item.question }}</span>
     <OneLiner v-if="item.summary?.one_liner" class="one" :text="item.summary.one_liner" />
-    <span class="scale" :aria-label="`争议度 ${Math.round((item.summary?.controversy ?? 0) * 100)}%`">
+    <span v-if="applied === 'review'" class="scale" :aria-label="`整体好评 ${temp == null ? '未知' : Math.round(temp * 100) + '%'}`">
+      <span class="label">差评</span>
+      <span class="track warm"><i v-if="temp != null" :style="{ left: temp * 100 + '%' }" /></span>
+      <span class="label">好评</span>
+    </span>
+    <span v-else class="scale" :aria-label="`争议度 ${Math.round((item.summary?.controversy ?? 0) * 100)}%`">
       <span class="label">consensus</span>
       <span class="track"><i :style="{ left: (item.summary?.controversy ?? 0) * 100 + '%' }" /></span>
       <span class="label">dispute</span>
@@ -146,4 +159,6 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 @keyframes ping { 70% { box-shadow: 0 0 0 9px rgba(230, 237, 243, 0), 0 0 10px var(--ink); } }
 .tc .lens { position: absolute; top: 14px; right: 16px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--lc); letter-spacing: .06em; }
 .tc .lens i { width: 5px; height: 5px; border-radius: 50%; background: var(--lc); box-shadow: 0 0 6px var(--lc); }
+.tc .lens.pending { opacity: .75; }
+.track.warm { background: linear-gradient(90deg, rgba(248, 81, 73, .55), rgba(227, 179, 65, .4), rgba(63, 185, 80, .55)); }
 </style>

@@ -28,7 +28,7 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="6" cy="9" r="3.2" /><circle cx="13" cy="9" r="2" /><path d="M1 9h16" /></svg>
         {{ BRAND }}
       </a>
-      <span class="cell grow label">debates, mapped as stars · zhihu hackathon s3</span>
+      <span class="cell grow label">zhihu, mapped as stars · zhihu hackathon s3</span>
       <nav class="cell"><a href="/about" @click="linkClick($event, '/about')">about</a></nav>
     </div>
     <div v-if="!ui.immersive" class="trail" :class="{ on: scrollable }" aria-hidden="true">

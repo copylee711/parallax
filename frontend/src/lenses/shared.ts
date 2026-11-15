@@ -17,5 +17,13 @@ export const propOf = (t: Topic, id: string) => t.propositions.find(p => p.id ==
 export const campIndex = (t: Topic, id: string) => t.camps.findIndex(c => c.id === id)
 /** 某个阵营的回答拿到的赞同总数（星球大小用的就是它） */
 export const campVotes = (t: Topic, id: string) => shortVotes(t.answers.filter(a => a.camp === id).reduce((s, a) => s + a.votes, 0))
+/** 近期的事（一场比赛、一条新闻）：一半以上的回答发在分析前 180 天内。这类题不讲"这些年怎么变"——
+ *  早年的回答多半说的是别的比赛、别的事件，拿来对比会误导（用户反馈，2026-11-15） */
+export function recentHeavy(t: Topic): boolean {
+  if (!t.answers.length) return false
+  const end = t.finished_at || t.created_at || Date.now() / 1000
+  return t.answers.filter(a => a.created_at >= end - 180 * 86400).length / t.answers.length >= 0.5
+}
+
 /** 表态人数最多的那条共识 */
 export const topConsensus = (t: Topic) => t.consensus.map(id => propOf(t, id)).filter(p => p).sort((a, b) => b!.stated_by - a!.stated_by)[0]

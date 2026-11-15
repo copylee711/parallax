@@ -1,19 +1,20 @@
 // 争鸣透镜：两颗（或几颗）星球、它们都认的光桥、真正的断层、按年份排开的星光（规格 05 §4）。
 import type { Topic } from '../api'
-import { CAMP_COLORS, KIND_NAME, KIND_NOTE, campIndex, campVotes, pct, propOf, topConsensus, year } from './shared'
+import { CAMP_COLORS, KIND_NAME, KIND_NOTE, campIndex, campVotes, pct, propOf, recentHeavy, topConsensus, year } from './shared'
 import type { LensPlugin, Slide } from './types'
 
 function timeHelpers(t: Topic) {
   const years = t.answers.map(a => year(a.created_at))
   const y0 = Math.min(...years), y1 = Math.max(...years)
-  const title = (() => {
-    if (!t.camps.length) return '这些年，讨论一直在变'
-    const share = (pick: (y: number) => boolean) => {
-      const xs = t.answers.filter((a, i) => a.camp && pick(years[i]))
-      return xs.length ? pct(xs.filter(a => a.camp === t.camps[0].id).length / xs.length) : 0
-    }
-    return `「${t.camps[0].label}」早年占 ${share(y => y <= y1 - 4)}%，近两年占 ${share(y => y >= y1 - 1)}%`
-  })()
+  // 用真实的年份区间说话，不说"早年""近两年"；跨度不到 5 年或者是近期的事，就不做这一页（见 usable）
+  const share = (pick: (y: number) => boolean) => {
+    const xs = t.answers.filter((a, i) => a.camp && pick(years[i]))
+    return xs.length ? pct(xs.filter(a => a.camp === t.camps[0].id).length / xs.length) : 0
+  }
+  const usable = y1 - y0 >= 4 && !recentHeavy(t) && t.camps.length > 0
+  const early = y1 - 4 > y0 ? `${y0}–${y1 - 4}` : String(y0)
+  const title = !t.camps.length ? '这些年，讨论一直在变'
+    : `「${t.camps[0].label}」在 ${early} 年的回答里占 ${share(y => y <= y1 - 4)}%，${y1 - 1}–${y1} 年占 ${share(y => y >= y1 - 1)}%`
   /** 时间幕里某一段（镜头 x 附近）的回答 */
   const span = (x: number) => {
     const xOf = (y: number) => (y1 === y0 ? 0 : -5 + ((y - y0) / (y1 - y0)) * 10)
@@ -26,7 +27,7 @@ function timeHelpers(t: Topic) {
       lines: [`${xs.length} 个回答`, ...(c0 && inCamp.length ? [`「${c0.label}」占 ${pct(inCamp.filter(a => a.camp === c0.id).length / inCamp.length)}%`] : [])],
     }
   }
-  return { title, span }
+  return { title, span, usable }
 }
 
 export const debate: LensPlugin = {
@@ -81,7 +82,7 @@ export const debate: LensPlugin = {
       ],
     })
     const tm = timeHelpers(t)
-    out.push({
+    if (tm.usable) out.push({
       label: 'light-years', body: 'time', stage: { kind: 'time' }, title: tm.title,
       beats: [
         { ms: 3000, say: '把星按年份排开：越靠左，光出发得越早。' },

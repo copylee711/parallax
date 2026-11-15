@@ -4,11 +4,14 @@
 import { computed, ref } from 'vue'
 import type { Topic } from '../api'
 import { hasCamps, orderedCamps } from '../lib/geo'
+import { recentHeavy } from '../lenses/shared'
 
 const props = defineProps<{ topic: Topic }>()
 const emit = defineEmits<{ select: [id: string] }>()
 
 const bands = computed(() => props.topic.timeline?.bands ?? [])
+// 近期的事：早年的回答多半说的是别的事件，不画年份对比
+const recent = computed(() => recentHeavy(props.topic))
 const split = computed(() => hasCamps(props.topic))
 const camps = computed(() => orderedCamps(props.topic))
 
@@ -71,7 +74,7 @@ const tone = (k: number) => `color-mix(in srgb, var(--ink) ${100 - k * 14}%, var
 </script>
 
 <template>
-  <section v-if="bands.length >= 2" class="time">
+  <section v-if="bands.length >= 2 && !recent" class="time">
     <h2 class="section-title" data-label="light-years">星光的年份 <small>每一层是那几年的回答落在两颗星球之间的哪里；越靠上，光出发得越早</small></h2>
     <svg :viewBox="`0 0 ${W} ${MH}`" class="layers" role="img" aria-label="各时间片回答在两颗星球之间的分布">
       <defs>
@@ -109,7 +112,8 @@ const tone = (k: number) => `color-mix(in srgb, var(--ink) ${100 - k * 14}%, var
   </section>
   <section v-else class="time">
     <h2 class="section-title" data-label="light-years">星光的年份</h2>
-    <p class="muted">这个话题太新了，星光还没走完回头的路。</p>
+    <p v-if="recent" class="muted">这是近期的事：一半以上的回答发在最近半年。更早的回答多半说的是别的比赛或事件，不拿来做年份对比。</p>
+    <p v-else class="muted">这个话题太新了，星光还没走完回头的路。</p>
   </section>
 </template>
 

@@ -13,6 +13,7 @@ from .sensitive import check
 
 log = logging.getLogger("chengling.hot")
 DEFAULT_LIMIT = 6
+HOME_ITEMS = 12      # 首页热榜至少展示这么多条：当天不够就用前几天的补上
 MAX_QUESTION_LEN = 60
 
 
@@ -29,7 +30,8 @@ async def precompute(orch: Orchestrator, *, limit: int = DEFAULT_LIMIT, wait: bo
     items = await s.zhihu.hot_list(30)
     picked: list[dict] = []
     for it in items:
-        if len([p for p in picked if "skipped" not in p]) >= limit:
+        # 早上已经画过的题晚上会直接复用，不占名额，这样晚上那一轮能补上新的题
+        if len([p for p in picked if "skipped" not in p and not p.get("cached")]) >= limit:
             break
         q = clean_title(it.get("Title", ""))
         if len(q) < 4:
@@ -51,20 +53,23 @@ async def precompute(orch: Orchestrator, *, limit: int = DEFAULT_LIMIT, wait: bo
 
 
 def hot_topics(orch: Orchestrator, day: str | None = None) -> dict:
-    """首页热榜：当天（北京时间）预计算完成的议题；当天没有就用最近一天的。"""
+    """首页热榜：最近一天（北京时间）预计算完成的议题；不足 HOME_ITEMS 条时用前几天的补上（每条标出日期）。"""
     rows = orch.db.query("SELECT id, question, result_json, created_at FROM topics"
-                         " WHERE source='hot' AND status='done' ORDER BY created_at DESC LIMIT 60")
-    items, date = [], None
+                         " WHERE source='hot' AND status='done' ORDER BY created_at DESC LIMIT 80")
+    items, date, seen = [], None, set()
     for r in rows:
         meta = orch.db.cache_get(f"hot_meta:{r['id']}") or {}
         d = meta.get("day") or day or beijing_day()
         if date is None:
             date = d
-        if d != date:
+        if d != date and len(items) >= HOME_ITEMS:
             break
+        if r["question"] in seen:
+            continue
+        seen.add(r["question"])
         result = json.loads(r["result_json"])
         items.append({"topic_id": r["id"], "question": r["question"], "summary": result.get("summary"),
-                      "route": result.get("route"),
+                      "route": result.get("route"), "day": d,
                       "thumbnail": meta.get("thumbnail", "")})
     return {"date": date, "items": items}
 
