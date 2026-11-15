@@ -242,9 +242,11 @@ print(sorted(os.listdir('/kaggle/working')), sorted(os.listdir('/kaggle/working/
 
 | 底座 | 大小 | 命令 | T4 上大约 |
 |---|---|---|---|
-| `BAAI/bge-reranker-v2-m3` | 0.6B，中文强 | `!python train.py --base BAAI/bge-reranker-v2-m3 --out runs/bge-v1 --batch 8 --grad-accum 2` | 2 万条 × 3 轮：2–3 小时 |
-| `jhu-clsp/mmBERT-base` | 0.3B，更快 | `!python train.py --base jhu-clsp/mmBERT-base --out runs/mmbert-v1 --batch 16` | 1–1.5 小时 |
+| `BAAI/bge-reranker-v2-m3` | 0.6B，中文强 | `!python train.py --base BAAI/bge-reranker-v2-m3 --out runs/bge-v1 --batch 4 --grad-accum 2` | 1.7 万条 × 3 轮：3–4 小时 |
+| `jhu-clsp/mmBERT-base` | 0.3B，更快 | `!python train.py --base jhu-clsp/mmBERT-base --out runs/mmbert-v1 --batch 8 --grad-accum 1` | 1.5–2 小时 |
 
+- `--batch` 是**每张卡**的条数：双卡 T4 时实际一步是 batch × 2 × grad-accum = 16 条。默认开着梯度检查点省显存。【实测】bge 用 `--batch 8`、长度 512 第一步就显存不够（`OutOfMemoryError`）。
+- **`!python` 格子报错不会让 Notebook 失败**，页面照样显示 "Successfully ran"。几分钟就"跑完"了，一定去 Logs 里搜 `Traceback` / `Error`。
 - 训练日志每 50 步打印一次 `loss`，总体应该往下走。每一轮结束会打印 `eval_macro_f1`。
 - **长时间训练别开着网页干等**：点右上角 **Save Version → Save & Run All (Commit)**，Kaggle 会在后台跑完，最长 12 小时，关掉浏览器也行。跑完在这个 Notebook 的 **Output** 里能看到 `runs/` 文件夹。
 - 两个底座选 `eval_macro_f1` 高的那个；差不多时选 mmBERT（更快，更适合服务器 CPU）。
@@ -253,6 +255,9 @@ print(sorted(os.listdir('/kaggle/working')), sorted(os.listdir('/kaggle/working/
 
 ### 8.6 在标注集上预测
 ```python
+import os
+# 训练没产出模型就在这里报错停下，Notebook 会显示失败，而不是"Successfully ran"
+assert os.path.exists('runs/bge-v1/calibration.json'), '训练没有完成，去 Logs 里搜 Traceback'
 !python predict.py runs/bge-v1 data/annotation.csv --out runs/bge-v1/annotation_pred.jsonl
 !python predict.py runs/bge-v1 data/annotation.csv --device cpu --batch 1   # 测 CPU 单条耗时，写进报告
 ```

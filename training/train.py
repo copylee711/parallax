@@ -76,6 +76,8 @@ def main() -> None:
     ap.add_argument("--max-length", type=int, default=MAX_LENGTH)
     ap.add_argument("--limit", type=int, default=0, help="只用前 N 条训练（先跑通流程用）")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--no-grad-ckpt", action="store_true",
+                    help="关掉梯度检查点（默认开：省大半显存，慢 20–30%%；T4 上 0.6B 底座 × 512 长度不开会显存不够）")
     args = ap.parse_args()
     set_seed(args.seed)
 
@@ -118,7 +120,8 @@ def main() -> None:
         gradient_accumulation_steps=args.grad_accum, warmup_steps=max(1, int(0.06 * total_steps)), weight_decay=0.01,
         eval_strategy="epoch", save_strategy="epoch", save_total_limit=1, load_best_model_at_end=True,
         metric_for_best_model="macro_f1", greater_is_better=True, logging_steps=50,
-        fp16=torch.cuda.is_available(), report_to=[], seed=args.seed)
+        fp16=torch.cuda.is_available(), report_to=[], seed=args.seed,
+        gradient_checkpointing=not args.no_grad_ckpt)
     trainer = Trainer(model=model, args=targs, train_dataset=PairDataset(train_rows, tok, args.max_length),
                       eval_dataset=PairDataset(val_rows, tok, args.max_length),
                       data_collator=DataCollatorWithPadding(tok), compute_metrics=metrics, compute_loss_func=loss_func)
