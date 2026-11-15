@@ -152,7 +152,7 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         common = dict(topic_id=topic_id, question=question, source=source, created_at=created_at,
                       retrieval=retrieval, relevant=relevant, claims=claims, norm=norm, labels=labels, analysis=analysis)
         draft = build_result(finished_at=int(time.time()), naming={}, **common)
-        draft.update(lens=APPLIED_LENS, route=rt.to_json())
+        draft.update(lens=APPLIED_LENS, route={**rt.to_json(), "applied": APPLIED_LENS})
         # 草稿整份存库，前端收到 partial 后用 GET /api/topics/{id} 取来画主图（status 仍是 running）
         s.db.execute("UPDATE topics SET result_json=? WHERE id=?", (dumps(draft), topic_id))
         await emit("partial", {"consensus": draft["consensus"], "cruxes": draft["cruxes"]})
@@ -163,7 +163,7 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         naming = await name_and_argue(question, analysis, prop_text, retrieval.answers, s.llm,
                                       topic_id=topic_id, session=session)
         result = build_result(finished_at=int(time.time()), naming=naming, **common)
-        result.update(lens=APPLIED_LENS, route=rt.to_json())
+        result.update(lens=APPLIED_LENS, route={**rt.to_json(), "applied": APPLIED_LENS})
         await stage("compose", "done")
         return result
     except QuotaExhausted as e:
