@@ -24,9 +24,9 @@ from .services import Services
 log = logging.getLogger("chengling")
 
 PLACEHOLDER = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>横看成岭</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Parallax</title>
 <body style="font-family:system-ui,sans-serif;max-width:34rem;margin:18vh auto;padding:0 1rem;color:#2b2b2b;line-height:1.7">
-<h1 style="font-weight:600">横看成岭</h1>
+<h1 style="font-weight:600">Parallax</h1>
 <p>把知乎上的一场争论，画成一张看得见共识与分歧的地图。</p>
 <p style="color:#888">正在建设中。</p></body></html>"""
 
@@ -88,7 +88,7 @@ async def lifespan(app: FastAPI):
         await services.aclose()
 
 
-app = FastAPI(title="横看成岭", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Parallax", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
 def ok(data) -> dict:

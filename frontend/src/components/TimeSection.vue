@@ -73,7 +73,7 @@ const tone = (k: number) => `color-mix(in srgb, var(--ink) ${100 - k * 14}%, var
 <template>
   <section v-if="bands.length >= 2" class="time">
     <h2 class="section-title" data-label="light-years">星光的年份 <small>每一层是那几年的回答落在两颗星球之间的哪里；越靠上，光出发得越早</small></h2>
-    <svg :viewBox="`0 0 ${W} ${MH}`" class="ridges" role="img" aria-label="各时间片回答在两颗星球之间的分布">
+    <svg :viewBox="`0 0 ${W} ${MH}`" class="layers" role="img" aria-label="各时间片回答在两颗星球之间的分布">
       <defs>
         <linearGradient id="ly-grad" x1="0" x2="1" y1="0" y2="0">
           <stop offset="0" stop-color="#56d4dd" /><stop offset=".5" stop-color="#8b949e" /><stop offset="1" stop-color="#f0883e" />
@@ -115,7 +115,7 @@ const tone = (k: number) => `color-mix(in srgb, var(--ink) ${100 - k * 14}%, var
 
 <style scoped>
 .time { margin-top: 72px; }
-.ridges, .trend { width: 100%; height: auto; display: block; overflow: visible; }
+.layers, .trend { width: 100%; height: auto; display: block; overflow: visible; }
 .layer { animation: rise 1s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px) } }
 .fill { fill: url(#ly-grad); }

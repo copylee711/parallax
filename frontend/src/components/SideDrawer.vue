@@ -18,7 +18,7 @@ const campName = (id: string | null) => props.topic.camps.find(c => c.id === id)
 
 const kind = computed(() => {
   if (!p.value) return ''
-  if (props.topic.consensus.includes(p.value.id)) return '都看得见的'
+  if (props.topic.consensus.includes(p.value.id)) return '两颗星球都认的'
   if (props.topic.cruxes.some(c => c.proposition === p.value!.id)) return '分歧点'
   return '其他说法'
 })
