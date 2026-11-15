@@ -210,17 +210,25 @@ val   2290 {'support': 650, 'oppose': 250, 'none': 1390}
 2. 右侧面板 **Session options**（有的界面叫 Settings）里：
    - **Accelerator** 选 **GPU T4 x2**（选不了就是手机号没验证）；
    - **Internet** 打开（要下载底座模型）。
-3. 右侧 **Input → Add Input**，搜你刚建的 `parallax-stance` 加进来。它会出现在 `/kaggle/input/parallax-stance/` 下。具体路径以右侧面板显示的为准，下面命令里的路径要跟着改。
+3. 右侧 **Input → Add Input**，搜你刚建的 `parallax-stance` 加进来。它挂在 `/kaggle/input/` 下面，但具体几层目录因账号和 Kaggle 版本而不同（新版常见 `/kaggle/input/datasets/<用户名>/parallax-stance/`），所以下面的代码自己去找，不写死路径。
 
 ### 8.3 第一个代码格：准备环境
 ```python
-!cp /kaggle/input/parallax-stance/*.py /kaggle/input/parallax-stance/requirements.txt /kaggle/working/
-!mkdir -p /kaggle/working/data && cp /kaggle/input/parallax-stance/*.jsonl /kaggle/input/parallax-stance/*.csv /kaggle/working/data/
+import glob, os, shutil
+# 在 /kaggle/input 下面不管几层都找：.py 和 requirements.txt 放到工作目录，.jsonl / .csv 放到 data/
+os.makedirs('/kaggle/working/data', exist_ok=True)
+for f in glob.glob('/kaggle/input/**/*', recursive=True):
+    name = os.path.basename(f)
+    if name.endswith('.py') or name == 'requirements.txt':
+        shutil.copy(f, '/kaggle/working/')
+    elif name.endswith(('.jsonl', '.csv')):
+        shutil.copy(f, '/kaggle/working/data/')
+print(sorted(os.listdir('/kaggle/working')), sorted(os.listdir('/kaggle/working/data')))
 %cd /kaggle/working
 !pip install -q -r requirements.txt
 !nvidia-smi
 ```
-点格子左边的运行按钮。最后应该看到两张 Tesla T4 的信息。pip 打印的 "dependency conflicts" 警告列的是 Kaggle 预装的其他包，可以不管。
+点格子左边的运行按钮。第一行打印应该列出 `train.py`、`predict.py`、`common.py`、`requirements.txt` 和 `train.jsonl`、`val.jsonl`、`annotation.csv`；**列表是空的**说明数据集没加进来（回到第 3 步），或者文件被压成了 zip（上传时直接拖文件，不要拖压缩包）。最后应该看到两张 Tesla T4 的信息。pip 打印的 "dependency conflicts" 警告列的是 Kaggle 预装的其他包，可以不管。
 
 **不要给 pip 加 `-U`**，也不要自己装 torch。Kaggle 预装的 torch 和 torchvision 是配套的，单独升级 torch 后，transformers 一导入就报 `operator torchvision::nms does not exist`。如果已经这样装坏了，点 **Run → Factory reset**（或 Restart & clear cell outputs 后重开会话）恢复预装环境，再按上面的命令重来。
 
