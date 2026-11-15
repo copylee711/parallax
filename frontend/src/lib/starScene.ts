@@ -495,24 +495,57 @@ export class StarScene {
     return new THREE.Vector3(y1 === y0 ? 0 : -5 + ((year - y0) / (y1 - y0)) * 10, -2.6, 0)
   }
 
+  // 演示中：鼠标在哪颗星球上（时间幕里星按年份排开，没有星球，不算）
+  private deckHover = -1
+  private press: { x: number; y: number } | null = null
+  onCampHover: (i: number, x: number, y: number) => void = () => {}
+  onCampPick: (i: number) => void = () => {}
+  private campAt(x: number, y: number) {
+    if (this.layout !== 'planet') return -1
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)
+    let hit = -1, best = Infinity
+    for (let i = 0; i < this.centers.length; i++) {
+      const c = this.centers[i].clone().applyMatrix4(this.points.matrixWorld)
+      const p = this.project(c), q = this.project(c.clone().addScaledVector(right, this.radius[i] * 1.15))
+      const d = Math.hypot(p.x - x, p.y - y)
+      if (!p.behind && d < Math.max(28, Math.hypot(q.x - p.x, q.y - p.y)) && d < best) { best = d; hit = i }
+    }
+    return hit
+  }
+
   private move = (e: PointerEvent) => {
     const r = this.canvas.getBoundingClientRect()
     this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+    if (!this.exploring) {
+      const i = this.campAt(e.clientX - r.left, e.clientY - r.top)
+      if (i !== this.deckHover || i >= 0) this.onCampHover(i, e.clientX - r.left, e.clientY - r.top)
+      this.deckHover = i
+      this.canvas.style.cursor = i >= 0 ? 'pointer' : ''
+    }
     if (this.drag) {
       this.camT.theta = this.drag.theta - (e.clientX - this.drag.x) * 0.006
       this.camT.phi = THREE.MathUtils.clamp(this.drag.phi - (e.clientY - this.drag.y) * 0.004, 0.5, 1.6)
     }
   }
   private down = (e: PointerEvent) => {
-    if (!this.exploring) return
+    if (!this.exploring) { this.press = { x: e.clientX, y: e.clientY }; return }
     this.drag = { x: e.clientX, y: e.clientY, theta: this.camT.theta, phi: this.camT.phi }
   }
   private up = (e: PointerEvent) => {
+    // 演示中：按下和抬起都在同一颗星球上、几乎没移动，才算点了它（防误触）
+    const pr = this.press
+    this.press = null
+    if (pr && !this.exploring && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 5 && e.target === this.canvas) {
+      const r = this.canvas.getBoundingClientRect()
+      const i = this.campAt(e.clientX - r.left, e.clientY - r.top)
+      if (i >= 0) { this.deckHover = -1; this.canvas.style.cursor = ''; this.onCampHover(-1, 0, 0); this.onCampPick(i) }
+      return
+    }
     const d = this.drag
     this.drag = null
     if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4 && this.hovered >= 0) this.onPick(this.answers[this.hovered], this.hovered)
   }
-  private leave = () => { this.pointer.set(9, 9) }
+  private leave = () => { this.pointer.set(9, 9); if (this.deckHover >= 0) { this.deckHover = -1; this.onCampHover(-1, 0, 0) } }
   private hovered = -1
 
   private resize() {

@@ -189,6 +189,25 @@ function advance() {
 // ---- 悬停阅读：鼠标移进任何 HUD 卡片（卡片、原话、标题）就停住；移开并静止一会儿后接着播。
 // 只认"移动进来"：卡片弹到一动不动的光标下面时不算（pointermove 只在鼠标真的动了才触发）。
 // 接着播时用这一拍剩下的时间，太短就至少留 1.5 秒。
+// 演示中点星球：直接进入探索并飞过去；记下刚才演到哪，探索里可一键回到演示（误触的代价只是多点一下）
+const campHint = ref<{ i: number; x: number; y: number } | null>(null)
+const resumeAt = ref<{ idx: number; beat: number } | null>(null)
+function pickCamp(i: number) {
+  if (mode.value !== 'deck') return
+  resumeAt.value = { idx: idx.value, beat: beat.value }
+  explore()
+  seenCamp.add(i)   // 别让"这是某某派"的提示盖掉回到演示的说明
+  scene?.flyTo({ camp: i })
+  say(`进入探索：「${t.value.camps[i]?.label ?? ''}」。想接着看演示，点下面的 ↩ back to tour。`, 7000)
+}
+function backToTour() {
+  const r = resumeAt.value
+  if (!r) return
+  resumeAt.value = null
+  goTo(r.idx, false)
+  playing.value = true
+  if (r.beat > 0 && r.beat <= lastBeat.value) { beat.value = r.beat; runBeat() }
+}
 const held = ref(false)
 const heldOn = ref('')   // 正在读哪一块：card / voice / title
 let beatEnd = 0, remaining = 0, restTimer = 0, leaving = false
@@ -253,6 +272,7 @@ function togglePlay() {
 const seenCamp = new Set<number>()
 let seenStar = false
 function explore() {
+  campHint.value = null
   clearTimeout(beatTimer)
   playing.value = false
   mode.value = 'explore'
@@ -264,6 +284,7 @@ function explore() {
   say('滚轮放大，靠近一颗星球看看。', 7000)
 }
 function leaveExplore() {
+  resumeAt.value = null
   mode.value = 'deck'
   scene?.setExplore(false)
   syncInset()
@@ -405,6 +426,8 @@ onMounted(async () => {
     scene.onHover = h => { hover.value = h }
     scene.onPick = onPick
     scene.onWheelIdle = deckWheel
+    scene.onCampHover = (i, x, y) => { campHint.value = i >= 0 && mode.value === 'deck' ? { i, x, y } : null }
+    scene.onCampPick = pickCamp
     syncInset()
   } catch {
     failed3d.value = true
@@ -456,6 +479,10 @@ onBeforeUnmount(() => {
         <p><TypeText :text="'「' + voice.a.excerpt.slice(0, 78) + (voice.a.excerpt.length > 78 ? '…」' : '」')" :delay="1900" :cps="70" :max-ms="1400" /></p>
       </div>
     </template>
+
+    <div v-if="campHint && mode === 'deck'" class="pickhint mono" :style="{ left: campHint.x + 16 + 'px', top: campHint.y + 14 + 'px', '--c': CAMP_COLORS[campHint.i % 4] }">
+      <i />{{ t.camps[campHint.i]?.label }} · click → 进入探索
+    </div>
 
     <!-- 探索：靠近就出卡片 -->
     <div v-if="planetCard" :key="'p' + planetCard.c.i" class="hud auto" :style="{ ...planetCard.style, '--c': CAMP_COLORS[planetCard.c.i % 4] }">
@@ -541,7 +568,8 @@ onBeforeUnmount(() => {
       <span class="zbar"><span :style="{ width: Math.round(zoom * 100) + '%' }" /></span>
       <button class="mono" aria-label="放大" @click="scene?.zoomBy(0.75)">+</button>
       <button class="mono" @click="reset">overview</button>
-      <button class="mono" @click="goTo(0, false); playing = true">replay ▸</button>
+      <button v-if="resumeAt" class="mono back" @click="backToTour">↩ back to tour</button>
+      <button v-else class="mono" @click="goTo(0, false); playing = true">replay ▸</button>
       <span class="mono dim tip">scroll 缩放 · drag 旋转 · click 飞到星</span>
     </div>
   </section>
@@ -687,6 +715,10 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .zbar { width: 90px; height: 2px; background: var(--line); position: relative; }
 .zbar span { position: absolute; inset: 0 auto 0 0; background: var(--ink); transition: width .2s; }
 .tip { font-size: 11px; }
+.tools .back { color: var(--ink); }
+.pickhint { position: absolute; z-index: 6; pointer-events: none; font-size: 11px; color: var(--ink); white-space: nowrap; display: flex; align-items: center; gap: 6px;
+  padding: 4px 9px; background: rgba(13, 17, 23, .85); border: 1px solid rgba(230, 237, 243, .16); border-left: 2px solid var(--c); border-radius: 3px; animation: in .25s both; }
+.pickhint i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
 
 @media (max-width: 1100px) { .pips, .tip { display: none; } }
 @media (max-width: 760px) {
