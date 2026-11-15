@@ -14,6 +14,7 @@ import TypeText from './TypeText.vue'
 import { deckSlides, KIND_LABEL, lensMetrics, lensPlugin, type Slide } from '../lenses'
 import { reviewData } from '../lenses/review'
 import { guideData, ROLE_COLOR, ROLE_NAME } from '../lenses/guide'
+import { optionColor, pickData, PICK_ROLE } from '../lenses/pick'
 import { CAMP_COLORS, KIND_NAME, campIndex, campVotes as sharedCampVotes, pct as sharedPct, propOf, year as sharedYear } from '../lenses/shared'
 import { splitVerdict } from '../lib/verdict'
 
@@ -57,6 +58,10 @@ function aspectOf(id: string) { return reviewData(props.topic)?.aspects.find(a =
 // 攻略透镜（星座）：节点与角色
 const gd = computed(() => (props.topic.lens === 'guide' ? guideData(props.topic) : null))
 const nodeOf = (id: string) => gd.value?.nodes.find(n => n.id === id)
+// 推荐透镜（候选星团）
+const pd = computed(() => (props.topic.lens === 'pick' ? pickData(props.topic) : null))
+const optionOf = (id: string) => pd.value?.options.find(o => o.id === id)
+const optRate = (id: string) => { const o = optionOf(id); return o && o.stated_by >= 2 ? pct(o.support / o.stated_by) + '%' : '—' }
 const roleCounts = computed(() => (['route', 'branch', 'supply', 'reef'] as const).map(r => [r, gd.value?.nodes.filter(n => n.role === r).length ?? 0] as const).filter(([, n]) => n))
 const pct = sharedPct
 const year = sharedYear
@@ -298,7 +303,8 @@ function frame() {
       const p = scene!.project(scene!.centers[i].clone().setY(1.9))
       const r = isReview.value ? aspectOf(c.id)?.rate : undefined
       const gn = gd.value ? nodeOf(c.id) : undefined
-      const sub = gn ? '' : isReview.value ? `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`
+      const po = pd.value ? optionOf(c.id) : undefined
+      const sub = gn ? '' : po ? `${po.support} 推荐 · ${po.oppose} 劝退${po.stale ? ' · 可能过时' : ''}` : isReview.value ? `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`
       return { x: p.x, y: p.y, text: c.label, sub, color: colorOf(i) }
     })
     : []
@@ -484,11 +490,16 @@ onBeforeUnmount(() => {
 
     <!-- 探索：靠近就出卡片 -->
     <div v-if="planetCard" :key="'p' + planetCard.c.i" class="hud auto k-camp" :style="{ ...planetCard.style, '--c': colorOf(planetCard.c.i) }">
-      <div class="kind mono"><i />{{ gd ? 'star · ' + (ROLE_NAME[nodeOf(planetCard.camp.id)?.role ?? 'minor']) : isReview ? 'aspect · 方面' : KIND_LABEL.camp }}</div>
-      <div class="tag mono">{{ gd ? 'star' : isReview ? 'aspect' : 'planet' }}-{{ String(planetCard.c.i + 1).padStart(2, '0') }}</div>
+      <div class="kind mono"><i />{{ pd ? 'option · ' + PICK_ROLE[optionOf(planetCard.camp.id)?.role ?? 'minor'] : gd ? 'star · ' + (ROLE_NAME[nodeOf(planetCard.camp.id)?.role ?? 'minor']) : isReview ? 'aspect · 方面' : KIND_LABEL.camp }}</div>
+      <div class="tag mono">{{ pd ? 'option' : gd ? 'star' : isReview ? 'aspect' : 'planet' }}-{{ String(planetCard.c.i + 1).padStart(2, '0') }}</div>
       <div class="ht"><TypeText :text="planetCard.camp.label" :cps="22" /></div>
       <div class="metrics">
-        <template v-if="gd && nodeOf(planetCard.camp.id)">
+        <template v-if="pd && optionOf(planetCard.camp.id)">
+          <span><b class="mono">{{ optionOf(planetCard.camp.id)!.support }}</b><i class="mono">推荐</i></span>
+          <span><b class="mono">{{ optionOf(planetCard.camp.id)!.oppose }}</b><i class="mono">劝退</i></span>
+          <span><b class="mono">{{ optRate(planetCard.camp.id) }}</b><i class="mono">推荐率</i></span>
+        </template>
+        <template v-else-if="gd && nodeOf(planetCard.camp.id)">
           <span><b class="mono">{{ nodeOf(planetCard.camp.id)!.support }}</b><i class="mono">推荐</i></span>
           <span><b class="mono">{{ nodeOf(planetCard.camp.id)!.oppose }}</b><i class="mono">反对</i></span>
           <span><b class="mono">{{ pct(nodeOf(planetCard.camp.id)!.mention) }}%</b><i class="mono">提及</i></span>
@@ -563,6 +574,19 @@ onBeforeUnmount(() => {
           <b><TypeText :text="v" :run="slide.body === 'answer' || beat >= (j < 2 ? 1 : 2)" :cps="6" :delay="(j % 2) * 150" /></b><span class="mono dim">{{ k }}</span>
         </div>
       </div>
+      <ul v-else-if="slide.body === 'options' && pd" class="legend">
+        <li v-for="o in pd.options.filter(o => o.role !== 'minor').slice(0, 8)" :key="o.id"><i :style="{ background: optionColor(o) }" />{{ o.name }}<span class="mono dim">{{ PICK_ROLE[o.role] }} · {{ o.support }}:{{ o.oppose }}</span></li>
+      </ul>
+      <ol v-else-if="slide.body === 'ranking' && pd" class="legend route">
+        <li v-for="(id, k) in pd.ranking.slice(0, 6)" :key="id" :class="{ cur: beat === k, done: beat > k && k < 3 }"><span class="mono num">{{ String(k + 1).padStart(2, '0') }}</span>{{ optionOf(id)?.name }}<span class="mono dim">{{ optionOf(id)?.support }} 推荐<template v-if="optionOf(id)?.ad_support"> · +{{ optionOf(id)?.ad_support }} 带货</template></span></li>
+      </ol>
+      <ul v-else-if="slide.body === 'radar' && pd" class="legend">
+        <li><i style="background:#3fb950" />计入的推荐<span class="mono dim">{{ pd.radar.recommend_cells - pd.radar.ad_cells }} 次</span></li>
+        <li><i style="background:#8b949e" />像带货、没计入<span class="mono dim">{{ pd.radar.ad_cells }} 次 · {{ pd.radar.ad_recommenders }} 个回答</span></li>
+      </ul>
+      <ul v-else-if="slide.body === 'conds' && pd" class="legend">
+        <li v-for="(c, k) in pd.conditions.slice(0, 5)" :key="c.label" :class="{ cur: beat === k }"><i style="background:#d2a8ff" />{{ c.label }}<span class="mono dim">{{ c.options.map(id => optionOf(id)?.name).slice(0, 3).join('、') }}</span></li>
+      </ul>
       <ul v-else-if="slide.body === 'kinds' && gd" class="legend">
         <li v-for="[r, n] in roleCounts" :key="r"><i :style="{ background: ROLE_COLOR[r] }" />{{ ROLE_NAME[r] }}<span class="mono dim">{{ n }} 颗</span></li>
         <li><i class="ln" />连线 = 回答里说出的先后、依赖<span class="mono dim">虚线 = 只有一两个回答说过</span></li>

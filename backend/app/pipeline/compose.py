@@ -221,6 +221,19 @@ def build_review_result(*, topic_id: str, question: str, source: str, created_at
                  "controversy": ra.controversy, "one_liner": one_liner(ra), "temperature": ra.temperature})
 
 
+def build_pick_result(*, topic_id: str, question: str, source: str, created_at: int, finished_at: int,
+                      retrieval: Retrieval, relevant: list[str], claims: list[Claim], opts,
+                      labels: dict[str, dict[str, str]], pa, card: list[dict]) -> dict:
+    from .pick import lens_data, one_liner
+    return build_lens_result(
+        lens="pick", topic_id=topic_id, question=question, source=source, created_at=created_at,
+        finished_at=finished_at, retrieval=retrieval, relevant=relevant, claims=claims, norm=opts.norm, labels=labels,
+        stats=pa.props, notices=pa.notices, card=card, data=lens_data(pa),
+        summary={"proposition_count": len(opts.norm.propositions), "crux_count": len(pa.disputed),
+                 "controversy": 0.0, "one_liner": one_liner(pa), "ad_share": pa.radar["share"],
+                 "top_pick": next((o["name"] for o in pa.options if pa.ranking and o["id"] == pa.ranking[0]), None)})
+
+
 def build_guide_result(*, topic_id: str, question: str, source: str, created_at: int, finished_at: int,
                        retrieval: Retrieval, relevant: list[str], claims: list[Claim], nodes,
                        labels: dict[str, dict[str, str]], ga, card: list[dict]) -> dict:

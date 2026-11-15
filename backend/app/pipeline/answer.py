@@ -60,7 +60,7 @@ def sources(pid: str, kind: str, labels: dict[str, dict[str, str]], answers: dic
     def top(label: str, n: int) -> list[str]:
         ids = [c for c in relevant if labels.get(c, {}).get(pid) == label]
         return sorted(ids, key=lambda c: -answers[c].votes)[:n]
-    if kind == "criticism":
+    if kind in ("criticism", "discourage"):
         return top("oppose", SOURCES_PER_SENTENCE)
     if kind in MIXED:
         sup, opp = top("support", 2), top("oppose", 2)
@@ -80,6 +80,9 @@ TEMPLATE = {
     "route": "多数回答给出的路线是{text}。",
     "resource": "最常被推荐的是{text}。",
     "pitfall": "最多人提醒的坑：{text}。",
+    "top": "推荐最多的是{text}。",
+    "pick": "其次是{text}。",
+    "discourage": "劝退最多的是{text}。",
 }
 
 

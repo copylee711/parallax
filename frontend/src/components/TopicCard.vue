@@ -116,13 +116,18 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
   <a ref="el" class="tc" :class="{ shown, diving }" :href="`/t/${item.topic_id}`" @click="open" @pointermove="spot" @pointerenter="enter" @pointerleave="leave">
     <canvas ref="canvas" class="mini" aria-hidden="true" />
     <span class="head">
-      <span class="label stat">{{ !item.summary ? item.topic_id : applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects` : applied === 'guide' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} stars` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} faults` }}</span>
+      <span class="label stat">{{ !item.summary ? item.topic_id : applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects` : applied === 'guide' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} stars` : applied === 'pick' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} options` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} faults` }}</span>
       <span v-if="detected" class="lens mono" :class="{ pending }" :style="{ '--lc': detected.color }"
             :title="pending ? `题型是${detected.name}，这种画法还在造，先按正反两方画（争鸣）` : '题型'"><i />{{ detected.name }}<template v-if="pending"> → {{ LENS.debate.name }}</template></span>
     </span>
     <span class="q">{{ item.question }}</span>
     <OneLiner v-if="item.summary?.one_liner" class="one" :text="item.summary.one_liner" />
-    <span v-if="applied === 'guide'" class="scale" aria-hidden="true">
+    <span v-if="applied === 'pick'" class="scale" :aria-label="`推荐里像带货的 ${Math.round((item.summary?.ad_share ?? 0) * 100)}%`">
+      <span class="label">真心</span>
+      <span class="track ad"><i :style="{ left: (item.summary?.ad_share ?? 0) * 100 + '%' }" /></span>
+      <span class="label">带货</span>
+    </span>
+    <span v-else-if="applied === 'guide'" class="scale" aria-hidden="true">
       <span class="label">start</span>
       <span class="track route"><i v-for="k in Math.min(7, item.summary?.route_len ?? 0)" :key="k" :style="{ left: ((k - 1) / Math.max(1, Math.min(7, item.summary?.route_len ?? 1) - 1)) * 100 + '%' }" /></span>
       <span class="label">goal</span>
@@ -173,4 +178,5 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 .track.warm { background: linear-gradient(90deg, rgba(248, 81, 73, .55), rgba(227, 179, 65, .4), rgba(63, 185, 80, .55)); }
 .track.route { background: rgba(86, 212, 221, .45); }
 .track.route i { background: #56d4dd; }
+.track.ad { background: linear-gradient(90deg, rgba(63, 185, 80, .5), rgba(139, 148, 158, .5)); }
 </style>

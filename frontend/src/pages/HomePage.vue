@@ -93,6 +93,7 @@ function rowMetric(it: TopicItem): string {
   const a = it.route?.applied ?? 'debate'
   if (a === 'review') return s.temperature == null ? '好评 —' : `好评 ${Math.round(s.temperature * 100)}%`
   if (a === 'guide') return `航道 ${s.route_len ?? 0} 站`
+  if (a === 'pick') return `带货 ${Math.round((s.ad_share ?? 0) * 100)}%`
   return `争议 ${Math.round(s.controversy * 100)}%`
 }
 function openRow(e: MouseEvent, id: string) {
@@ -182,7 +183,7 @@ async function submit(question = q.value) {
   <div class="wrap">
     <section v-if="hot === null || hot.items.length" ref="hotSection" class="list">
       <div class="list-head">
-        <h2 v-reveal class="section-title" data-label="hot-today">今日热榜 <small>{{ hotDateNote || '每天从知乎热榜挑题，按题型提前画好：争论画成两颗星球，口碑画成绕着作品的卫星，攻略画成一条航线' }}</small></h2>
+        <h2 v-reveal class="section-title" data-label="hot-today">今日热榜 <small>{{ hotDateNote || '每天从知乎热榜挑题，按题型提前画好：争论画成两颗星球，口碑画成绕着作品的卫星，攻略画成一条航线，推荐画成一片候选星团' }}</small></h2>
         <div v-if="hot && hot.items.length > 6" class="views mono" role="group" aria-label="热榜视图">
           <button :class="{ on: hotView === 'cards' }" :aria-pressed="hotView === 'cards'" @click="setView('cards')">卡片</button>
           <button :class="{ on: hotView === 'compact' }" :aria-pressed="hotView === 'compact'" @click="setView('compact')">紧凑</button>

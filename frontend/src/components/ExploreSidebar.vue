@@ -19,6 +19,7 @@ import { lensOf } from '../lib/lens'
 import { lensMetrics, lensPlugin } from '../lenses'
 import { rateColor, reviewLists } from '../lenses/review'
 import { guideData, ROLE_COLOR, ROLE_NAME, type GuideNode } from '../lenses/guide'
+import { optionColor, pickData, PICK_ROLE, type PickOption } from '../lenses/pick'
 import { CAMP_COLORS, KIND_NAME as KIND } from '../lenses/shared'
 
 const props = defineProps<{ topic: Topic; lens: string; collapsed: boolean; full?: boolean }>()
@@ -44,6 +45,22 @@ function toggleTodo(id: string) {
   todo.value = todo.value.includes(id) ? todo.value.filter(x => x !== id) : [...todo.value, id]
   try { localStorage.setItem(TODO_KEY(), JSON.stringify(todo.value)) } catch { /* 隐私模式下存不了，勾选只在本页有效 */ }
 }
+// 推荐透镜：推荐榜 / 争议 / 劝退 / 按条件（点条件只看适合它的选项）
+const pd = computed(() => (props.topic.lens === 'pick' ? pickData(props.topic) : null))
+const pOpt = (id: string) => pd.value?.options.find(o => o.id === id) as PickOption | undefined
+const pIndex = (id: string) => pd.value?.options.findIndex(o => o.id === id) ?? -1
+const cond = ref<string | null>(null)
+const condOptions = computed(() => {
+  const d = pd.value
+  if (!d) return []
+  const ids = cond.value ? d.conditions.find(c => c.label === cond.value)?.options ?? [] : d.ranking
+  return ids.map(id => pOpt(id)!).filter(Boolean)
+})
+const pList = computed(() => {
+  const d = pd.value
+  if (!d) return []
+  return (tab.value === 'disputed' ? d.disputed : tab.value === 'discouraged' ? d.discouraged : d.ranking).map(id => pOpt(id)!).filter(Boolean)
+})
 const gGroups = computed(() => (['route', 'branch', 'supply', 'reef', 'minor'] as const)
   .map(r => [r, gd.value?.nodes.filter(n => n.role === r) ?? []] as const).filter(([, ns]) => ns.length))
 const answerAuthor = (id: string) => t.value.answers.find(a => a.id === id)?.author || '匿名用户'
@@ -113,8 +130,43 @@ function pick(key: string, s: Stage) {
       </nav>
 
       <div class="body">
+        <!-- 推荐透镜 -->
+        <template v-if="pd && (tab === 'ranking' || tab === 'disputed' || tab === 'discouraged')">
+          <p v-if="!pList.length" class="note">{{ tab === 'ranking' ? '没有哪个选项被多数回答推荐。' : tab === 'disputed' ? '没有推荐和劝退一样多的选项。' : '没有被多次劝退的选项。' }}</p>
+          <div v-for="(o, k) in pList" :key="o.id" class="item" role="button" tabindex="0" @click="emit('fly', pIndex(o.id))" @keydown.enter="emit('fly', pIndex(o.id))">
+            <span class="row1"><span v-if="tab === 'ranking'" class="mono dim">{{ String(k + 1).padStart(2, '0') }}</span><i class="dot" :style="{ background: optionColor(o) }" /><b>{{ o.name }}</b>
+              <span class="mono dim">{{ o.support }} 推荐 · {{ o.oppose }} 劝退</span>
+              <span v-if="o.ad_support" class="mono pol" :title="'另有 ' + o.ad_support + ' 个像带货的回答推荐了它，没有计入'">+{{ o.ad_support }} 疑似带货</span>
+              <span v-if="o.stale" class="mono pol" :title="'推荐都来自两年前（中位 ' + o.median_year + ' 年），最近两年没人推荐'">可能过时</span></span>
+            <span class="sig">{{ o.statement }}<template v-if="o.conditions.length"> · 适合{{ o.conditions.join('、') }}</template></span>
+            <button v-for="aid in (tab === 'discouraged' ? o.criticism : o.praise).slice(0, 2)" :key="aid" class="quote" :class="tab === 'discouraged' ? 'criticism' : 'praise'" @click.stop="emit('answer', aid)">
+              <span>「{{ authorOf(aid)?.excerpt.slice(0, 80) }}…」</span>
+              <span class="mono dim">{{ authorOf(aid)?.author || '匿名用户' }} · {{ authorOf(aid)?.votes }} 赞同</span>
+            </button>
+            <template v-if="tab === 'disputed'">
+              <button v-for="aid in o.criticism.slice(0, 1)" :key="aid" class="quote criticism" @click.stop="emit('answer', aid)">
+                <span>「{{ authorOf(aid)?.excerpt.slice(0, 80) }}…」</span>
+                <span class="mono dim">{{ authorOf(aid)?.author || '匿名用户' }} · {{ authorOf(aid)?.votes }} 赞同</span>
+              </button>
+            </template>
+          </div>
+          <p v-if="tab === 'ranking' && pd.radar.recommenders" class="note">软广雷达：{{ pd.radar.recommenders }} 个给出推荐的回答里，{{ pd.radar.ad_recommenders }} 个像带货或软文（判官判断），它们的推荐没有计入，只在右侧标出。</p>
+        </template>
+        <template v-else-if="pd && tab === 'conds'">
+          <p v-if="!pd.conditions.length" class="note">回答里没怎么说"适合什么人、什么预算"。</p>
+          <div v-else class="conds">
+            <button class="chip" :class="{ on: !cond }" @click="cond = null">全部</button>
+            <button v-for="c in pd.conditions" :key="c.label" class="chip" :class="{ on: cond === c.label }" @click="cond = cond === c.label ? null : c.label">{{ c.label }} <span class="mono dim">{{ c.options.length }}</span></button>
+          </div>
+          <div v-for="o in condOptions" :key="o.id" class="item" role="button" tabindex="0" @click="emit('fly', pIndex(o.id))">
+            <span class="row1"><i class="dot" :style="{ background: optionColor(o) }" /><b>{{ o.name }}</b><span class="mono dim">{{ PICK_ROLE[o.role] }} · {{ o.support }} 推荐</span></span>
+            <span class="sig">{{ o.conditions.length ? '适合' + o.conditions.join('、') : o.statement }}</span>
+          </div>
+          <p class="note">条件是回答里说的"适合谁、什么预算、什么场景"，归并后的标签。</p>
+        </template>
+
         <!-- 攻略透镜 -->
-        <template v-if="gd && tab === 'route'">
+        <template v-else-if="gd && tab === 'route'">
           <p v-if="!gd.route.length" class="note">回答给出的步骤太分散，没有排出一条多数人认可的主航道。</p>
           <div v-for="(id, k) in gd.route" :key="id" class="item station" :class="{ checked: todo.includes(id) }" role="button" tabindex="0"
                @click="emit('fly', gIndex(id))" @keydown.enter="emit('fly', gIndex(id))">
@@ -352,6 +404,9 @@ h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
 .chips .chip { font-size: 12px; }
 .btn.small { margin: 14px 10px; padding: 6px 12px; font-size: 13px; }
 
+/* 推荐透镜 */
+.conds { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 10px 10px; }
+.conds .chip.on { color: var(--ink); border-color: var(--ink-2); }
 /* 攻略透镜 */
 .station.checked b { text-decoration: line-through; color: var(--ink-3); }
 .chk { all: unset; box-sizing: border-box; cursor: pointer; width: 16px; height: 16px; flex: none; border: 1px solid var(--ink-3); border-radius: 3px;
