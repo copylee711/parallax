@@ -6,25 +6,18 @@
 // 点星飞过去，再点一下打开原文。原来星图下方的详情收进可收起的侧栏（ExploreSidebar）。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Answer, Topic } from '../api'
-import type { Focus, Hover, Stage, StarScene } from '../lib/starScene'
+import type { Hover, Stage, StarScene } from '../lib/starScene'
 import ExploreSidebar from './ExploreSidebar.vue'
 import KanshanBuddy from './KanshanBuddy.vue'
 import OneLiner from './OneLiner.vue'
 import TypeText from './TypeText.vue'
-import { shortVotes } from '../lib/rng'
+import { deckSlides, KIND_LABEL, type Slide } from '../lenses'
+import { CAMP_COLORS, KIND_NAME, campIndex, campVotes as sharedCampVotes, pct as sharedPct, propOf, year as sharedYear } from '../lenses/shared'
 import { splitVerdict } from '../lib/verdict'
 
 const props = defineProps<{ topic: Topic; arrive?: boolean; reading?: boolean }>()
 const emit = defineEmits<{ answer: [id: string]; prop: [id: string]; read: [] }>()
 
-const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
-const KIND_NAME: Record<string, string> = { fact: '事实之争', value: '取舍不同', definition: '说法不同', prediction: '对未来的判断' }
-const KIND_NOTE: Record<string, string> = {
-  fact: '可以查证：去找数据就能分出对错。',
-  value: '不是谁对谁错，是看重的东西不一样。',
-  definition: '双方说的不是一回事，先对齐概念。',
-  prediction: '对未来的判断，时间会给答案。',
-}
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const narrow = () => innerWidth <= 760
 
@@ -53,113 +46,21 @@ let beatTimer = 0
 let lineTimer = 0
 
 const t = computed(() => props.topic)
-const pct = (a: number) => Math.round(a * 100)
-const prop = (id: string) => t.value.propositions.find(p => p.id === id)
-const campIdx = (id: string) => t.value.camps.findIndex(c => c.id === id)
-const year = (s: number) => new Date(s * 1000).getFullYear()
-
-const consensusProp = computed(() => t.value.consensus.map(prop).filter(p => p).sort((a, b) => b!.stated_by - a!.stated_by)[0])
+const pct = sharedPct
+const year = sharedYear
+const prop = (id: string) => propOf(t.value, id)
+const campIdx = (id: string) => campIndex(t.value, id)
 const crux = computed(() => t.value.cruxes[0])
 const camps = computed(() => t.value.camps.slice(0, 4))
-const campVotes = (id: string) => shortVotes(t.value.answers.filter(a => a.camp === id).reduce((s, a) => s + a.votes, 0))
+const campVotes = (id: string) => sharedCampVotes(t.value, id)
 const verdictParts = computed(() => splitVerdict(t.value.summary.one_liner))
-function campRate(campId: string) { return pct(consensusProp.value?.by_camp[campId]?.support ?? 0) }
 
-const years = computed(() => t.value.answers.map(a => year(a.created_at)))
-const yr = computed(() => [Math.min(...years.value), Math.max(...years.value)] as const)
-const timeTitle = computed(() => {
-  const tt = t.value
-  if (!tt.camps.length) return '这些年，讨论一直在变'
-  const y1 = yr.value[1]
-  const share = (pick: (y: number) => boolean) => {
-    const xs = tt.answers.filter((a, i) => a.camp && pick(years.value[i]))
-    return xs.length ? pct(xs.filter(a => a.camp === tt.camps[0].id).length / xs.length) : 0
-  }
-  return `「${tt.camps[0].label}」早年占 ${share(y => y <= y1 - 4)}%，近两年占 ${share(y => y >= y1 - 1)}%`
-})
-/** 时间幕里某一段（镜头 x 附近）的回答 */
-function span(x: number) {
-  const [y0, y1] = yr.value
-  const xOf = (y: number) => (y1 === y0 ? 0 : -5 + ((y - y0) / (y1 - y0)) * 10)
-  const xs = t.value.answers.filter((_, i) => Math.abs(xOf(years.value[i]) - x) < 3)
-  const ys = xs.map(a => year(a.created_at))
-  const inCamp = xs.filter(a => a.camp)
-  const c0 = t.value.camps[0]
-  return {
-    title: ys.length ? `${Math.min(...ys)}–${Math.max(...ys)}` : '—',
-    lines: [`${xs.length} 个回答`, ...(c0 && inCamp.length ? [`「${c0.label}」占 ${pct(inCamp.filter(a => a.camp === c0.id).length / inCamp.length)}%`] : [])],
-  }
-}
-
-// 卡片按内容分三类，样式各不相同，一眼分得清（规格 05 §4）：
-//   camp 派系：阵营色顶带 + 星球图标 + 三格读数；voice 观点：左侧立场色粗线 + 大引号；data 数据：虚线框、等宽读数
-type Kind = 'camp' | 'voice' | 'data'
-const KIND_LABEL: Record<Kind, string> = { camp: 'planet · 派系', voice: 'voice · 观点', data: 'readout · 数据' }
-interface Card { tag: string; title: string; color?: string; lines: string[]; meter?: number; kind?: Kind; metrics?: [string, string][] }
-interface Beat { ms: number; focus?: Focus; say?: string; card?: Card; voice?: string }
-interface Slide { label: string; title: string; stage: Stage; body: string; beats: Beat[] }
-const slides = computed<Slide[]>(() => {
-  const tt = t.value, s = tt.summary, cs = camps.value
-  const out: Slide[] = [{
-    label: 'verdict', body: 'meta', stage: { kind: 'verdict' }, title: s.one_liner || tt.question,
-    beats: [
-      { ms: props.arrive ? 4600 : 3600, say: props.arrive ? '到了。星按真正的看法重新聚团……先说结论。' : `我读完了 ${s.answer_count} 个回答。先说结论。` },
-      { ms: 2400 },
-      { ms: 2800, say: `${s.consensus_count} 条共识，${s.crux_count} 处真正的分歧。` },
-    ],
-  }]
-  if (tt.camps.length) out.push({
-    label: 'planets', body: 'planets', stage: { kind: 'planets' }, title: `${s.answer_count} 个回答，聚成 ${tt.camps.length} 颗星球`,
-    beats: [
-      { ms: 3200, say: '同一种看法的回答被引力拉到一起；星球越大，拿到的赞同越多。' },
-      ...cs.map((c, i) => ({
-        ms: 5600, focus: { kind: 'camp' as const, i }, say: `这颗是「${c.label}」。`, voice: c.top_answers[0],
-        card: { kind: 'camp' as const, tag: `planet-0${i + 1}`, title: c.label, color: CAMP_COLORS[i % 4],
-          metrics: [['answers', String(c.size)], ['share', pct(c.share) + '%'], ['赞同', campVotes(c.id)]] as [string, string][],
-          lines: c.signature.slice(0, 2).map(id => prop(id)?.text ?? id) },
-      })),
-      { ms: 2400, say: '两颗星球之间隔着的，就是分歧。' },
-    ],
-  })
-  const cp = consensusProp.value
-  if (cp && tt.camps.length) out.push({
-    label: 'common-ground', body: 'consensus', stage: { kind: 'consensus', prop: cp.id }, title: cp.text,
-    beats: [
-      { ms: 5200, focus: { kind: 'bridge' }, say: '这一条，两颗星球都认。', voice: tt.answers.filter(a => a.stances[cp.id] === 1).sort((a, b) => b.votes - a.votes)[0]?.id,
-        card: { kind: 'data' as const, tag: 'common ground', title: '两颗星球都认', lines: [`${cp.stated_by} 个回答表了态，亮着的是认同的`] } },
-      ...cs.map((c, i) => ({
-        ms: 3000, focus: { kind: 'camp' as const, i },
-        card: { kind: 'data' as const, tag: `planet-0${i + 1} · 认同率`, title: c.label, color: CAMP_COLORS[i % 4], meter: campRate(c.id),
-          lines: [`${campRate(c.id)}% 认同 · ${cp.by_camp[c.id]?.stated ?? 0} 人表态`] },
-      })),
-    ],
-  })
-  const cx = crux.value
-  if (cx) out.push({
-    label: 'fault-line', body: 'crux', stage: { kind: 'crux', prop: cx.proposition }, title: cx.question,
-    beats: [
-      { ms: 3600, focus: { kind: 'fault' }, say: '真正吵的在这里。绿的认同，红的不认同。',
-        card: { kind: 'data' as const, tag: 'fault line · 分歧类型', title: KIND_NAME[cx.kind] ?? '分歧', lines: [KIND_NOTE[cx.kind] ?? ''] } },
-      ...cx.sides.map(sd => {
-        const i = campIdx(sd.camp)
-        return {
-          ms: 6200, focus: i >= 0 ? { kind: 'camp' as const, i } : { kind: 'fault' as const }, voice: sd.answers[0],
-          card: { kind: 'voice' as const, tag: `「${tt.camps[i]?.label ?? ''}」的论证`, title: sd.stance === 'support' ? '认同' : '不认同',
-            color: sd.stance === 'support' ? '#3fb950' : '#f85149', lines: sd.argument ? [sd.argument] : [] },
-        }
-      }),
-    ],
-  })
-  out.push({
-    label: 'light-years', body: 'time', stage: { kind: 'time' }, title: timeTitle.value,
-    beats: [
-      { ms: 3000, say: '把星按年份排开：越靠左，光出发得越早。' },
-      { ms: 3800, focus: { kind: 'years', x: -3.4 }, card: { kind: 'data', tag: 'early light', ...span(-3.4) } },
-      { ms: 3800, focus: { kind: 'years', x: 3.4 }, card: { kind: 'data', tag: 'recent light', ...span(3.4) } },
-    ],
-  })
-  return out
-})
+// 演示的分页与分拍由透镜插件给出（规格 06 §6）；第一页是共用的答案卡
+const slides = computed<Slide[]>(() => deckSlides(t.value, { arrive: !!props.arrive }))
+// 答案卡里一句话对应的来源回答与统计
+const answerLines = computed(() => t.value.answer_card ?? [])
+const answerById = (id: string) => t.value.answers.find(a => a.id === id)
+const KIND_TAG: Record<string, string> = { consensus: '共识', majority: '多数', crux: '分歧', split: '两半' }
 const slide = computed(() => slides.value[idx.value])
 const lastBeat = computed(() => (slide.value?.beats.length ?? 1) - 1)
 const card = computed(() => (mode.value === 'deck' ? slide.value?.beats[beat.value]?.card ?? null : null))
@@ -602,17 +503,33 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 演示的文字栏：只有这一页的大字，翻页时才变 -->
-    <div v-if="mode === 'deck' && slide && !holdCopy" class="copy" :class="slide.body === 'meta' ? 'wide' : 'hudt'">
+    <div v-if="mode === 'deck' && slide && !holdCopy" class="copy" :class="slide.body === 'meta' || slide.body === 'answer' ? 'wide' : 'hudt'">
      <div :key="idx" class="cin">
       <div ref="readEl" class="read" :class="{ reading: held && heldOn === 'title' }" @pointermove="onCardMove($event, 'title')" @pointerleave="onCardLeave">
       <div class="mono lbl"><span class="num">{{ String(idx + 1).padStart(2, '0') }}</span><TypeText :text="slide.label" :cps="24" /></div>
       <OneLiner v-if="slide.body === 'meta' && verdictParts" class="vlead" size="lg" :text="t.summary.one_liner" typed :delay="200" />
-      <h2 v-else :class="{ long: slide.title.length > 34 }"><TypeText :text="slide.title" :cps="26" :max-ms="1800" :delay="200" /></h2>
-      <div v-if="slide.body === 'meta'" class="meta">
+      <h2 v-else :class="{ long: slide.title.length > 34, asked: slide.body === 'answer' }"><TypeText :text="slide.title" :cps="26" :max-ms="1800" :delay="200" /></h2>
+      <!-- 答案卡：一句一拍；每句标出依据的类型、多少人这么说，点来源星打开原回答 -->
+      <ol v-if="slide.body === 'answer'" class="answer">
+        <li v-for="(a, i) in answerLines" :key="a.basis" :class="['k-' + a.kind, { hid: beat < i + 1, cur: beat === i + 1 }]">
+          <span class="atag mono">{{ KIND_TAG[a.kind] ?? '' }}</span>
+          <div class="abody">
+            <p><TypeText :text="a.text" :run="beat >= i + 1" :cps="32" /></p>
+            <div class="astat mono">
+              <span class="abar" :title="`${a.support} 认同 · ${a.oppose} 反对`">
+                <i class="s" :style="{ width: (a.stated ? a.support / a.stated * 100 : 0) + '%' }" /><i class="o" :style="{ width: (a.stated ? a.oppose / a.stated * 100 : 0) + '%' }" />
+              </span>
+              <span>{{ a.stated }} 人表态 · {{ a.support }} 认同<template v-if="a.oppose"> · {{ a.oppose }} 反对</template></span>
+              <button v-for="id in a.answers" :key="id" class="src" :title="answerById(id)?.excerpt?.slice(0, 60)" @click="emit('answer', id)">✦ {{ answerById(id)?.author || '匿名用户' }}</button>
+            </div>
+          </div>
+        </li>
+      </ol>
+      <div v-if="slide.body === 'meta' || (slide.body === 'answer' && beat > answerLines.length)" class="meta">
         <div :class="{ hid: beat < 1 }"><b><TypeText :text="String(t.summary.answer_count)" :run="beat >= 1" :cps="6" /></b><span class="mono dim">answers</span></div>
         <div :class="{ hid: beat < 1 }"><b><TypeText :text="String(t.camps.length)" :run="beat >= 1" :cps="6" :delay="150" /></b><span class="mono dim">planets</span></div>
-        <div :class="{ hid: beat < 2 }"><b><TypeText :text="String(t.summary.consensus_count)" :run="beat >= 2" :cps="6" /></b><span class="mono dim">common ground</span></div>
-        <div :class="{ hid: beat < 2 }"><b><TypeText :text="String(t.summary.crux_count)" :run="beat >= 2" :cps="6" :delay="150" /></b><span class="mono dim">fault lines</span></div>
+        <div :class="{ hid: beat < 2 && slide.body === 'meta' }"><b><TypeText :text="String(t.summary.consensus_count)" :run="beat >= 2 || slide.body === 'answer'" :cps="6" /></b><span class="mono dim">common ground</span></div>
+        <div :class="{ hid: beat < 2 && slide.body === 'meta' }"><b><TypeText :text="String(t.summary.crux_count)" :run="beat >= 2 || slide.body === 'answer'" :cps="6" :delay="150" /></b><span class="mono dim">fault lines</span></div>
       </div>
       <ul v-else-if="slide.body === 'planets'" class="legend">
         <li v-for="(c, i) in camps" :key="c.id" :class="{ cur: beat === i + 1 }"><i :style="{ background: CAMP_COLORS[i % 4] }" />{{ c.label }}<span class="mono dim">{{ pct(c.share) }}%</span></li>
@@ -625,7 +542,7 @@ onBeforeUnmount(() => {
     </div>
 
     <ExploreSidebar v-else-if="mode === 'explore'" :topic="t" :lens="lens" :collapsed="collapsed" :full="reading"
-                    @toggle="toggleSide" @lens="setLens" @fly="i => scene?.flyTo({ camp: i })" @prop="id => emit('prop', id)" @read="emit('read')" />
+                    @toggle="toggleSide" @lens="setLens" @fly="i => scene?.flyTo({ camp: i })" @prop="id => emit('prop', id)" @answer="id => emit('answer', id)" @read="emit('read')" />
 
     <p v-if="failed3d" class="no3d mono dim">这台设备画不了星图，切到阅读视图看文字版。</p>
 
@@ -726,6 +643,22 @@ onBeforeUnmount(() => {
 h2 { font-size: clamp(24px, 2.4vw, 36px); line-height: 1.3; font-weight: 420; margin: 0; }
 h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .lede { color: var(--ink-2); font-size: 14px; line-height: 1.8; margin: 0; }
+.answer { list-style: none; margin: 6px 0 18px; padding: 0; display: flex; flex-direction: column; gap: 14px; max-width: 860px; }
+.answer li { display: grid; grid-template-columns: 52px 1fr; gap: 14px; align-items: start; transition: opacity .6s, filter .6s, transform .6s cubic-bezier(.16, 1, .3, 1); }
+.answer li.hid { opacity: 0; filter: blur(5px); transform: translateY(6px); }
+.answer li:not(.cur):not(.hid) { opacity: .62; }
+.answer li:hover { opacity: 1 !important; }
+.atag { --k: #3fb950; margin-top: 4px; font-size: 11px; letter-spacing: .1em; text-align: center; padding: 3px 0; color: var(--k);
+  border: 1px solid color-mix(in srgb, var(--k) 45%, transparent); background: color-mix(in srgb, var(--k) 10%, transparent); }
+.k-crux .atag, .k-split .atag { --k: #f0883e; }
+.k-majority .atag { --k: #56d4dd; }
+.abody p { margin: 0; font-size: clamp(17px, 1.7vw, 22px); line-height: 1.6; color: var(--ink); }
+.astat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; font-size: 11px; color: var(--ink-3); }
+.abar { display: inline-flex; width: 72px; height: 3px; background: rgba(230, 237, 243, .1); }
+.abar .s { background: #3fb950; } .abar .o { background: #f85149; }
+.src { all: unset; cursor: pointer; pointer-events: auto; color: var(--ink-2); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); font-weight: 450; }
 .meta { display: grid; grid-template-columns: repeat(2, 1fr); border-top: 1px solid var(--line); }
 .meta > div { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; transition: opacity .5s, filter .5s; }
 .meta > div.hid { opacity: 0; filter: blur(4px); }

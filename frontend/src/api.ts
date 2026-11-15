@@ -115,6 +115,18 @@ export interface Topic {
   partial?: boolean
   lens?: LensKey
   route?: RouteInfo
+  /** 答案卡（规格 06 §4.1）：每句绑定一条聚合结果；旧结果没有 */
+  answer_card?: AnswerSentence[]
+}
+
+export interface AnswerSentence {
+  text: string
+  basis: string                 // 命题 id
+  kind: 'consensus' | 'crux' | 'majority' | 'split'
+  stated: number
+  support: number
+  oppose: number
+  answers: string[]             // 来源回答 id
 }
 
 /** 未完成时接口只返回这几个字段 */

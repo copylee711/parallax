@@ -16,16 +16,17 @@ import type { Stage } from '../lib/starScene'
 import { shortVotes } from '../lib/rng'
 import OneLiner from './OneLiner.vue'
 import { lensOf } from '../lib/lens'
+import { lensPlugin } from '../lenses'
+import { CAMP_COLORS, KIND_NAME as KIND } from '../lenses/shared'
 
 const props = defineProps<{ topic: Topic; lens: string; collapsed: boolean; full?: boolean }>()
-const emit = defineEmits<{ lens: [s: Stage | null, key: string]; fly: [camp: number]; prop: [id: string]; read: []; toggle: [] }>()
+const emit = defineEmits<{ lens: [s: Stage | null, key: string]; fly: [camp: number]; prop: [id: string]; answer: [id: string]; read: []; toggle: [] }>()
 
-const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
-const KIND: Record<string, string> = { fact: '事实之争', value: '取舍不同', definition: '说法不同', prediction: '对未来的判断' }
-const ALL_TABS = [['planets', '星球'], ['common', '共识'], ['fault', '分歧'], ['time', '时间'], ['claims', '命题'], ['more', '更多']] as const
-type Tab = (typeof ALL_TABS)[number][0]
-const TABS = computed(() => ALL_TABS.filter(([k]) => props.full || k !== 'claims'))
-const tab = ref<Tab>('planets')
+// 栏目由透镜插件给出（规格 06 §6）；第三项为 true 的只在阅读视图出现
+const TABS = computed(() => lensPlugin(props.topic).tabs.filter(([, , fullOnly]) => props.full || !fullOnly))
+const tab = ref<string>(TABS.value[0]?.[0] ?? 'planets')
+const ANS_TAG: Record<string, string> = { consensus: '共识', majority: '多数', crux: '分歧', split: '两半' }
+const answerAuthor = (id: string) => t.value.answers.find(a => a.id === id)?.author || '匿名用户'
 // 阅读视图里整栏一起滚：标题和概要滚上去，栏目条停在悬浮页头下方
 const innerEl = ref<HTMLElement>()
 const tabsEl = ref<HTMLElement>()
@@ -65,7 +66,16 @@ function pick(key: string, s: Stage) {
       <header class="head">
         <div class="label">topic · {{ t.id }}<span v-if="lensOf(t.route)" class="lens" :style="{ color: lensOf(t.route)!.color }"> · lens {{ lensOf(t.route)!.name }}</span></div>
         <h1>{{ t.question }}</h1>
-        <OneLiner v-if="t.summary.one_liner" class="one" :text="t.summary.one_liner" />
+        <ol v-if="full && t.answer_card?.length" class="ans">
+          <li v-for="a in t.answer_card" :key="a.basis" :class="'k-' + a.kind">
+            <span class="mono at">{{ ANS_TAG[a.kind] }}</span>
+            <div><p>{{ a.text }}</p>
+              <span class="mono as">{{ a.stated }} 人表态 · {{ a.support }} 认同<template v-if="a.oppose"> · {{ a.oppose }} 反对</template>
+                <button v-for="id in a.answers" :key="id" class="src" @click="emit('answer', id)">✦ {{ answerAuthor(id) }}</button></span>
+            </div>
+          </li>
+        </ol>
+        <OneLiner v-else-if="t.summary.one_liner" class="one" :text="t.summary.one_liner" />
         <div class="nums mono">
           <span><b>{{ t.summary.answer_count }}</b> answers</span>
           <span><b>{{ t.camps.length }}</b> planets</span>
@@ -243,6 +253,16 @@ h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
 .chips .chip { font-size: 12px; }
 .btn.small { margin: 14px 10px; padding: 6px 12px; font-size: 13px; }
 
+/* 阅读视图开头的答案卡 */
+.ans { list-style: none; margin: 10px 0 4px; padding: 0; display: grid; gap: 10px; max-width: 52em; }
+.ans li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: start; }
+.ans .at { --k: #3fb950; font-size: 10.5px; text-align: center; padding: 2px 0; margin-top: 3px; color: var(--k); border: 1px solid color-mix(in srgb, var(--k) 45%, transparent); }
+.ans .k-crux .at, .ans .k-split .at { --k: #f0883e; }
+.ans .k-majority .at { --k: #56d4dd; }
+.ans p { margin: 0; font-size: 15.5px; line-height: 1.65; color: var(--ink); }
+.ans .as { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--ink-3); margin-top: 3px; }
+.ans .src { all: unset; cursor: pointer; color: var(--ink-2); }
+.ans .src:hover { color: var(--ink); text-decoration: underline; }
 /* 阅读视图：侧栏铺满整屏，内容居中成一栏宽版 */
 .side.full { width: 100%; background: rgba(10, 12, 16, .94); border-right: 0; }
 .full .inner { padding-top: 0; overflow-y: auto; overflow-x: hidden; height: 100%; }
