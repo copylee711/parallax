@@ -95,7 +95,14 @@ def main() -> None:
     def loss_func(outputs, labels, num_items_in_batch=None):
         logits = outputs["logits"]
         loss = F.cross_entropy(logits, labels, weight=weights.to(logits.device), reduction="sum")
-        return loss / (num_items_in_batch or labels.numel())
+        # 本批（含梯度累积）的样本总数。单卡时是一个数；Kaggle 双卡（DataParallel）时 transformers 把"总数 // 卡数"
+        # 复制成每张卡一份的张量 [n/2, n/2]，而这里拿到的 logits 已经汇总了两张卡，所以要加回总数
+        n = num_items_in_batch
+        if n is None:
+            n = labels.numel()
+        elif torch.is_tensor(n):
+            n = n.sum().to(logits.device)
+        return loss / n
 
     def metrics(p) -> dict:
         pred = p.predictions.argmax(-1)
