@@ -5,6 +5,8 @@
 import { computed, ref } from 'vue'
 import type { Topic } from '../api'
 import type { Stage } from '../lib/starScene'
+import { shortVotes } from '../lib/rng'
+import OneLiner from './OneLiner.vue'
 
 const props = defineProps<{ topic: Topic; lens: string; collapsed: boolean }>()
 const emit = defineEmits<{ lens: [s: Stage | null, key: string]; fly: [camp: number]; prop: [id: string]; read: []; toggle: [] }>()
@@ -22,6 +24,7 @@ const shown = computed(() => new Set([...t.value.consensus, ...t.value.cruxes.ma
 const others = computed(() => t.value.propositions.filter(p => !shown.value.has(p.id)))
 const campLabel = (id: string) => t.value.camps.find(c => c.id === id)?.label ?? id
 const campColor = (id: string) => CAMP_COLORS[Math.max(0, t.value.camps.findIndex(c => c.id === id)) % 4]
+const campVotes = (id: string) => shortVotes(t.value.answers.filter(a => a.camp === id).reduce((s, a) => s + a.votes, 0))
 const dust = computed(() => t.value.answers.filter(a => !a.camp).length)
 const bands = computed(() => t.value.timeline?.bands ?? [])
 const preds = computed(() => t.value.timeline?.predictions ?? [])
@@ -41,7 +44,7 @@ function pick(key: string, s: Stage) {
       <header class="head">
         <div class="label">topic · {{ t.id }}</div>
         <h1>{{ t.question }}</h1>
-        <p v-if="t.summary.one_liner" class="one">{{ t.summary.one_liner }}</p>
+        <OneLiner v-if="t.summary.one_liner" class="one" :text="t.summary.one_liner" />
         <div class="nums mono">
           <span><b>{{ t.summary.answer_count }}</b> answers</span>
           <span><b>{{ t.camps.length }}</b> planets</span>
@@ -60,10 +63,11 @@ function pick(key: string, s: Stage) {
         <template v-if="tab === 'planets'">
           <button v-for="(c, i) in t.camps" :key="c.id" class="item" @click="emit('fly', i)">
             <span class="row1"><i class="dot" :style="{ background: CAMP_COLORS[i % 4] }" /><b>{{ c.label }}</b>
-              <span class="mono dim">{{ c.size }} · {{ pct(c.share) }}%</span><span class="go mono">fly →</span></span>
+              <span class="mono dim">{{ c.size }} · {{ pct(c.share) }}% · {{ campVotes(c.id) }} 赞同</span><span class="go mono">fly →</span></span>
             <span v-for="id in c.signature.slice(0, 3)" :key="id" class="sig">{{ byId[id]?.text ?? id }}</span>
           </button>
           <p v-if="!t.camps.length" class="note">回答之间的立场没有形成稳定的分组。</p>
+          <p v-if="t.camps.length" class="note">星球越大，这一方的回答获得的赞同越多。</p>
           <p v-if="dust" class="note mono">{{ dust }} 个回答没归入任何一方，画成暗灰色的星尘。</p>
           <p v-if="t.camp_strength === 'weak' && t.camps.length" class="note">两拨人的界线不算分明，阵营只是"倾向"。</p>
         </template>
@@ -145,7 +149,7 @@ function pick(key: string, s: Stage) {
 .inner { display: flex; flex-direction: column; min-width: 0; width: 100%; padding-top: 66px; }
 .head { padding: 0 20px 14px; border-bottom: 1px solid var(--line); }
 h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
-.one { font-size: 13px; color: var(--ink-2); line-height: 1.65; margin: 0 0 10px; }
+.one { margin: 4px 0 12px; }
 .nums { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--ink-3); }
 .nums b { color: var(--ink); font-weight: 500; font-size: 13px; }
 .tabs { display: flex; border-bottom: 1px solid var(--line); }

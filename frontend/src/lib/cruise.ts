@@ -2,7 +2,8 @@
 // 两侧掠过大行星，四周是高速星流。每检索一个时间片，前方迎来那个年份的行星；每读到一个回答，
 // 一颗光点从前方飞来被飞船收下。检索结束后速度降到零、全部淡出，镜头回到星云图。
 import * as THREE from 'three'
-import { FRAG, rand, VERT } from './starScene'
+import { rand } from './rng'
+import { FRAG, VERT } from './starScene'
 
 const STREAKS = 420
 const MOTES = 48

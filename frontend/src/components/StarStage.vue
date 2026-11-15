@@ -9,9 +9,12 @@ import type { Answer, Topic } from '../api'
 import type { Focus, Hover, Stage, StarScene } from '../lib/starScene'
 import ExploreSidebar from './ExploreSidebar.vue'
 import KanshanBuddy from './KanshanBuddy.vue'
+import OneLiner from './OneLiner.vue'
 import TypeText from './TypeText.vue'
+import { shortVotes } from '../lib/rng'
+import { splitVerdict } from '../lib/verdict'
 
-const props = defineProps<{ topic: Topic }>()
+const props = defineProps<{ topic: Topic; arrive?: boolean }>()
 const emit = defineEmits<{ answer: [id: string]; prop: [id: string]; read: [] }>()
 
 const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
@@ -38,6 +41,9 @@ const beat = ref(0)
 const playing = ref(!reduced)
 const failed3d = ref(false)
 const line = ref('')
+// 刚从分析中切过来：先让星按阵营重新聚团，结论文字晚一点再浮上来
+const holdCopy = ref(!!props.arrive)
+if (props.arrive) setTimeout(() => { holdCopy.value = false }, 2400)
 const collapsed = ref(narrow())   // 窄屏上侧栏是底部抽屉，默认收起
 const lens = ref('')
 const zoom = ref(0)
@@ -55,6 +61,8 @@ const year = (s: number) => new Date(s * 1000).getFullYear()
 const consensusProp = computed(() => t.value.consensus.map(prop).filter(p => p).sort((a, b) => b!.stated_by - a!.stated_by)[0])
 const crux = computed(() => t.value.cruxes[0])
 const camps = computed(() => t.value.camps.slice(0, 4))
+const campVotes = (id: string) => shortVotes(t.value.answers.filter(a => a.camp === id).reduce((s, a) => s + a.votes, 0))
+const verdictParts = computed(() => splitVerdict(t.value.summary.one_liner))
 function campRate(campId: string) { return pct(consensusProp.value?.by_camp[campId]?.support ?? 0) }
 
 const years = computed(() => t.value.answers.map(a => year(a.created_at)))
@@ -91,7 +99,7 @@ const slides = computed<Slide[]>(() => {
   const out: Slide[] = [{
     label: 'verdict', body: 'meta', stage: { kind: 'verdict' }, title: s.one_liner || tt.question,
     beats: [
-      { ms: 3600, say: `我读完了 ${s.answer_count} 个回答。先说结论。` },
+      { ms: props.arrive ? 4600 : 3600, say: props.arrive ? '到了。星按真正的看法重新聚团……先说结论。' : `我读完了 ${s.answer_count} 个回答。先说结论。` },
       { ms: 2400 },
       { ms: 2800, say: `${s.consensus_count} 条共识，${s.crux_count} 处真正的分歧。` },
     ],
@@ -99,10 +107,10 @@ const slides = computed<Slide[]>(() => {
   if (tt.camps.length) out.push({
     label: 'planets', body: 'planets', stage: { kind: 'planets' }, title: `${s.answer_count} 个回答，聚成 ${tt.camps.length} 颗星球`,
     beats: [
-      { ms: 2800, say: '同一种看法的回答，会被引力拉到一起。' },
+      { ms: 3200, say: '同一种看法的回答被引力拉到一起；星球越大，拿到的赞同越多。' },
       ...cs.map((c, i) => ({
         ms: 5600, focus: { kind: 'camp' as const, i }, say: `这颗是「${c.label}」。`, voice: c.top_answers[0],
-        card: { tag: `planet-0${i + 1} · ${c.size} answers · ${pct(c.share)}%`, title: c.label, color: CAMP_COLORS[i % 4],
+        card: { tag: `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`, title: c.label, color: CAMP_COLORS[i % 4],
           lines: c.signature.slice(0, 2).map(id => prop(id)?.text ?? id) },
       })),
       { ms: 2400, say: '两颗星球之间隔着的，就是分歧。' },
@@ -176,6 +184,7 @@ function goTo(i: number, manual = true) {
   idx.value = Math.max(0, Math.min(slides.value.length - 1, i))
   beat.value = 0
   scene?.setStage(slides.value[idx.value].stage)
+  syncInset()
   runBeat()
 }
 function next() {
@@ -231,7 +240,7 @@ function reset() { scene?.flyTo('overview') }
 function syncInset() {
   if (!scene) return
   if (narrow()) return scene.setInset(0, mode.value === 'deck' ? 0.16 : 0)
-  if (mode.value === 'deck') scene.setInset(Math.min(400, innerWidth * 0.34))
+  if (mode.value === 'deck') scene.setInset(0)
   else scene.setInset(collapsed.value ? 40 : 340)
 }
 function toggleSide() { collapsed.value = !collapsed.value; syncInset() }
@@ -281,7 +290,7 @@ function frame() {
   labels.value = showLabels
     ? t.value.camps.map((c, i) => {
       const p = scene!.project(scene!.centers[i].clone().setY(1.9))
-      return { x: p.x, y: p.y, text: c.label, sub: `planet-0${i + 1} · ${c.size} answers`, color: CAMP_COLORS[i % 4] }
+      return { x: p.x, y: p.y, text: c.label, sub: `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`, color: CAMP_COLORS[i % 4] }
     })
     : []
   if (k === 'time') {
@@ -294,7 +303,7 @@ function frame() {
 }
 
 /** 卡片挨着目标放：右边放得下就放右边，否则放左边；上下不出画面 */
-const insetPx = computed(() => (narrow() ? 0 : mode.value === 'deck' ? Math.min(400, W.value * 0.34) : collapsed.value ? 40 : 340))
+const insetPx = computed(() => (narrow() || mode.value === 'deck' ? 0 : collapsed.value ? 40 : 340))
 function place(x: number, y: number, r: number, w = 300, h = 210) {
   const right = x + r + 28 + w < W.value - 150
   const left = right ? x + r + 28 : Math.max(insetPx.value + 12, x - r - 28 - w)
@@ -348,7 +357,8 @@ onMounted(async () => {
     const { StarScene } = await import('../lib/starScene')
     await nextTick()
     if (!canvas.value) return
-    scene = new StarScene(canvas.value, t.value)
+    scene = new StarScene(canvas.value, t.value, props.arrive)
+    scene.onShipArrive = () => say('到了。再点一下这颗星，读它的原话。', 5000)
     scene.onHover = h => { hover.value = h }
     scene.onPick = onPick
     scene.onWheelIdle = deckWheel
@@ -404,7 +414,7 @@ onBeforeUnmount(() => {
 
     <!-- 探索：靠近就出卡片 -->
     <div v-if="planetCard" :key="'p' + planetCard.c.i" class="hud auto" :style="{ ...planetCard.style, '--c': CAMP_COLORS[planetCard.c.i % 4] }">
-      <div class="tag mono">planet-0{{ planetCard.c.i + 1 }} · {{ planetCard.camp.size }} answers · {{ pct(planetCard.camp.share) }}%</div>
+      <div class="tag mono">planet-0{{ planetCard.c.i + 1 }} · {{ planetCard.camp.size }} answers · {{ pct(planetCard.camp.share) }}% · {{ campVotes(planetCard.camp.id) }} 赞同</div>
       <div class="ht"><TypeText :text="planetCard.camp.label" :cps="22" /></div>
       <ul class="sigs"><li v-for="id in planetCard.camp.signature.slice(0, 3)" :key="id">{{ prop(id)?.text ?? id }}</li></ul>
       <div v-if="planetCard.top" class="top">
@@ -434,9 +444,11 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 演示的文字栏：只有这一页的大字，翻页时才变 -->
-    <div v-if="mode === 'deck' && slide" :key="idx" class="copy">
+    <div v-if="mode === 'deck' && slide && !holdCopy" class="copy" :class="slide.body === 'meta' ? 'wide' : 'hudt'">
+     <div :key="idx" class="cin">
       <div class="mono lbl"><span class="num">{{ String(idx + 1).padStart(2, '0') }}</span><TypeText :text="slide.label" :cps="24" /></div>
-      <h2 :class="{ long: slide.title.length > 34 }"><TypeText :text="slide.title" :cps="26" :max-ms="1800" :delay="200" /></h2>
+      <OneLiner v-if="slide.body === 'meta' && verdictParts" class="vlead" size="lg" :text="t.summary.one_liner" typed :delay="200" />
+      <h2 v-else :class="{ long: slide.title.length > 34 }"><TypeText :text="slide.title" :cps="26" :max-ms="1800" :delay="200" /></h2>
       <div v-if="slide.body === 'meta'" class="meta">
         <div :class="{ hid: beat < 1 }"><b><TypeText :text="String(t.summary.answer_count)" :run="beat >= 1" :cps="6" /></b><span class="mono dim">answers</span></div>
         <div :class="{ hid: beat < 1 }"><b><TypeText :text="String(t.camps.length)" :run="beat >= 1" :cps="6" :delay="150" /></b><span class="mono dim">planets</span></div>
@@ -449,6 +461,7 @@ onBeforeUnmount(() => {
       <div v-else-if="slide.body === 'crux' && crux" class="mono dim">{{ KIND_NAME[crux.kind] ?? '' }} · {{ crux.sides.length }} sides</div>
       <p v-else-if="slide.body === 'time'" class="lede">每颗星按回答发出的年份排开。<template v-if="t.camps.length >= 2">上面一行是「{{ t.camps[0].label }}」，下面一行是「{{ t.camps[1].label }}」。</template></p>
       <button class="skip mono" @click="explore">skip → explore</button>
+     </div>
     </div>
 
     <ExploreSidebar v-else-if="mode === 'explore'" :topic="t" :lens="lens" :collapsed="collapsed"
@@ -494,9 +507,22 @@ onBeforeUnmount(() => {
 .dim { color: var(--ink-3); }
 
 /* 演示文字栏 */
-.copy { position: absolute; left: 0; top: 0; bottom: 56px; width: min(400px, 34vw); padding: 84px 32px 28px; z-index: 2;
-  display: flex; flex-direction: column; gap: 18px; border-right: 1px solid var(--line);
-  background: linear-gradient(90deg, rgba(10, 12, 16, .9) 60%, rgba(10, 12, 16, .35)); animation: in .6s ease-out both; }
+.copy { position: absolute; left: 0; top: 0; bottom: 56px; width: min(560px, 44vw); z-index: 2; animation: in .6s ease-out both;
+  transition: width .9s cubic-bezier(.65, 0, .35, 1), bottom .9s cubic-bezier(.65, 0, .35, 1), background .9s; pointer-events: none; }
+.copy button { pointer-events: auto; }
+/* 其余页：标题是星图左上角的一块 HUD，不占侧栏 */
+.copy.hudt { bottom: 45%; background: radial-gradient(ellipse 100% 100% at 0 0, rgba(10, 12, 16, .88) 30%, rgba(10, 12, 16, 0) 72%); }
+.hudt .cin { padding: 76px 32px 20px; gap: 14px; }
+.hudt h2 { text-shadow: 0 2px 20px #0a0c10; }
+.hudt .skip { display: none; }
+.hudt .legend { max-width: 340px; }
+.cin { height: 100%; padding: 84px 32px 28px; display: flex; flex-direction: column; gap: 18px; animation: in .6s ease-out both; }
+/* 结论页：只有文字在变，文字栏展开成整屏，星图压暗在后面 */
+.copy.wide { width: 100%; pointer-events: auto; background: radial-gradient(ellipse 80% 90% at 35% 50%, rgba(10, 12, 16, .9), rgba(10, 12, 16, .55)); }
+.wide .cin { max-width: 1040px; margin: 0 auto; justify-content: center; padding: 84px 48px 40px; gap: 28px; }
+.wide .meta { grid-template-columns: repeat(4, 1fr); max-width: 760px; }
+.wide .meta b { font-size: clamp(28px, 3vw, 40px); }
+.wide .skip { margin-top: 0; }
 @keyframes in { from { opacity: 0; } }
 .lbl { color: var(--ink-3); }
 .lbl .num { color: var(--ink); margin-right: 10px; }
@@ -611,8 +637,12 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 @media (max-width: 760px) {
   .stage { min-height: 600px; }
   .scene { height: calc(100% - 48px); }
-  .copy { width: 100%; top: auto; bottom: 48px; max-height: 50%; padding: 16px; border-right: 0; gap: 10px;
+  .copy, .copy.wide { width: 100%; top: auto; bottom: 48px; max-height: 50%; border-right: 0;
     background: linear-gradient(0deg, rgba(10, 12, 16, .96) 80%, transparent); }
+  .copy.wide { max-height: none; top: 0; }
+  .cin, .wide .cin { padding: 16px; gap: 10px; }
+  .wide .cin { padding-top: 70px; }
+  .wide .meta { grid-template-columns: repeat(2, 1fr); }
   h2, h2.long { font-size: 20px; }
   .meta b { font-size: 22px; }
   .hud { width: min(300px, calc(100vw - 24px)); left: 12px !important; top: 64px !important; }

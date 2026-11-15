@@ -5,8 +5,10 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Cruise } from './cruise'
-import { buildKanshan } from './kanshan'
-import { FRAG, gauss, rand, VERT } from './starScene'
+import type { KanshanParts } from './kanshan'
+import { gauss, rand, voyageCluster } from './rng'
+import { buildSaucer } from './ship'
+import { FRAG, VERT } from './starScene'
 
 export const BAND_KEYS = ['2012-2015', '2016-2018', '2019-2020', '2021-2022', '2023-2024', 'recent']
 export type Phase = 'rewrite' | 'retrieve' | 'claims' | 'props' | 'stance' | 'camps' | 'failed'
@@ -73,7 +75,7 @@ export class Voyage {
 
   // 飞船、航迹、航线
   private ship = new THREE.Group()
-  private pilot = buildKanshan()
+  private pilot!: KanshanParts
   private trail: THREE.Line
   private trailPos = new Float32Array(TRAIL * 3)
   private trailCol = new Float32Array(TRAIL * 3)
@@ -171,30 +173,11 @@ export class Voyage {
     this.renderer.setAnimationLoop(() => this.tick())
   }
 
-  /** 飞船：一只扁碟，玻璃罩里坐着刘看山；底部一圈舷灯。只用黑白灰 */
+  /** 飞船（lib/ship.ts） */
   private buildShip() {
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.45, metalness: 0.6 })
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xd0d7de, roughness: 0.35, metalness: 0.4 })
-    const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 16), hullMat)
-    hull.scale.set(1, 0.22, 1)
-    this.ship.add(hull)
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 10, 64), rimMat)
-    rim.rotation.x = Math.PI / 2
-    this.ship.add(rim)
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2
-      const light = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: 0xf0f6fc }))
-      light.position.set(Math.cos(a) * 0.82, -0.12, Math.sin(a) * 0.82)
-      this.ship.add(light)
-    }
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.62, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2),
-      new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transmission: 0.9, thickness: 0.1, transparent: true, opacity: 0.35 }))
-    dome.position.y = 0.12
-    this.ship.add(dome)
-    const pilot = this.pilot.root
-    pilot.scale.setScalar(0.42)
-    pilot.position.set(0, 0.36, 0)
-    this.ship.add(pilot)
+    const s = buildSaucer()
+    this.pilot = s.pilot
+    this.ship.add(s.group)
     this.ship.scale.setScalar(0.55)
   }
 
@@ -211,7 +194,7 @@ export class Voyage {
     const r = rand(id)
     const p = this.bandCenter(b).add(new THREE.Vector3((r() - 0.5) * 1.9, gauss(r) * 0.8, gauss(r) * 0.9))
     this.ids.push(id); this.index.set(id, i); this.home.push(p)
-    this.cluster.push(new THREE.Vector3((r() < 0.5 ? -3 : 3) + gauss(r) * 0.75, gauss(r) * 0.6, gauss(r) * 0.75))
+    this.cluster.push(new THREE.Vector3(...voyageCluster(id)))
     p.toArray(this.sPos, i * 3)
     new THREE.Color('#e6edf3').toArray(this.sCol, i * 3)
     this.sAlpha[i] = 0; this.sAlphaT[i] = 0.5

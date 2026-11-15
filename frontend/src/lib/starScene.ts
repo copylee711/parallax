@@ -3,7 +3,11 @@
 // 幕里还可以再"聚焦"（focus）：镜头推近某颗行星、光桥、断层或某段年份，其余的星暗下去（规格 05 §4）。
 // 探索模式（setExplore）：滚轮朝鼠标所指处缩放，拖动旋转，点星飞过去；peek() 报告镜头已经靠近了哪颗行星、哪颗星。
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { Answer, Topic } from '../api'
+import type { KanshanParts } from './kanshan'
+import { gauss, planetRadii, rand, voyageCluster } from './rng'
+import { buildSaucer } from './ship'
 
 export type Stage =
   | { kind: 'verdict' }
@@ -26,18 +30,7 @@ const OPP = new THREE.Color('#f85149')
 const DUST = new THREE.Color('#8b949e')
 const WHITE = new THREE.Color('#f0f6fc')
 
-export function rand(seed: string) {
-  let h = 2166136261
-  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619)
-  return () => {
-    h = Math.imul(h ^ (h >>> 15), 2246822507)
-    h = Math.imul(h ^ (h >>> 13), 3266489909)
-    return ((h ^= h >>> 16) >>> 0) / 4294967296
-  }
-}
-export function gauss(r: () => number) {
-  return Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(2 * Math.PI * r())
-}
+export { gauss, rand } from './rng'
 
 export const VERT = `
 attribute float size; attribute float alpha; attribute vec3 tint;
@@ -102,6 +95,13 @@ export class StarScene {
   private exploring = false
   private pinned = -1
   onWheelIdle: (dy: number) => void = () => {}
+  // 探索时刘看山的飞船：平时停在镜头焦点旁边，点星时先飞过去
+  private ship = new THREE.Group()
+  private pilot!: KanshanParts
+  private shipVel = new THREE.Vector3()
+  private arrive = false
+  onShipArrive: () => void = () => {}
+  private shipAt = -1
   private camT = { ...this.cam }
   private fade = { orbit: 0, bridge: 0, fault: 0 }
   private fadeT = { ...this.fade }
@@ -118,13 +118,20 @@ export class StarScene {
 
   private canvas: HTMLCanvasElement
 
-  constructor(canvas: HTMLCanvasElement, topic: Topic) {
+  /** arrive：刚从分析中切过来。镜头和星的位置接着巡星最后一帧，然后星再按真实阵营重新聚团 */
+  constructor(canvas: HTMLCanvasElement, topic: Topic, arrive = false) {
     this.canvas = canvas
     this.answers = topic.answers
     this.n = this.answers.length
     this.campIndex = new Map(topic.camps.map((c, i) => [c.id, i]))
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    this.arrive = arrive
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    const key = new THREE.DirectionalLight(0xffffff, 1.2)
+    key.position.set(3, 5, 6)
+    this.scene.add(key)
 
     // 行星中心：两个阵营左右各一，多于两个绕成一圈
     const k = topic.camps.length
@@ -132,7 +139,8 @@ export class StarScene {
       if (k <= 2) this.centers.push(new THREE.Vector3(k === 1 ? 0 : i === 0 ? -2.8 : 2.8, 0, 0))
       else { const a = (i / k) * Math.PI * 2; this.centers.push(new THREE.Vector3(Math.cos(a) * 3.6, 0, Math.sin(a) * 3.6)) }
     })
-    const radius = topic.camps.map(c => 0.55 + 0.16 * Math.sqrt(c.size))
+    // 星球的大小反映声量：这一方回答获得的赞同总数
+    const radius = planetRadii(topic.camps, topic.answers)
     this.radius = radius
 
     for (const a of this.answers) this.years.push(new Date(a.created_at * 1000).getFullYear())
@@ -165,6 +173,7 @@ export class StarScene {
       this.size[i] = this.sizeT[i] = this.baseSize(a)
     })
     this.pos.set(this.planetPos)
+    if (arrive) this.answers.forEach((a, i) => { this.pos.set(voyageCluster(a.id), i * 3) })
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3))
     this.geo.setAttribute('tint', new THREE.BufferAttribute(this.col, 3))
     this.geo.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1))
@@ -210,8 +219,22 @@ export class StarScene {
       new THREE.LineBasicMaterial({ color: 0xf0f6fc, transparent: true, opacity: 0 }))
     this.scene.add(this.fault)
 
+    const s0 = buildSaucer()
+    this.pilot = s0.pilot
+    this.ship.add(s0.group)
+    this.ship.scale.setScalar(0.13)
+    this.ship.visible = false
+    this.scene.add(this.ship)
+
     this.setStage({ kind: 'verdict' })
     this.alpha.set(this.alphaT); this.col.set(this.colT); this.cam = { ...this.camT }
+    if (arrive) {
+      // 巡星分阵营时的机位：(0, 2.6, 15.5) 看向 (0, 0.6, 0)，星是白色、偏大
+      this.cam = { theta: 0, phi: Math.acos(2 / Math.hypot(2, 15.5)), dist: Math.hypot(2, 15.5), tx: 0, ty: 0.6, tz: 0 }
+      this.camera.fov = 40
+      this.col.fill(0.9); this.alpha.fill(1)
+      for (let i = 0; i < this.n; i++) this.size[i] = 330
+    }
 
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(canvas)
@@ -338,6 +361,8 @@ export class StarScene {
   setExplore(on: boolean) {
     this.exploring = on
     this.pinned = -1
+    if (on && !this.ship.visible) { this.ship.visible = true; this.ship.position.set(this.camT.tx + 2, this.camT.ty + 1.2, this.camT.tz + 1.5) }
+    if (!on) this.ship.visible = false
     if (!on) this.canvas.style.cursor = ''
   }
 
@@ -537,10 +562,12 @@ export class StarScene {
     }
     ;(this.fault.material as THREE.LineBasicMaterial).opacity = this.fade.fault * (0.75 + 0.25 * Math.sin(t * 3))
 
-    if (this.inset < 0) { this.inset = this.insetT; this.lift = this.liftT; this.applyOffset() }
+    if (this.inset < 0) { this.inset = this.arrive ? 0 : this.insetT; this.lift = this.liftT; this.applyOffset() }
     else if (Math.abs(this.insetT - this.inset) > 0.5 || Math.abs(this.liftT - this.lift) > 0.001) {
       this.inset += (this.insetT - this.inset) * 0.1; this.lift += (this.liftT - this.lift) * 0.1; this.applyOffset()
     }
+    if (this.camera.fov !== 42) { this.camera.fov += (42 - this.camera.fov) * 0.03; if (Math.abs(42 - this.camera.fov) < 0.01) this.camera.fov = 42; this.camera.updateProjectionMatrix() }
+    if (this.ship.visible) this.flyShip(t)
     for (const key of ['theta', 'phi', 'dist', 'tx', 'ty', 'tz'] as const) this.cam[key] += (this.camT[key] - this.cam[key]) * 0.045
     if (this.stage.kind === 'verdict' && !this.focusNow) this.camT.theta += 0.0012
     const { theta, phi, tx, ty, tz } = this.cam
@@ -571,6 +598,32 @@ export class StarScene {
     }
     this.renderer.render(this.scene, this.camera)
   }
+
+  /** 飞船：平时停在镜头焦点右上方一点；有被点的星时飞过去，停在星的上方，刘看山挥手 */
+  private flyShip(t: number) {
+    const dt = 1 / 60
+    let goal: THREE.Vector3
+    if (this.pinned >= 0) goal = new THREE.Vector3().fromArray(this.pos, this.pinned * 3).applyMatrix4(this.points.matrixWorld).add(new THREE.Vector3(0, 0.2, 0))
+    else { const k = this.cam.dist / 7; goal = new THREE.Vector3(this.cam.tx + 0.9 * k, this.cam.ty + 0.55 * k, this.cam.tz + 0.6 * k) }
+    const d = goal.clone().sub(this.ship.position)
+    const dist = d.length()
+    const desired = d.normalize().multiplyScalar(Math.min(6, dist * 3))
+    this.shipVel.lerp(desired, dist < 0.6 ? 0.25 : 0.08)
+    this.ship.position.addScaledVector(this.shipVel, dt)
+    this.ship.position.y += Math.sin(t * 2.2) * 0.0008
+    const yaw = Math.atan2(this.shipVel.x, this.shipVel.z)
+    if (this.shipVel.lengthSq() > 0.01) { let dy = yaw - this.ship.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.ship.rotation.y += dy * 0.08 }
+    this.ship.rotation.z += (-this.shipVel.x * 0.08 - this.ship.rotation.z) * 0.1
+    const arrived = this.pinned >= 0 && dist < 0.05
+    if (arrived && this.shipAt !== this.pinned) { this.shipAt = this.pinned; this.onShipArrive() }
+    if (this.pinned < 0) this.shipAt = -1
+    const k = this.pilot
+    k.armR.rotation.z += ((arrived ? 2.3 + Math.sin(t * 14) * 0.3 : 0.1) - k.armR.rotation.z) * 0.2
+    k.body.position.y = Math.sin(t * 3) * 0.02
+  }
+
+  /** 飞船是否已经停在被点的那颗星旁边 */
+  get shipDocked() { return this.pinned >= 0 && this.shipAt === this.pinned }
 
   dispose() {
     this.renderer.setAnimationLoop(null)

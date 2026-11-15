@@ -10,12 +10,13 @@ import CoverageCurve from './CoverageCurve.vue'
 import CruxCard from './CruxCard.vue'
 import ListView from './ListView.vue'
 import SideDrawer from './SideDrawer.vue'
+import OneLiner from './OneLiner.vue'
 import TimeSection from './TimeSection.vue'
 import { saveView, savedView, ui } from '../lib/ui'
 
 const StarStage = defineAsyncComponent(() => import('./StarStage.vue'))
 
-const props = defineProps<{ topic: Topic }>()
+const props = defineProps<{ topic: Topic; arrive?: boolean }>()
 
 const selected = ref<string | null>(null)
 const selectedAnswer = ref<string | null>(null)
@@ -57,7 +58,7 @@ const strengthNote = computed(() => (t.value.camp_strength === 'weak' && split.v
   </div>
 
   <div v-if="view === 'map'" class="map">
-    <StarStage :topic="t" @answer="selectAnswer" @prop="selectProp" @read="view = 'read'" />
+    <StarStage :topic="t" :arrive="arrive" @answer="selectAnswer" @prop="selectProp" @read="view = 'read'" />
     <p class="credit mono">数据来自知乎开放平台 · 内容由 AI 分析，可能有误</p>
     <SideDrawer v-if="selected || selectedAnswer" :topic="t" :prop="selected" :answer="selectedAnswer"
                 @close="closeDrawer" @select="selectProp" @answer="selectAnswer" />
@@ -67,7 +68,7 @@ const strengthNote = computed(() => (t.value.camp_strength === 'weak' && split.v
     <header class="head">
       <div class="label">topic · {{ t.id }}</div>
       <h1>{{ t.question }}</h1>
-      <p v-if="t.summary.one_liner" class="one">{{ t.summary.one_liner }}</p>
+      <div v-if="t.summary.one_liner" class="one"><OneLiner size="md" :text="t.summary.one_liner" /></div>
       <div class="nums">
         <span><b>{{ t.summary.answer_count }}</b><i class="label">answers</i></span>
         <span><b>{{ t.summary.consensus_count }}</b><i class="label">common ground</i></span>

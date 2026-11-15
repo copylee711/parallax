@@ -15,6 +15,8 @@ const topic = ref<Topic | TopicStub | null>(null)
 const notFound = ref<string | null>(null)
 const failed = ref<{ message: string } | null>(null)
 const connected = ref(true)
+// 这一页是看着分析跑完的：结果星图接着巡星最后一帧往下演（规格 05 §6）
+const sawLive = ref(false)
 const live = reactive(emptyLive())
 let close: (() => void) | null = null
 const replaying = new URLSearchParams(location.search).has('replay')
@@ -31,6 +33,7 @@ async function replay(full: Topic) {
     if (type && data) events.push({ type, data: JSON.parse(data) })
   }
   topic.value = { id: full.id, question: full.question, status: 'running' }
+  sawLive.value = true
   let cancelled = false
   close = () => { cancelled = true }
   for (const e of events) {
@@ -62,9 +65,11 @@ async function load() {
   failed.value = null
   notFound.value = null
   topic.value = null
+  sawLive.value = false
   const t = await refresh()
   if (t && replaying && isFull(t) && t.status === 'done') { replay(t); return }
   if (!t || t.status === 'done' || t.status === 'failed') return
+  sawLive.value = true
   close = openStream(props.id, {
     onConnection: ok => { connected.value = ok },
     onEvent: (type, d) => {
@@ -87,7 +92,7 @@ onBeforeUnmount(() => close?.())
       <a class="btn" href="/">回首页</a>
     </div>
     <p v-else-if="!topic" class="loading label">loading…</p>
-    <ResultView v-else-if="isFull(topic)" :topic="topic" />
+    <ResultView v-else-if="isFull(topic)" :topic="topic" :arrive="sawLive" />
     <AnalyzingView v-else :question="topic.question" :live="live" :connected="connected" :failed="failed" />
   </div>
 </template>

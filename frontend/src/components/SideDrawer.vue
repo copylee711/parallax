@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // 右侧抽屉：命题详情（各阵营支持率 + 支持/反对的代表回答，分页）或单个回答详情（对各命题的立场）。
+// 样式是星图里 HUD 卡片的放大版：深色玻璃、细线、等宽小标题，标题打字吐出（规格 05 §4）。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Answer, Proposition, Topic } from '../api'
 import { pct, TYPE_LABEL } from '../api'
 import { campRate, orderedCamps } from '../lib/geo'
 import AnswerCard from './AnswerCard.vue'
+import TypeText from './TypeText.vue'
 
 const props = defineProps<{ topic: Topic; prop: string | null; answer: string | null }>()
 const emit = defineEmits<{ close: []; select: [id: string]; answer: [id: string] }>()
@@ -44,12 +46,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <aside class="drawer" aria-live="polite">
+  <aside :key="(prop ?? '') + (answer ?? '')" class="drawer" aria-live="polite">
+    <i class="c tl" /><i class="c bl" />
+    <div class="sig mono"><i />{{ p ? 'signal · proposition' : 'signal · answer' }}</div>
     <button class="close" aria-label="关闭" @click="emit('close')">×</button>
 
     <template v-if="p">
       <div class="tag sans">{{ kind }} · {{ TYPE_LABEL[p.type] }}</div>
-      <h2>{{ p.text }}</h2>
+      <h2><TypeText :text="p.text" :cps="30" /></h2>
       <p class="sans small muted">{{ p.stated_by }} 个回答表了态：{{ p.support }} 个支持，{{ p.oppose }} 个反对。</p>
       <table v-if="camps.length >= 2" class="rates sans">
         <tbody>
@@ -79,7 +83,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
     <template v-else-if="a">
       <div class="tag sans">一个回答<template v-if="campName(a.camp)"> · 属于「{{ campName(a.camp) }}」</template></div>
-      <h2 class="atitle">{{ a.title.replace(/ - 知乎$/, '') }}</h2>
+      <h2 class="atitle"><TypeText :text="a.title.replace(/ - 知乎$/, '')" :cps="34" /></h2>
       <AnswerCard :a="a" />
       <h3>它对这些说法的态度</h3>
       <button v-for="x in stancesOfAnswer" :key="x.p.id" class="stance sans" :class="x.s === 1 ? 'sup' : 'opp'"
@@ -93,15 +97,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <style scoped>
 .drawer {
-  position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); overflow: auto; z-index: 50;
-  background: var(--card); border-left: 1px solid var(--paper-2); padding: 26px 24px 80px;
-  box-shadow: -16px 0 50px -20px #2a1e0a55; animation: slide .25s ease-out;
+  position: fixed; top: 12px; right: 12px; bottom: 12px; width: min(440px, calc(100vw - 24px)); overflow: auto; z-index: 50;
+  background: rgba(13, 17, 23, .86); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(230, 237, 243, .14); border-radius: 4px; padding: 20px 24px 60px;
+  box-shadow: 0 0 60px rgba(0, 0, 0, .5); animation: open .5s cubic-bezier(.16, 1, .3, 1) both;
 }
-@keyframes slide { from { transform: translateX(30px); opacity: 0 } }
+@keyframes open { from { opacity: 0; clip-path: inset(0 0 0 100%); transform: translateX(16px); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+.drawer .c { position: absolute; width: 12px; height: 12px; border: 0 solid var(--ink-2); left: -1px; }
+.drawer .tl { top: -1px; border-width: 1px 0 0 1px; } .drawer .bl { bottom: -1px; border-width: 0 0 1px 1px; }
+.sig { font-size: 11px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.sig i { width: 6px; height: 6px; border-radius: 50%; background: var(--sup); box-shadow: 0 0 6px var(--sup); animation: blink 1.4s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+.drawer::-webkit-scrollbar { width: 6px; }
 h2 { font-size: 20px; line-height: 1.55; margin: 8px 0 8px; }
 .atitle { font-size: 17px; }
-h3 { font-size: 14px; color: var(--ink-2); margin: 22px 0 4px; font-weight: 600; letter-spacing: .1em; }
-.tag { font-size: 12px; color: var(--ink-2); letter-spacing: .1em; }
+h3 { font: 500 11px var(--mono); color: var(--ink-3); margin: 24px 0 6px; letter-spacing: .04em; text-transform: lowercase; border-top: 1px solid var(--line); padding-top: 12px; }
+.tag { font: 11px var(--mono); color: var(--ink-3); letter-spacing: .02em; }
 .small { font-size: 13px; }
 .close { all: unset; position: absolute; right: 16px; top: 12px; font-size: 26px; cursor: pointer; color: var(--ink-3); line-height: 1; }
 .close:hover { color: var(--ink); }
