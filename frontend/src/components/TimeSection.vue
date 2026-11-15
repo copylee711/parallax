@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 时间轴「走远了再看」（03 §5.5）：头图是远近几重山（每重 = 一个时间片里回答在阵营轴上的分布，越早越远越淡），
+// 时间轴「星光的年份」（03 §5.5，视觉按 05）：头图是几层星光（每层 = 一个时间片里回答在两颗星球之间的分布，越早越靠上越淡），
 // 下面是每条分歧命题按时间片的净支持率趋势线，回答数不足的时间片断开。
 import { computed, ref } from 'vue'
 import type { Topic } from '../api'
@@ -12,7 +12,7 @@ const bands = computed(() => props.topic.timeline?.bands ?? [])
 const split = computed(() => hasCamps(props.topic))
 const camps = computed(() => orderedCamps(props.topic))
 
-// ---- 远近山 ----
+// ---- 几层星光 ----
 const W = 1000, N = 120, X0 = 110, XW = 840
 const px = (x: number) => X0 + x * XW
 // "近一年"的起止为空：当作上一个时间片结束之后的全部
@@ -72,8 +72,13 @@ const tone = (k: number) => `color-mix(in srgb, var(--ink) ${100 - k * 14}%, var
 
 <template>
   <section v-if="bands.length >= 2" class="time">
-    <h2 class="section-title">走远了再看 <small>越远的山越早；每一重是那几年回答的分布</small></h2>
-    <svg :viewBox="`0 0 ${W} ${MH}`" class="ridges" role="img" aria-label="各时间片回答在阵营轴上的分布">
+    <h2 class="section-title" data-label="light-years">星光的年份 <small>每一层是那几年的回答落在两颗星球之间的哪里；越靠上，光出发得越早</small></h2>
+    <svg :viewBox="`0 0 ${W} ${MH}`" class="ridges" role="img" aria-label="各时间片回答在两颗星球之间的分布">
+      <defs>
+        <linearGradient id="ly-grad" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stop-color="#56d4dd" /><stop offset=".5" stop-color="#8b949e" /><stop offset="1" stop-color="#f0883e" />
+        </linearGradient>
+      </defs>
       <g v-for="l in layers" :key="l.i" class="layer" :style="{ animationDelay: l.i * 140 + 'ms' }">
         <path :d="l.d" class="fill" :style="{ fillOpacity: 0.05 + l.op * 0.12 }" />
         <path :d="l.edge" class="edge" :style="{ strokeOpacity: l.op }" />
@@ -103,8 +108,8 @@ const tone = (k: number) => `color-mix(in srgb, var(--ink) ${100 - k * 14}%, var
     <p class="sans small faint">某个时间片里表态的回答少于 {{ MIN_N }} 个时，线在那里断开。预测的回头检验正在接入。</p>
   </section>
   <section v-else class="time">
-    <h2 class="section-title">走远了再看</h2>
-    <p class="muted">这个话题太新了，还没到回头看的时候。</p>
+    <h2 class="section-title" data-label="light-years">星光的年份</h2>
+    <p class="muted">这个话题太新了，星光还没走完回头的路。</p>
   </section>
 </template>
 
@@ -113,9 +118,9 @@ const tone = (k: number) => `color-mix(in srgb, var(--ink) ${100 - k * 14}%, var
 .ridges, .trend { width: 100%; height: auto; display: block; overflow: visible; }
 .layer { animation: rise 1s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px) } }
-.fill { fill: var(--wash); }
+.fill { fill: url(#ly-grad); }
 .layer:last-child .edge { stroke-width: 1.8; }
-.edge { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.edge { fill: none; stroke: url(#ly-grad); stroke-width: 1.2; }
 .band { font-size: 12px; fill: var(--ink-2); text-anchor: end; }
 .n { font-size: 11px; fill: var(--ink-3); text-anchor: end; }
 .side { font-size: 12px; fill: var(--ink-2); }

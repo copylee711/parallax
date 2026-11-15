@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 主图的文字等价物（03 §5.2 窄屏降级 / §8 "以列表查看"）：共识、分歧蝴蝶条、其他说法三段。
+// 星图的文字等价物（03 §5.2 / §8 "以列表查看"）：共识、断层两侧的支持率对照条、其他说法三段。
 // 没有清晰阵营时，所有命题按"支持数 − 反对数"排序的横向条形展示。
 import { computed } from 'vue'
 import type { Proposition, Topic } from '../api'
@@ -23,15 +23,15 @@ const maxStated = computed(() => Math.max(1, ...props.topic.propositions.map(p =
 <template>
   <div class="list">
     <template v-if="split">
-      <h3>都看得见的</h3>
+      <h3>两颗星球都认的 <small class="mono faint">common ground</small></h3>
       <p v-if="!cons.length" class="muted small">这个问题上，暂时没找到双方都认的说法。</p>
       <button v-for="p in cons" :key="p.id" class="item" :class="{ on: selected === p.id }" @click="emit('select', p.id)">
         <svg width="14" height="14" aria-hidden="true"><path :d="shape(p.type, 7, 7, 4.5)" class="solid" /></svg>
         <span>{{ p.text }}<small class="sans">{{ TYPE_LABEL[p.type] }} · {{ p.support }} 个回答这么说</small></span>
       </button>
 
-      <h3>横看成岭，侧成峰</h3>
-      <p class="legend sans faint">两侧是两方各自的支持率：左「{{ L.label }}」，右「{{ R.label }}」</p>
+      <h3>断层两侧 <small class="mono faint">fault lines</small></h3>
+      <p class="legend sans faint">每条分歧，两颗星球各自的认同率：左「{{ L.label }}」，右「{{ R.label }}」</p>
       <button v-for="p in crux" :key="p.id" class="item crux" :class="{ on: selected === p.id }" @click="emit('select', p.id)">
         <span class="t">{{ p.text }}</span>
         <span class="fly sans">
@@ -44,7 +44,7 @@ const maxStated = computed(() => Math.max(1, ...props.topic.propositions.map(p =
     </template>
 
     <template v-else>
-      <h3>各种说法的支持情况</h3>
+      <h3>各种说法的认同情况</h3>
       <p class="legend sans faint">回答没有分出清晰的两拨，按支持比反对多多少排序。条长 = 表态的回答数。</p>
       <button v-for="p in net" :key="p.id" class="item crux" :class="{ on: selected === p.id }" @click="emit('select', p.id)">
         <span class="t">{{ p.text }}</span>

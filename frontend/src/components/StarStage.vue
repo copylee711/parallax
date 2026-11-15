@@ -91,7 +91,11 @@ function span(x: number) {
   }
 }
 
-interface Card { tag: string; title: string; color?: string; lines: string[]; meter?: number }
+// 卡片按内容分三类，样式各不相同，一眼分得清（规格 05 §4）：
+//   camp 派系：阵营色顶带 + 星球图标 + 三格读数；voice 观点：左侧立场色粗线 + 大引号；data 数据：虚线框、等宽读数
+type Kind = 'camp' | 'voice' | 'data'
+const KIND_LABEL: Record<Kind, string> = { camp: 'planet · 派系', voice: 'voice · 观点', data: 'readout · 数据' }
+interface Card { tag: string; title: string; color?: string; lines: string[]; meter?: number; kind?: Kind; metrics?: [string, string][] }
 interface Beat { ms: number; focus?: Focus; say?: string; card?: Card; voice?: string }
 interface Slide { label: string; title: string; stage: Stage; body: string; beats: Beat[] }
 const slides = computed<Slide[]>(() => {
@@ -110,7 +114,8 @@ const slides = computed<Slide[]>(() => {
       { ms: 3200, say: '同一种看法的回答被引力拉到一起；星球越大，拿到的赞同越多。' },
       ...cs.map((c, i) => ({
         ms: 5600, focus: { kind: 'camp' as const, i }, say: `这颗是「${c.label}」。`, voice: c.top_answers[0],
-        card: { tag: `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`, title: c.label, color: CAMP_COLORS[i % 4],
+        card: { kind: 'camp' as const, tag: `planet-0${i + 1}`, title: c.label, color: CAMP_COLORS[i % 4],
+          metrics: [['answers', String(c.size)], ['share', pct(c.share) + '%'], ['赞同', campVotes(c.id)]] as [string, string][],
           lines: c.signature.slice(0, 2).map(id => prop(id)?.text ?? id) },
       })),
       { ms: 2400, say: '两颗星球之间隔着的，就是分歧。' },
@@ -121,10 +126,10 @@ const slides = computed<Slide[]>(() => {
     label: 'common-ground', body: 'consensus', stage: { kind: 'consensus', prop: cp.id }, title: cp.text,
     beats: [
       { ms: 5200, focus: { kind: 'bridge' }, say: '这一条，两颗星球都认。', voice: tt.answers.filter(a => a.stances[cp.id] === 1).sort((a, b) => b.votes - a.votes)[0]?.id,
-        card: { tag: 'common ground', title: '两颗星球都认', lines: [`${cp.stated_by} 个回答表了态，亮着的是认同的`] } },
+        card: { kind: 'data' as const, tag: 'common ground', title: '两颗星球都认', lines: [`${cp.stated_by} 个回答表了态，亮着的是认同的`] } },
       ...cs.map((c, i) => ({
         ms: 3000, focus: { kind: 'camp' as const, i },
-        card: { tag: `planet-0${i + 1}`, title: c.label, color: CAMP_COLORS[i % 4], meter: campRate(c.id),
+        card: { kind: 'data' as const, tag: `planet-0${i + 1} · 认同率`, title: c.label, color: CAMP_COLORS[i % 4], meter: campRate(c.id),
           lines: [`${campRate(c.id)}% 认同 · ${cp.by_camp[c.id]?.stated ?? 0} 人表态`] },
       })),
     ],
@@ -134,12 +139,12 @@ const slides = computed<Slide[]>(() => {
     label: 'fault-line', body: 'crux', stage: { kind: 'crux', prop: cx.proposition }, title: cx.question,
     beats: [
       { ms: 3600, focus: { kind: 'fault' }, say: '真正吵的在这里。绿的认同，红的不认同。',
-        card: { tag: 'fault line', title: KIND_NAME[cx.kind] ?? '分歧', lines: [KIND_NOTE[cx.kind] ?? ''] } },
+        card: { kind: 'data' as const, tag: 'fault line · 分歧类型', title: KIND_NAME[cx.kind] ?? '分歧', lines: [KIND_NOTE[cx.kind] ?? ''] } },
       ...cx.sides.map(sd => {
         const i = campIdx(sd.camp)
         return {
           ms: 6200, focus: i >= 0 ? { kind: 'camp' as const, i } : { kind: 'fault' as const }, voice: sd.answers[0],
-          card: { tag: sd.stance === 'support' ? 'support · 认同' : 'oppose · 不认同', title: tt.camps[i]?.label ?? '',
+          card: { kind: 'voice' as const, tag: `「${tt.camps[i]?.label ?? ''}」的论证`, title: sd.stance === 'support' ? '认同' : '不认同',
             color: sd.stance === 'support' ? '#3fb950' : '#f85149', lines: sd.argument ? [sd.argument] : [] },
         }
       }),
@@ -149,8 +154,8 @@ const slides = computed<Slide[]>(() => {
     label: 'light-years', body: 'time', stage: { kind: 'time' }, title: timeTitle.value,
     beats: [
       { ms: 3000, say: '把星按年份排开：越靠左，光出发得越早。' },
-      { ms: 3800, focus: { kind: 'years', x: -3.4 }, card: { tag: 'early light', ...span(-3.4) } },
-      { ms: 3800, focus: { kind: 'years', x: 3.4 }, card: { tag: 'recent light', ...span(3.4) } },
+      { ms: 3800, focus: { kind: 'years', x: -3.4 }, card: { kind: 'data', tag: 'early light', ...span(-3.4) } },
+      { ms: 3800, focus: { kind: 'years', x: 3.4 }, card: { kind: 'data', tag: 'recent light', ...span(3.4) } },
     ],
   })
   return out
@@ -531,9 +536,11 @@ onBeforeUnmount(() => {
       <i class="c tl" /><i class="c tr" /><i class="c bl" /><i class="c br" />
       <span class="rxy mono">x{{ Math.round(reticle.x) }} y{{ Math.round(reticle.y) }}</span>
     </div>
-    <div v-if="card && reticle" :key="`${idx}-${beat}`" class="hud deck" :class="{ reading: held && heldOn === 'card' }" :style="{ ...cardStyle, '--c': card.color ?? '#e6edf3' }" @pointermove="onCardMove($event, 'card')" @pointerleave="onCardLeave">
+    <div v-if="card && reticle" :key="`${idx}-${beat}`" class="hud deck" :class="['k-' + (card.kind ?? 'data'), { reading: held && heldOn === 'card' }]" :style="{ ...cardStyle, '--c': card.color ?? '#e6edf3' }" @pointermove="onCardMove($event, 'card')" @pointerleave="onCardLeave">
+      <div class="kind mono"><i />{{ KIND_LABEL[card.kind ?? 'data'] }}</div>
       <div class="tag mono">{{ card.tag }}</div>
       <div class="ht"><TypeText :text="card.title" :delay="700" :cps="22" /></div>
+      <div v-if="card.metrics" class="metrics"><span v-for="[k, v] in card.metrics" :key="k"><b class="mono">{{ v }}</b><i class="mono">{{ k }}</i></span></div>
       <div v-if="card.meter != null" class="meter"><span :style="{ width: card.meter + '%' }" /></div>
       <p v-for="(l, k) in card.lines" :key="k"><TypeText :text="l" :delay="950 + k * 250" :cps="60" :max-ms="2000" /></p>
     </div>
@@ -542,8 +549,8 @@ onBeforeUnmount(() => {
     <template v-if="voice && voiceStyle">
       <svg :key="'vl' + idx + '-' + beat" class="vline" :width="W" :height="H"><line :x1="voiceStyle.lx" :y1="voiceStyle.ly" :x2="voiceStyle.cx" :y2="voiceStyle.cy" /></svg>
       <i :key="'vr' + idx + '-' + beat" class="vring" :style="{ left: voiceStyle.lx + 'px', top: voiceStyle.ly + 'px' }" />
-      <div :key="'vc' + idx + '-' + beat" class="hud voice" :class="{ reading: held && heldOn === 'voice' }" :style="{ left: voiceStyle.left, top: voiceStyle.top }" @pointermove="onCardMove($event, 'voice')" @pointerleave="onCardLeave">
-        <div class="tag mono">voice · 代表性的原话</div>
+      <div :key="'vc' + idx + '-' + beat" class="hud voice k-voice" :class="{ reading: held && heldOn === 'voice' }" :style="{ left: voiceStyle.left, top: voiceStyle.top }" @pointermove="onCardMove($event, 'voice')" @pointerleave="onCardLeave">
+        <div class="kind mono"><i />voice · 代表性的原话</div>
         <p><TypeText :text="'「' + voice.a.excerpt.slice(0, 78) + (voice.a.excerpt.length > 78 ? '…」' : '」')" :delay="1900" :cps="70" :max-ms="1400" /></p>
         <div class="by mono">{{ voice.a.author || '匿名用户' }} · {{ year(voice.a.created_at) }} · {{ voice.a.votes }} 赞同</div>
       </div>
@@ -554,9 +561,15 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 探索：靠近就出卡片 -->
-    <div v-if="planetCard" :key="'p' + planetCard.c.i" class="hud auto" :style="{ ...planetCard.style, '--c': CAMP_COLORS[planetCard.c.i % 4] }">
-      <div class="tag mono">planet-0{{ planetCard.c.i + 1 }} · {{ planetCard.camp.size }} answers · {{ pct(planetCard.camp.share) }}% · {{ campVotes(planetCard.camp.id) }} 赞同</div>
+    <div v-if="planetCard" :key="'p' + planetCard.c.i" class="hud auto k-camp" :style="{ ...planetCard.style, '--c': CAMP_COLORS[planetCard.c.i % 4] }">
+      <div class="kind mono"><i />{{ KIND_LABEL.camp }}</div>
+      <div class="tag mono">planet-0{{ planetCard.c.i + 1 }}</div>
       <div class="ht"><TypeText :text="planetCard.camp.label" :cps="22" /></div>
+      <div class="metrics">
+        <span><b class="mono">{{ planetCard.camp.size }}</b><i class="mono">answers</i></span>
+        <span><b class="mono">{{ pct(planetCard.camp.share) }}%</b><i class="mono">share</i></span>
+        <span><b class="mono">{{ campVotes(planetCard.camp.id) }}</b><i class="mono">赞同</i></span>
+      </div>
       <ul class="sigs"><li v-for="id in planetCard.camp.signature.slice(0, 3)" :key="id">{{ prop(id)?.text ?? id }}</li></ul>
       <div v-if="planetCard.top" class="top">
         <span class="mono dim">top answer · 赞同最多的一条</span>
@@ -566,7 +579,8 @@ onBeforeUnmount(() => {
       <div class="hint mono">scroll to zoom in → stars</div>
     </div>
     <i v-if="starCard" :key="'sr' + starCard.s.i" class="vring now" :style="{ left: starCard.s.x + 'px', top: starCard.s.y + 'px' }" />
-    <div v-if="starCard" :key="'s' + starCard.s.i" class="hud auto star" :style="{ ...starCard.style, '--c': starCard.ci >= 0 ? CAMP_COLORS[starCard.ci % 4] : '#8b949e' }">
+    <div v-if="starCard" :key="'s' + starCard.s.i" class="hud auto star k-voice" :style="{ ...starCard.style, '--c': starCard.claim ? (starCard.claim.stance === 1 ? '#3fb950' : '#f85149') : '#e6edf3' }">
+      <div class="kind mono"><i />{{ KIND_LABEL.voice }}</div>
       <div class="chips mono">
         <span v-if="starCard.ci >= 0" :style="{ color: CAMP_COLORS[starCard.ci % 4] }">{{ t.camps[starCard.ci].label }}</span>
         <span v-else class="dim">未归入阵营</span>
@@ -753,6 +767,33 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .hud.auto { width: 320px; pointer-events: auto; animation: card .45s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes card { from { opacity: 0; clip-path: inset(-24px -24px 100% -24px); } to { opacity: 1; clip-path: inset(-24px -24px -24px -24px); } }
 .tag { font-size: 10.5px; color: var(--ink-3); letter-spacing: .03em; }
+/* 类别标识：卡片最上面一行，前面一个小图标 */
+.kind { display: flex; align-items: center; gap: 7px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 6px; }
+.kind i { flex: none; }
+
+/* 派系：阵营色顶带、整圈阵营色细框、星球图标、三格读数 */
+.hud.k-camp { border: 1px solid color-mix(in srgb, var(--c) 42%, transparent); border-radius: 6px; padding-top: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 18%, rgba(13, 17, 23, .9)) 0, rgba(13, 17, 23, .88) 64px); }
+.k-camp .kind { margin: 0 -16px 10px; padding: 7px 16px; color: var(--c); border-bottom: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+.k-camp .kind i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent), 0 0 10px var(--c); }
+.k-camp .ht { font-size: 22px; letter-spacing: .02em; }
+.metrics { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid color-mix(in srgb, var(--c) 25%, transparent); border-radius: 3px; margin: 6px 0 8px; }
+.metrics span { display: flex; flex-direction: column; padding: 6px 8px; border-right: 1px solid color-mix(in srgb, var(--c) 20%, transparent); }
+.metrics span:last-child { border-right: 0; }
+.metrics b { font-size: 16px; font-weight: 500; color: var(--ink); }
+.metrics i { font-style: normal; font-size: 10px; color: var(--ink-3); }
+
+/* 观点：左侧立场色粗线（认同绿 / 不认同红 / 中性白），右上角一个淡淡的大引号，不用阵营色 */
+.hud.k-voice { border-left: 3px solid var(--c); background: rgba(16, 20, 27, .9); }
+.hud.k-voice::before { content: "❞"; position: absolute; right: 10px; top: 2px; font-size: 64px; line-height: 1; color: rgba(230, 237, 243, .06); pointer-events: none; }
+.k-voice .kind i::before { content: "❝"; font-style: normal; font-size: 13px; color: var(--ink-2); }
+.k-voice .ht { color: var(--c); font-size: 17px; }
+
+/* 数据：虚线框、等宽读数 */
+.hud.k-data { border: 1px dashed rgba(230, 237, 243, .24); border-left: 1px dashed rgba(230, 237, 243, .24); background: rgba(10, 12, 16, .84); border-radius: 2px; }
+.k-data .kind i { width: 9px; height: 9px; background: repeating-linear-gradient(0deg, var(--ink-3) 0 1px, transparent 1px 3px); }
+.k-data .ht { font-family: var(--mono); font-weight: 500; color: var(--c); }
+.k-data p { font-family: var(--mono); font-size: 12px; }
 .ht { font-size: 19px; font-weight: 500; color: var(--c); margin: 4px 0 6px; }
 .hud p { margin: 6px 0 0; font-size: 13px; line-height: 1.7; color: var(--ink-2); }
 .hud .meter { height: 2px; background: var(--line); position: relative; margin: 8px 0 4px; }

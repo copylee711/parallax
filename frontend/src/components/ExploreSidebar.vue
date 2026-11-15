@@ -25,6 +25,14 @@ const ALL_TABS = [['planets', '星球'], ['common', '共识'], ['fault', '分歧
 type Tab = (typeof ALL_TABS)[number][0]
 const TABS = computed(() => ALL_TABS.filter(([k]) => props.full || k !== 'claims'))
 const tab = ref<Tab>('planets')
+// 阅读视图里整栏一起滚：标题和概要滚上去，栏目条停在悬浮页头下方
+const innerEl = ref<HTMLElement>()
+const tabsEl = ref<HTMLElement>()
+const stuck = ref(false)
+function onScroll() {
+  if (!props.full || !innerEl.value || !tabsEl.value) { stuck.value = false; return }
+  stuck.value = tabsEl.value.getBoundingClientRect().top <= innerEl.value.getBoundingClientRect().top + 58.5
+}
 
 const t = computed(() => props.topic)
 const pct = (a: number) => Math.round(a * 100)
@@ -52,7 +60,7 @@ function pick(key: string, s: Stage) {
     <button v-if="!full" class="fold mono" :aria-label="collapsed ? '展开侧栏' : '收起侧栏'" @click="emit('toggle')">{{ collapsed ? '›' : '‹' }}</button>
     <div v-if="collapsed" class="rail mono" @click="emit('toggle')">details</div>
 
-    <div v-else class="inner">
+    <div v-else ref="innerEl" class="inner" @scroll.passive="onScroll">
       <header class="head">
         <div class="label">topic · {{ t.id }}</div>
         <h1>{{ t.question }}</h1>
@@ -70,7 +78,7 @@ function pick(key: string, s: Stage) {
         </template>
       </header>
 
-      <nav class="tabs" role="tablist">
+      <nav ref="tabsEl" class="tabs" :class="{ stuck }" role="tablist">
         <button v-for="[k, name] in TABS" :key="k" role="tab" :aria-selected="tab === k" class="tab" :class="{ on: tab === k }" @click="tab = k">
           {{ name }}
         </button>
@@ -236,9 +244,16 @@ h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
 
 /* 阅读视图：侧栏铺满整屏，内容居中成一栏宽版 */
 .side.full { width: 100%; background: rgba(10, 12, 16, .94); border-right: 0; }
-.full .inner { padding-top: 70px; }
+.full .inner { padding-top: 0; overflow-y: auto; overflow-x: hidden; height: 100%; }
+.full .body { flex: none; overflow: visible; }
+/* 栏目条全宽，停在悬浮页头下方；停住后上方补一块整宽底色，盖住滚上去的内容 */
+.side.full .tabs { position: sticky; top: 58px; z-index: 3; max-width: none; padding-inline: max(24px, calc((100% - 1080px) / 2));
+  background: #0b0d11; }
+.full .tabs::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 58px; background: #0b0d11; opacity: 0; pointer-events: none; }
+.full .tabs.stuck::before { opacity: 1; }
+.full .tabs.stuck { box-shadow: 0 10px 24px -12px rgba(0, 0, 0, .8); }
 .full .head, .full .tabs, .full .body { width: 100%; max-width: 1080px; margin: 0 auto; }
-.full .head { padding: 10px 24px 18px; }
+.full .head { padding: 80px 24px 18px; }
 .full h1 { font-size: clamp(22px, 2.4vw, 30px); }
 .full .one { font-size: 15px; }
 .full .tabs { border-bottom: 1px solid var(--line); }
