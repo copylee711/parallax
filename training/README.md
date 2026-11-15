@@ -275,7 +275,9 @@ Kaggle 上把数据集 New Version 加进两个新文件，8.5 的命令换成�
 !python train.py --base BAAI/bge-reranker-v2-m3 --out runs/bge-v2 --train data/train_v2.jsonl --val data/val_v2.jsonl --batch 4 --grad-accum 2
 ```
 
-样本多了一半，T4 ×2 上大约 5–6 小时。8.6 里的 `runs/bge-v1` 相应改成 `runs/bge-v2`。
+样本多了一半，T4 ×2 上大约 5–6 小时。
+
+真实反对的评测集：`training/data/debate10_eval.jsonl`（10 个新争鸣题、双判官高置信一致的 5289 条，反对 369 条，不进训练）。v2 训完在本机跑 `python training/predict.py <模型目录> training/data/debate10_eval.jsonl --out ...` 与 v1 对比。【实测】v1：macro F1 0.757，反对 F1 0.55（召回 0.455）。8.6 里的 `runs/bge-v1` 相应改成 `runs/bge-v2`。
 
 ### 8.6 在标注集上预测
 ```python
