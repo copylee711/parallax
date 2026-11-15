@@ -26,7 +26,7 @@ MIN_MEMBERS = 2
 ROUTE_MAX = 7
 ROUTE_MIN_SUPPORT = 3
 DASHED_MAX = 2            # 只有 1–2 个回答说出的关系画成虚线
-AD_THRESHOLD = 0.6
+AD_THRESHOLD = 0.7      # 只降权不删除，但宁可漏判也别冤枉：【实测】0.6 时 Python 题 81 个回答标出 17 个
 AD_CONCURRENCY = 6
 QUOTES = 3
 
@@ -228,7 +228,9 @@ def analyze_guide(nodes: Nodes, claims: list[Claim], relevant: list[str], labels
     kind = {nid: nodes.meta[nid]["kind"] for nid in ids}
     cands = [n for n in ids if kind[n] == "step" and props[n]["support"] >= ROUTE_MIN_SUPPORT
              and props[n]["support"] >= 2 * props[n]["oppose"]]
-    route = order_route(cands, votes, {n: props[n]["support"] for n in ids})[:ROUTE_MAX]
+    # 先按推荐数取前 7 个，再排先后；反过来做会把排在后面的步骤（如"做项目"）整个截掉
+    cands = sorted(cands, key=lambda n: -props[n]["support"])[:ROUTE_MAX]
+    route = order_route(cands, votes, {n: props[n]["support"] for n in ids})
     branches = sorted((n for n in ids if kind[n] == "step" and n not in route and props[n]["support"] >= 2),
                       key=lambda n: -props[n]["support"])
     reefs = sorted((n for n in ids if kind[n] == "pitfall" and props[n]["support"] >= 2), key=lambda n: -props[n]["support"])
