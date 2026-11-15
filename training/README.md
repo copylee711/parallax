@@ -249,6 +249,8 @@ print(sorted(os.listdir('/kaggle/working')), sorted(os.listdir('/kaggle/working/
 - **长时间训练别开着网页干等**：点右上角 **Save Version → Save & Run All (Commit)**，Kaggle 会在后台跑完，最长 12 小时，关掉浏览器也行。跑完在这个 Notebook 的 **Output** 里能看到 `runs/` 文件夹。
 - 两个底座选 `eval_macro_f1` 高的那个；差不多时选 mmBERT（更快，更适合服务器 CPU）。
 
+> **Save Version 只会跑 Notebook 里现有的格子。** 只放了 8.3 那一格就提交，会在一两分钟内"跑完"，Output 里只有复制过去的代码和数据，没有权重。提交前 Notebook 里应该依次是：8.3 准备环境 → 8.5 正式训练 → 8.6 预测（以及 8.7 的 zip）。8.4 冒烟测试在编辑页手动跑通后删掉或注释掉。
+
 ### 8.6 在标注集上预测
 ```python
 !python predict.py runs/bge-v1 data/annotation.csv --out runs/bge-v1/annotation_pred.jsonl
