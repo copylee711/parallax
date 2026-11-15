@@ -28,6 +28,7 @@ const STAGES_BASE: { key: string; name: string }[] = [
 // 口碑透镜没有阵营：第四、五、六步讲的是方面、夸与骂、口碑
 const STAGE_NAME: Record<string, Record<string, string>> = {
   review: { propositions: '归纳被评价的方面', stance: '两位判官判夸与骂', camps: '统计口碑' },
+  guide: { propositions: '归成十来颗星', stance: '两位判官判推荐与反对', camps: '连线、排航道' },
 }
 const STAGES = computed(() => STAGES_BASE.map(s => ({ ...s, name: STAGE_NAME[props.live.route?.applied ?? '']?.[s.key] ?? s.name })))
 const BAND_LABEL: Record<string, string> = {
@@ -125,9 +126,9 @@ const caption = computed(() => {
       return l.search && b ? `飞到 ${b}，搜「${l.search.query}」，新找到 ${l.search.fresh} 颗星` : '去知乎检索'
     }
     case 'claims': return `读了 ${l.claims.done} / ${l.claims.total} 个回答，记下 ${l.claims.count} 条观点`
-    case 'props': return l.route?.applied === 'review' ? `把 ${l.claims.count} 条评价归成 ${Math.max(0, l.props.length - 1)} 个方面` : `把 ${l.claims.count} 条观点合并成 ${l.props.length} 条命题`
-    case 'stance': return l.route?.applied === 'review' ? `两位判官逐个判断：每个回答在每个方面是夸还是批评（${l.stance.done} / ${l.stance.total}）` : `两位判官逐个判断：每个回答认不认同每条命题（${l.stance.done} / ${l.stance.total}）`
-    case 'camps': return props.live.route?.applied === 'review' ? '每个回答落到它评价最明确的那个方面上，口碑星图马上出来' : '引力生效：看法相近的回答聚到一起，星图马上出来'
+    case 'props': return l.route?.applied === 'guide' ? `把 ${l.claims.count} 条建议归成 ${l.props.length} 颗星` : l.route?.applied === 'review' ? `把 ${l.claims.count} 条评价归成 ${Math.max(0, l.props.length - 1)} 个方面` : `把 ${l.claims.count} 条观点合并成 ${l.props.length} 条命题`
+    case 'stance': return l.route?.applied === 'guide' ? `两位判官逐个判断：每个回答推荐还是反对每一步（${l.stance.done} / ${l.stance.total}）` : l.route?.applied === 'review' ? `两位判官逐个判断：每个回答在每个方面是夸还是批评（${l.stance.done} / ${l.stance.total}）` : `两位判官逐个判断：每个回答认不认同每条命题（${l.stance.done} / ${l.stance.total}）`
+    case 'camps': return props.live.route?.applied === 'guide' ? '把回答里说出的先后关系连成线，排出多数人认可的主航道' : props.live.route?.applied === 'review' ? '每个回答落到它评价最明确的那个方面上，口碑星图马上出来' : '引力生效：看法相近的回答聚到一起，星图马上出来'
     default: return ''
   }
 })
@@ -135,9 +136,11 @@ const caption = computed(() => {
 const secs = (s: StageState) => (s.started && s.ended && s.ended - s.started > 150 ? ((s.ended - s.started) / 1000).toFixed(1) + ' 秒' : '')
 // 路由结果出来后，开头那句换成刘看山对题型的判断（规格 06 §3）
 const lens = computed(() => lensOf(props.live.route))
+const GUIDE_LINE: Record<string, string> = { props: '把大家给的步骤、资源和坑归成十来颗星。', stance: '两位判官看每个回答：这一步推荐还是反对。', camps: '把星连起来，排出主航道。' }
 const REVIEW_LINE: Record<string, string> = { props: '把大家评价的东西归成几个方面。', stance: '两位判官看每个回答：这一方面是夸还是骂。', camps: '退远一点看：哪里受夸，哪里挨骂。' }
 const kanshanLine = computed(() => (phase.value === 'rewrite' || phase.value === 'retrieve') && props.live.route ? routeLine(props.live.route) ?? KANSHAN[phase.value]
-  : props.live.route?.applied === 'review' ? REVIEW_LINE[phase.value] ?? KANSHAN[phase.value] : KANSHAN[phase.value])
+  : props.live.route?.applied === 'review' ? REVIEW_LINE[phase.value] ?? KANSHAN[phase.value]
+  : props.live.route?.applied === 'guide' ? GUIDE_LINE[phase.value] ?? KANSHAN[phase.value] : KANSHAN[phase.value])
 const KANSHAN: Record<string, string> = {
   rewrite: '系好安全带，先规划航线。',
   retrieve: '先去 2012 年，再一路飞到今天。',

@@ -13,6 +13,7 @@ import OneLiner from './OneLiner.vue'
 import TypeText from './TypeText.vue'
 import { deckSlides, KIND_LABEL, lensMetrics, lensPlugin, type Slide } from '../lenses'
 import { reviewData } from '../lenses/review'
+import { guideData, ROLE_COLOR, ROLE_NAME } from '../lenses/guide'
 import { CAMP_COLORS, KIND_NAME, campIndex, campVotes as sharedCampVotes, pct as sharedPct, propOf, year as sharedYear } from '../lenses/shared'
 import { splitVerdict } from '../lib/verdict'
 
@@ -53,6 +54,10 @@ const colorOf = (i: number) => t.value.camps[i]?.color ?? CAMP_COLORS[i % 4]
 const metas = computed(() => lensMetrics(props.topic))
 /** 口碑透镜里行星卡的三格读数换成夸 / 批评 / 好评率 */
 function aspectOf(id: string) { return reviewData(props.topic)?.aspects.find(a => a.id === id) }
+// 攻略透镜（星座）：节点与角色
+const gd = computed(() => (props.topic.lens === 'guide' ? guideData(props.topic) : null))
+const nodeOf = (id: string) => gd.value?.nodes.find(n => n.id === id)
+const roleCounts = computed(() => (['route', 'branch', 'supply', 'reef'] as const).map(r => [r, gd.value?.nodes.filter(n => n.role === r).length ?? 0] as const).filter(([, n]) => n))
 const pct = sharedPct
 const year = sharedYear
 const prop = (id: string) => propOf(t.value, id)
@@ -292,7 +297,8 @@ function frame() {
     ? t.value.camps.map((c, i) => {
       const p = scene!.project(scene!.centers[i].clone().setY(1.9))
       const r = isReview.value ? aspectOf(c.id)?.rate : undefined
-      const sub = isReview.value ? `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`
+      const gn = gd.value ? nodeOf(c.id) : undefined
+      const sub = gn ? `${ROLE_NAME[gn.role]} · ${gn.support} 推荐` : isReview.value ? `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`
       return { x: p.x, y: p.y, text: c.label, sub, color: colorOf(i) }
     })
     : []
@@ -472,11 +478,16 @@ onBeforeUnmount(() => {
 
     <!-- 探索：靠近就出卡片 -->
     <div v-if="planetCard" :key="'p' + planetCard.c.i" class="hud auto k-camp" :style="{ ...planetCard.style, '--c': colorOf(planetCard.c.i) }">
-      <div class="kind mono"><i />{{ isReview ? 'aspect · 方面' : KIND_LABEL.camp }}</div>
-      <div class="tag mono">{{ isReview ? 'aspect' : 'planet' }}-0{{ planetCard.c.i + 1 }}</div>
+      <div class="kind mono"><i />{{ gd ? 'star · ' + (ROLE_NAME[nodeOf(planetCard.camp.id)?.role ?? 'minor']) : isReview ? 'aspect · 方面' : KIND_LABEL.camp }}</div>
+      <div class="tag mono">{{ gd ? 'star' : isReview ? 'aspect' : 'planet' }}-{{ String(planetCard.c.i + 1).padStart(2, '0') }}</div>
       <div class="ht"><TypeText :text="planetCard.camp.label" :cps="22" /></div>
       <div class="metrics">
-        <template v-if="isReview && aspectOf(planetCard.camp.id)">
+        <template v-if="gd && nodeOf(planetCard.camp.id)">
+          <span><b class="mono">{{ nodeOf(planetCard.camp.id)!.support }}</b><i class="mono">推荐</i></span>
+          <span><b class="mono">{{ nodeOf(planetCard.camp.id)!.oppose }}</b><i class="mono">反对</i></span>
+          <span><b class="mono">{{ pct(nodeOf(planetCard.camp.id)!.mention) }}%</b><i class="mono">提及</i></span>
+        </template>
+        <template v-else-if="isReview && aspectOf(planetCard.camp.id)">
           <span><b class="mono">{{ aspectOf(planetCard.camp.id)!.support }}</b><i class="mono">夸</i></span>
           <span><b class="mono">{{ aspectOf(planetCard.camp.id)!.oppose }}</b><i class="mono">批评</i></span>
           <span><b class="mono">{{ aspectOf(planetCard.camp.id)!.rate != null ? pct(aspectOf(planetCard.camp.id)!.rate!) + '%' : '—' }}</b><i class="mono">好评率</i></span>
@@ -546,6 +557,13 @@ onBeforeUnmount(() => {
           <b><TypeText :text="v" :run="slide.body === 'answer' || beat >= (j < 2 ? 1 : 2)" :cps="6" :delay="(j % 2) * 150" /></b><span class="mono dim">{{ k }}</span>
         </div>
       </div>
+      <ul v-else-if="slide.body === 'kinds' && gd" class="legend">
+        <li v-for="[r, n] in roleCounts" :key="r"><i :style="{ background: ROLE_COLOR[r] }" />{{ ROLE_NAME[r] }}<span class="mono dim">{{ n }} 颗</span></li>
+        <li><i class="ln" />连线 = 回答里说出的先后、依赖<span class="mono dim">虚线 = 只有一两个回答说过</span></li>
+      </ul>
+      <ol v-else-if="slide.body === 'route' && gd" class="legend route">
+        <li v-for="(id, k) in gd.route" :key="id" :class="{ cur: beat === k, done: beat > k }"><span class="mono num">{{ String(k + 1).padStart(2, '0') }}</span>{{ nodeOf(id)?.name }}<span class="mono dim">{{ nodeOf(id)?.support }} 推荐</span></li>
+      </ol>
       <ul v-else-if="slide.body === 'aspects'" class="legend">
         <li v-for="(c, i) in camps" :key="c.id" :class="{ cur: beat === i + 2 }"><i :style="{ background: colorOf(i) }" />{{ c.label }}<span class="mono dim">{{ aspectOf(c.id)?.rate != null ? pct(aspectOf(c.id)!.rate!) + '% 好评' : c.size + ' 提及' }}</span></li>
       </ul>
@@ -662,6 +680,10 @@ onBeforeUnmount(() => {
 h2 { font-size: clamp(24px, 2.4vw, 36px); line-height: 1.3; font-weight: 420; margin: 0; }
 h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .lede { color: var(--ink-2); font-size: 14px; line-height: 1.8; margin: 0; }
+.legend .ln { width: 14px; height: 1px; border-radius: 0; background: #c9d1d9; align-self: center; }
+.legend.route { counter-reset: none; padding-left: 0; }
+.legend.route .num { color: var(--ink-3); margin-right: 8px; }
+.legend.route li.done { opacity: .55; }
 .answer { list-style: none; margin: 6px 0 18px; padding: 0; display: flex; flex-direction: column; gap: 14px; max-width: 860px; }
 .answer li { display: grid; grid-template-columns: 52px 1fr; gap: 14px; align-items: start; transition: opacity .6s, filter .6s, transform .6s cubic-bezier(.16, 1, .3, 1); }
 .answer li.hid { opacity: 0; filter: blur(5px); transform: translateY(6px); }

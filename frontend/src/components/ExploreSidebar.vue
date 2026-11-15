@@ -18,6 +18,7 @@ import OneLiner from './OneLiner.vue'
 import { lensOf } from '../lib/lens'
 import { lensMetrics, lensPlugin } from '../lenses'
 import { rateColor, reviewLists } from '../lenses/review'
+import { guideData, ROLE_COLOR, ROLE_NAME, type GuideNode } from '../lenses/guide'
 import { CAMP_COLORS, KIND_NAME as KIND } from '../lenses/shared'
 
 const props = defineProps<{ topic: Topic; lens: string; collapsed: boolean; full?: boolean }>()
@@ -31,6 +32,20 @@ const ANS_TAG: Record<string, string> = { consensus: '共识', majority: '多数
 const rv = computed(() => (props.topic.lens === 'review' ? reviewLists(props.topic) : null))
 const metas = computed(() => lensMetrics(props.topic))
 const pctOr = (r: number | null) => (r == null ? '—' : Math.round(r * 100) + '%')
+// 攻略透镜（规格 06 §4.3）：航线可以勾选当作待办，只存在这台浏览器里
+const gd = computed(() => (props.topic.lens === 'guide' ? guideData(props.topic) : null))
+const gNode = (id: string) => gd.value?.nodes.find(n => n.id === id) as GuideNode | undefined
+const gIndex = (id: string) => gd.value?.nodes.findIndex(n => n.id === id) ?? -1
+const authorOf = (id: string) => t.value.answers.find(a => a.id === id)
+const TODO_KEY = () => `parallax.todo.${props.topic.id}`
+function readTodo(): string[] { try { return JSON.parse(localStorage.getItem(TODO_KEY()) || '[]') } catch { return [] } }
+const todo = ref<string[]>(readTodo())
+function toggleTodo(id: string) {
+  todo.value = todo.value.includes(id) ? todo.value.filter(x => x !== id) : [...todo.value, id]
+  try { localStorage.setItem(TODO_KEY(), JSON.stringify(todo.value)) } catch { /* 隐私模式下存不了，勾选只在本页有效 */ }
+}
+const gGroups = computed(() => (['route', 'branch', 'supply', 'reef', 'minor'] as const)
+  .map(r => [r, gd.value?.nodes.filter(n => n.role === r) ?? []] as const).filter(([, ns]) => ns.length))
 const answerAuthor = (id: string) => t.value.answers.find(a => a.id === id)?.author || '匿名用户'
 // 阅读视图里整栏一起滚：标题和概要滚上去，栏目条停在悬浮页头下方
 const innerEl = ref<HTMLElement>()
@@ -98,8 +113,56 @@ function pick(key: string, s: Stage) {
       </nav>
 
       <div class="body">
+        <!-- 攻略透镜 -->
+        <template v-if="gd && tab === 'route'">
+          <p v-if="!gd.route.length" class="note">回答给出的步骤太分散，没有排出一条多数人认可的主航道。</p>
+          <div v-for="(id, k) in gd.route" :key="id" class="item station" :class="{ checked: todo.includes(id) }" role="button" tabindex="0"
+               @click="emit('fly', gIndex(id))" @keydown.enter="emit('fly', gIndex(id))">
+            <span class="row1">
+              <button class="chk mono" :aria-pressed="todo.includes(id)" :title="todo.includes(id) ? '取消勾选' : '勾选：这一步我做完了'" @click.stop="toggleTodo(id)">{{ todo.includes(id) ? '✓' : '' }}</button>
+              <span class="mono dim">{{ String(k + 1).padStart(2, '0') }}</span><b>{{ gNode(id)?.name }}</b>
+              <span class="mono dim">{{ gNode(id)?.support }} 推荐<template v-if="gNode(id)?.oppose"> · {{ gNode(id)?.oppose }} 反对</template></span>
+            </span>
+            <span class="sig">{{ gNode(id)?.statement }}</span>
+            <button class="link mono" @click.stop="emit('prop', id)">谁说的 →</button>
+          </div>
+          <template v-if="gd.branches.length">
+            <div class="label sub">branches · 支线（少数人的走法）</div>
+            <div v-for="id in gd.branches" :key="id" class="item" role="button" tabindex="0" @click="emit('fly', gIndex(id))">
+              <span class="row1"><i class="dot" :style="{ background: ROLE_COLOR.branch }" /><b>{{ gNode(id)?.name }}</b><span class="mono dim">{{ gNode(id)?.support }} 推荐</span></span>
+              <span class="sig">{{ gNode(id)?.statement }}</span>
+            </div>
+          </template>
+          <p class="note">主航道是多数回答认可的步骤，按回答里说出的先后排序（同一回答里列举的顺序也算半票）。勾选只存在你这台浏览器里。</p>
+        </template>
+        <template v-else-if="gd && (tab === 'supplies' || tab === 'reefs')">
+          <p v-if="!(tab === 'supplies' ? gd.supplies : gd.reefs).length" class="note">{{ tab === 'supplies' ? '没有被多次推荐的资源。' : '没有很多人提醒的坑。' }}</p>
+          <div v-for="id in (tab === 'supplies' ? gd.supplies : gd.reefs)" :key="id" class="item static">
+            <span class="row1"><i class="dot" :style="{ background: ROLE_COLOR[tab === 'supplies' ? 'supply' : 'reef'] }" /><b>{{ gNode(id)?.name }}</b>
+              <span class="mono dim">{{ gNode(id)?.support }} {{ tab === 'supplies' ? '推荐' : '提醒' }}</span>
+              <span v-if="gNode(id)?.ad_support" class="mono pol" :title="'另有 ' + gNode(id)?.ad_support + ' 个像带货的回答推荐了它，没有计入'">+{{ gNode(id)?.ad_support }} 疑似带货</span></span>
+            <span class="sig">{{ gNode(id)?.statement }}</span>
+            <button v-for="aid in gNode(id)?.praise ?? []" :key="aid" class="quote" :class="tab === 'reefs' ? 'criticism' : 'praise'" @click="emit('answer', aid)">
+              <span>「{{ authorOf(aid)?.excerpt.slice(0, 80) }}…」</span>
+              <span class="mono dim">{{ authorOf(aid)?.author || '匿名用户' }} · {{ authorOf(aid)?.votes }} 赞同</span>
+            </button>
+          </div>
+          <p v-if="tab === 'supplies' && gd.ad_answers.length" class="note">{{ gd.ad_answers.length }} 个回答像带货或软文（判官判断），它们推荐的资源没有计入推荐数，只在右侧标出。</p>
+        </template>
+        <template v-else-if="gd && tab === 'nodes'">
+          <template v-for="[r, ns] in gGroups" :key="r">
+            <div class="label sub">{{ ROLE_NAME[r] }}</div>
+            <div v-for="n in ns" :key="n.id" class="item" role="button" tabindex="0" @click="emit('fly', gIndex(n.id))">
+              <span class="row1"><i class="dot" :style="{ background: ROLE_COLOR[r] }" /><b>{{ n.name }}</b>
+                <span class="mono dim">{{ n.support }} 推荐 · {{ n.oppose }} 反对 · {{ gd.edges.filter(e => e.from === n.id || e.to === n.id).length }} 条连线</span>
+                <span v-if="n.polarized" class="mono pol">有分歧</span></span>
+              <span class="sig">{{ n.statement }}</span>
+            </div>
+          </template>
+        </template>
+
         <!-- 口碑透镜 -->
-        <template v-if="rv && tab === 'aspects'">
+        <template v-else-if="rv && tab === 'aspects'">
           <div v-for="(a, i) in rv.d.aspects" :key="a.id" class="item" :class="{ on: lens === 'r' + a.id }" role="button" tabindex="0"
                @click="pick('r' + a.id, { kind: 'crux', prop: a.id }); i < 8 && emit('fly', i)" @keydown.enter="pick('r' + a.id, { kind: 'crux', prop: a.id })">
             <span class="row1"><i class="dot" :style="{ background: rateColor(a.rate) }" /><b>{{ a.name }}</b>
@@ -289,6 +352,12 @@ h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
 .chips .chip { font-size: 12px; }
 .btn.small { margin: 14px 10px; padding: 6px 12px; font-size: 13px; }
 
+/* 攻略透镜 */
+.station.checked b { text-decoration: line-through; color: var(--ink-3); }
+.chk { all: unset; box-sizing: border-box; cursor: pointer; width: 16px; height: 16px; flex: none; border: 1px solid var(--ink-3); border-radius: 3px;
+  display: grid; place-items: center; font-size: 11px; color: #3fb950; }
+.chk[aria-pressed="true"] { border-color: #3fb950; background: rgba(63, 185, 80, .12); }
+.label.sub { margin: 14px 10px 4px; }
 /* 口碑透镜 */
 .pol { font-size: 10px; color: #f0883e; border: 1px solid rgba(240, 136, 62, .45); padding: 0 5px; }
 .pn { display: flex; width: 160px; height: 3px; background: rgba(230, 237, 243, .1); }

@@ -15,7 +15,8 @@ from ..clients.zhihu import QuotaExhausted, ZhihuError
 from ..services import Services
 from .analyze import AnswerMeta, analyze
 from .answer import answer_card, compose_card
-from .compose import build_review_result
+from .compose import build_guide_result, build_review_result
+from .guide import analyze_guide, detect_ads, guide_candidates, normalize_guide
 from .review import analyze_review, normalize_aspects, review_candidates
 from .claims import ClaimExtractor, store_claims
 from .compose import build_result, dumps, excerpt, name_and_argue
@@ -27,7 +28,7 @@ from .stance import judge_matrix, store_stances
 
 Emit = Callable[[str, dict], Awaitable[None]]
 # 已接入流水线的透镜；路由到其他透镜的题目先按争鸣画，路由结果照样记下（规格 06 §8）
-IMPLEMENTED = ("debate", "review")
+IMPLEMENTED = ("debate", "review", "guide")
 MIN_RELEVANT = 8           # 相关回答太少就不画图
 BACKFILL_ARMS = 6          # 命题太少时回补的检索臂数（02 §C）
 ANSWER_EVENTS_PER_ROUND = 6  # 回答卡片事件节流
@@ -98,13 +99,17 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         await stage("propositions", "start")
         claims = claims_in_order(results)
         asp = None
+        gnodes = None
         if applied == "review":
             asp = await normalize_aspects(question, claims, s.llm, topic_id=topic_id, session=session)
-            if asp is None:
-                applied = "debate"
-                await emit("route", {**rt.to_json(), "applied": applied})
-        norm = asp.norm if asp else await normalize(question, claims, s.llm, topic_id=topic_id, session=session)
-        if asp is None and len(norm.propositions) < MIN_PROPS:
+        elif applied == "guide":
+            gnodes = await normalize_guide(question, claims, s.llm, topic_id=topic_id, session=session)
+        if applied in ("review", "guide") and asp is None and gnodes is None:
+            applied = "debate"
+            await emit("route", {**rt.to_json(), "applied": applied})
+        special = asp.norm if asp else gnodes.norm if gnodes else None
+        norm = special or await normalize(question, claims, s.llm, topic_id=topic_id, session=session)
+        if special is None and len(norm.propositions) < MIN_PROPS:
             # 02 §C：命题太少，回到检索再跑 6 个臂，对新回答抽主张，重做归并。只回补一次。
             await stage("propositions", "done")
             await stage("retrieve", "start")
@@ -139,6 +144,10 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         if decided == 0:
             raise PipelineError("upstream_failed", "立场判官暂时没有响应，请稍后再试。")
 
+        if gnodes is not None:
+            return await finish_guide(topic_id=topic_id, question=question, source=source, created_at=created_at,
+                                      retrieval=retrieval, relevant=relevant, claims=claims, nodes=gnodes, labels=labels,
+                                      conf=conf, rt=rt, services=s, emit=emit, stage=stage, session=session)
         if asp is not None:
             return await finish_review(topic_id=topic_id, question=question, source=source, created_at=created_at,
                                        retrieval=retrieval, relevant=relevant, claims=claims, asp=asp, labels=labels,
@@ -217,6 +226,35 @@ async def finish_review(*, topic_id, question, source, created_at, retrieval, re
     card = await compose_card(question, review_candidates(ra, prop_text), ra.props, labels, retrieval.answers, relevant,
                               s.llm, topic_id=topic_id, session=session)
     result = build_review_result(finished_at=int(time.time()), card=card, **common)
+    result["route"] = route_json
+    await stage("compose", "done")
+    return result
+
+
+async def finish_guide(*, topic_id, question, source, created_at, retrieval, relevant, claims, nodes, labels, conf, rt,
+                       services: Services, emit: Emit, stage, session) -> dict:
+    """攻略透镜的 E 段与组装（规格 06 §4.3、02 §S）：软广识别、节点统计、关系连线、主航道、答案卡。"""
+    s = services
+    await stage("camps", "start")
+    ads = await detect_ads({cid: retrieval.answers[cid].text for cid in relevant}, s.judges)
+    ga = analyze_guide(nodes, claims, relevant, labels, conf, retrieval.answers, ads)
+    for pid, st in ga.props.items():
+        s.db.execute("UPDATE propositions SET stats_json=? WHERE topic_id=? AND id=?",
+                     (json.dumps(st, ensure_ascii=False), topic_id, pid))
+    await emit("camps", {"camps": [], "sample_ok": len(relevant) >= 20})
+    await stage("camps", "done")
+    common = dict(topic_id=topic_id, question=question, source=source, created_at=created_at, retrieval=retrieval,
+                  relevant=relevant, claims=claims, nodes=nodes, labels=labels, ga=ga)
+    route_json = {**rt.to_json(), "applied": "guide"}
+    draft = build_guide_result(finished_at=int(time.time()), card=[], **common)
+    draft["route"] = route_json
+    s.db.execute("UPDATE topics SET result_json=? WHERE id=?", (dumps(draft), topic_id))
+    await emit("partial", {"consensus": [], "cruxes": []})
+
+    await stage("compose", "start")
+    card = await compose_card(question, guide_candidates(ga, nodes), ga.props, labels, retrieval.answers, relevant,
+                              s.llm, topic_id=topic_id, session=session)
+    result = build_guide_result(finished_at=int(time.time()), card=card, **common)
     result["route"] = route_json
     await stage("compose", "done")
     return result

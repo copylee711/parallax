@@ -77,6 +77,9 @@ TEMPLATE = {
     "overall": "整体来看：{text}。",
     "praise": "最受称赞的是{text}。",
     "criticism": "槽点集中在{text}。",
+    "route": "多数回答给出的路线是{text}。",
+    "resource": "最常被推荐的是{text}。",
+    "pitfall": "最多人提醒的坑：{text}。",
 }
 
 

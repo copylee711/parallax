@@ -13,6 +13,8 @@ export interface Summary {
   one_liner: string
   /** 口碑透镜：整体好评率 */
   temperature?: number | null
+  /** 攻略透镜：主航道的站数 */
+  route_len?: number
 }
 
 export interface Answer {
@@ -122,7 +124,7 @@ export interface Topic {
   /** 答案卡（规格 06 §4.1）：每句绑定一条聚合结果；旧结果没有 */
   answer_card?: AnswerSentence[]
   /** 各透镜的专属数据（规格 06 §6） */
-  lens_data?: { review?: ReviewData }
+  lens_data?: { review?: ReviewData; guide?: import('./lenses/guide').GuideData }
 }
 
 /** 口碑透镜（规格 06 §4.2）：方面 = 一条正面陈述，support 是夸、oppose 是批评 */

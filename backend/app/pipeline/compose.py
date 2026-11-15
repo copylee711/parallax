@@ -175,15 +175,14 @@ def dumps(result: dict) -> str:
     return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
 
 
-def build_review_result(*, topic_id: str, question: str, source: str, created_at: int, finished_at: int,
-                        retrieval: Retrieval, relevant: list[str], claims: list[Claim], asp,
-                        labels: dict[str, dict[str, str]], ra, card: list[dict]) -> dict:
-    """口碑透镜的结果（01 §1.1 的同一结构）：没有阵营、共识、分歧；条目放在 propositions，专属数据在 lens_data。"""
-    from .review import lens_data, one_liner
-
+def build_lens_result(*, lens: str, topic_id: str, question: str, source: str, created_at: int, finished_at: int,
+                      retrieval: Retrieval, relevant: list[str], claims: list[Claim], norm,
+                      labels: dict[str, dict[str, str]], stats: dict[str, dict], notices: list[str], summary: dict,
+                      data: dict, card: list[dict]) -> dict:
+    """非争鸣透镜的结果（01 §1.1 的同一结构）：没有阵营、共识、分歧；条目放在 propositions，专属数据在 lens_data[lens]。"""
     stance_code = {"support": 1, "oppose": -1}
     propositions = [{"id": p.id, "text": p.text, "type": p.type, "bridging": None, "divisiveness": None, "by_camp": {},
-                     **{k: ra.props[p.id][k] for k in ("stated_by", "support", "oppose")}} for p in asp.norm.propositions]
+                     **{k: stats[p.id][k] for k in ("stated_by", "support", "oppose")}} for p in norm.propositions]
     answers = []
     for cid in relevant:
         a = retrieval.answers[cid]
@@ -193,20 +192,42 @@ def build_review_result(*, topic_id: str, question: str, source: str, created_at
             "created_at": a.created_at, "excerpt": excerpt(a), "camp": None, "x": None,
             "stances": {p: stance_code[l] for p, l in labels.get(cid, {}).items() if l in stance_code},
         })
-    notices = list(ra.notices)
+    notices = list(notices)
     if not retrieval.saturated and retrieval.stop_reason in ("max_answers", "max_searches"):
-        notices.append("检索在数量上限处停下了，可能还有没看到的评价。")
+        notices.append("检索在数量上限处停下了，可能还有没看到的回答。")
     return {
         "id": topic_id, "question": question, "status": "done", "source": source,
         "created_at": created_at, "finished_at": finished_at,
-        "summary": {"answer_count": len(relevant), "proposition_count": len(propositions) - 1,
-                    "consensus_count": 0, "crux_count": sum(1 for a in ra.aspects if a["polarized"]),
-                    "controversy": ra.controversy, "one_liner": one_liner(ra), "temperature": ra.temperature},
+        "summary": {"answer_count": len(relevant), "consensus_count": 0, **summary},
         "sample_ok": len(relevant) >= 20, "camp_strength": "none", "camps": [],
         "propositions": propositions, "consensus": [], "cruxes": [],
-        "timeline": {"bands": band_trends(retrieval.answers, relevant, [p.id for p in asp.norm.propositions], labels),
+        "timeline": {"bands": band_trends(retrieval.answers, relevant, [p.id for p in norm.propositions], labels),
                      "predictions": []},
-        "coverage": coverage(retrieval, claims, asp.norm),
+        "coverage": coverage(retrieval, claims, norm),
         "answers": answers, "notices": notices,
-        "lens": "review", "answer_card": card, "lens_data": {"review": lens_data(asp, ra)},
+        "lens": lens, "answer_card": card, "lens_data": {lens: data},
     }
+
+
+def build_review_result(*, topic_id: str, question: str, source: str, created_at: int, finished_at: int,
+                        retrieval: Retrieval, relevant: list[str], claims: list[Claim], asp,
+                        labels: dict[str, dict[str, str]], ra, card: list[dict]) -> dict:
+    from .review import lens_data, one_liner
+    return build_lens_result(
+        lens="review", topic_id=topic_id, question=question, source=source, created_at=created_at,
+        finished_at=finished_at, retrieval=retrieval, relevant=relevant, claims=claims, norm=asp.norm, labels=labels,
+        stats=ra.props, notices=ra.notices, card=card, data=lens_data(asp, ra),
+        summary={"proposition_count": len(asp.norm.propositions) - 1, "crux_count": sum(1 for a in ra.aspects if a["polarized"]),
+                 "controversy": ra.controversy, "one_liner": one_liner(ra), "temperature": ra.temperature})
+
+
+def build_guide_result(*, topic_id: str, question: str, source: str, created_at: int, finished_at: int,
+                       retrieval: Retrieval, relevant: list[str], claims: list[Claim], nodes,
+                       labels: dict[str, dict[str, str]], ga, card: list[dict]) -> dict:
+    from .guide import lens_data, one_liner
+    return build_lens_result(
+        lens="guide", topic_id=topic_id, question=question, source=source, created_at=created_at,
+        finished_at=finished_at, retrieval=retrieval, relevant=relevant, claims=claims, norm=nodes.norm, labels=labels,
+        stats=ga.props, notices=ga.notices, card=card, data=lens_data(ga),
+        summary={"proposition_count": len(nodes.norm.propositions), "crux_count": sum(1 for n in ga.nodes if n["polarized"]),
+                 "controversy": 0.0, "one_liner": one_liner(ga), "route_len": len(ga.route)})

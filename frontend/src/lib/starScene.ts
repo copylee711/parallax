@@ -29,6 +29,12 @@ export const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
 /** 透镜视图（lenses/）可以给场景加一个中心天体：口碑透镜里它是被评价的对象，方面像卫星绕着它。
  *  有 hub 时不画光桥和断层；laneProp 给定时，"星光的年份"一幕按回答对这条陈述的立场分上下两行并染色。 */
 export interface SceneHub { color: string; r: number; laneProp?: string }
+/** 星座（攻略透镜）：节点位置由透镜给，节点之间按回答里说出的关系连线；route 是主航道，dashed 是只有一两个回答说过的关系 */
+export interface SceneConstellation {
+  centers: [number, number, number][]
+  links: { a: number; b: number; w: number; dashed: boolean; route: boolean }[]
+  radiusScale?: number
+}
 const SUP = new THREE.Color('#3fb950')
 const OPP = new THREE.Color('#f85149')
 const DUST = new THREE.Color('#8b949e')
@@ -65,6 +71,8 @@ export class StarScene {
   private colors: string[] = []
   private hub: SceneHub | null = null
   private hubParts: THREE.Object3D[] = []
+  private cons: SceneConstellation | null = null
+  private links: THREE.Line[] = []
   readonly centers: THREE.Vector3[] = []
   readonly years: number[] = []
   private renderer: THREE.WebGLRenderer
@@ -133,6 +141,7 @@ export class StarScene {
     this.campIndex = new Map(topic.camps.map((c, i) => [c.id, i]))
     this.colors = topic.camps.map((c, i) => c.color ?? CAMP_COLORS[i % 4])
     this.hub = (topic as { hub?: SceneHub }).hub ?? null
+    this.cons = (topic as { constellation?: SceneConstellation }).constellation ?? null
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.arrive = arrive
@@ -146,12 +155,13 @@ export class StarScene {
     const k = topic.camps.length
     topic.camps.forEach((_, i) => {
       // 有中心天体时，行星（方面）一律绕成一圈
+      if (this.cons?.centers[i]) { this.centers.push(new THREE.Vector3(...this.cons.centers[i])); return }
       if (this.hub) { const a = (i / k) * Math.PI * 2 - Math.PI / 2; this.centers.push(new THREE.Vector3(Math.cos(a) * 3.8, 0, Math.sin(a) * 3.8 * 0.75)); return }
       if (k <= 2) this.centers.push(new THREE.Vector3(k === 1 ? 0 : i === 0 ? -2.8 : 2.8, 0, 0))
       else { const a = (i / k) * Math.PI * 2; this.centers.push(new THREE.Vector3(Math.cos(a) * 3.6, 0, Math.sin(a) * 3.6)) }
     })
     // 星球的大小反映声量：这一方回答获得的赞同总数
-    const radius = planetRadii(topic.camps, topic.answers)
+    const radius = planetRadii(topic.camps, topic.answers).map(r => r * (this.cons?.radiusScale ?? 1))
     this.radius = radius
 
     for (const a of this.answers) this.years.push(new Date(a.created_at * 1000).getFullYear())
@@ -223,7 +233,23 @@ export class StarScene {
       this.scene.add(core)
       this.hubParts.push(core)
     }
-    if (this.centers.length >= 2 && !this.hub) {
+    if (this.cons) {
+      for (const l of this.cons.links) {
+        const a = this.centers[l.a], b = this.centers[l.b]
+        if (!a || !b) continue
+        const mid = a.clone().add(b).multiplyScalar(0.5).add(new THREE.Vector3(0, l.route ? 0.25 : 0.12, 0))
+        const pts = new THREE.QuadraticBezierCurve3(a, mid, b).getPoints(40)
+        const mat = l.dashed
+          ? new THREE.LineDashedMaterial({ color: l.route ? 0x56d4dd : 0xc9d1d9, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 })
+          : new THREE.LineBasicMaterial({ color: l.route ? 0x56d4dd : 0xc9d1d9, transparent: true, opacity: 0 })
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat)
+        if (l.dashed) line.computeLineDistances()
+        line.userData = { route: l.route, w: l.w }
+        this.links.push(line)
+        this.scene.add(line)
+      }
+    }
+    if (this.centers.length >= 2 && !this.hub && !this.cons) {
       const a = this.centers[0], b = this.centers[1]
       this.bridgeCurve = new THREE.QuadraticBezierCurve3(a, new THREE.Vector3((a.x + b.x) / 2, 2.6, (a.z + b.z) / 2), b)
       this.bridge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(this.bridgeCurve.getPoints(80)),
@@ -335,7 +361,12 @@ export class StarScene {
     this.layout = s.kind === 'time' ? 'time' : 'planet'
     // 星按年份排开时，中心天体让开
     for (const o of this.hubParts) o.visible = s.kind !== 'time'
-    const two = this.centers.length >= 2 && !this.hub
+    // 星座连线：主航道亮、其余按关系被说出的次数定亮度；按年份排开时隐去
+    for (const ln of this.links) {
+      const { route, w } = ln.userData as { route: boolean; w: number }
+      ;(ln.material as THREE.LineBasicMaterial).opacity = s.kind === 'time' ? 0 : route ? 0.85 : Math.min(0.6, 0.18 + w * 0.08)
+    }
+    const two = this.centers.length >= 2 && !this.hub && !this.cons
     this.fadeT = {
       orbit: s.kind === 'planets' || s.kind === 'explore' ? 0.28 : s.kind === 'verdict' ? 0.1 : s.kind === 'time' ? 0 : 0.08,
       bridge: s.kind === 'consensus' && two ? 0.7 : 0,

@@ -2,9 +2,10 @@
 import type { Topic } from '../api'
 import { debate } from './debate'
 import { review } from './review'
+import { guide } from './guide'
 import type { DeckCtx, LensPlugin, Slide } from './types'
 
-const PLUGINS: Record<string, LensPlugin> = { debate, review }
+const PLUGINS: Record<string, LensPlugin> = { debate, review, guide }
 
 /** 结果实际用哪个透镜画（topic.lens）；没接入的透镜一律按争鸣 */
 export const lensPlugin = (t: Topic): LensPlugin => PLUGINS[t.lens ?? 'debate'] ?? debate

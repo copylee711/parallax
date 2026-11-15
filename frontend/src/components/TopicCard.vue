@@ -115,12 +115,17 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 <template>
   <a ref="el" class="tc" :class="{ shown, diving }" :href="`/t/${item.topic_id}`" @click="open" @pointermove="spot" @pointerenter="enter" @pointerleave="leave">
     <canvas ref="canvas" class="mini" aria-hidden="true" />
-    <span class="label">{{ !item.summary ? item.topic_id : applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects · ${item.summary.crux_count} 两极` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} fault lines` }}</span>
+    <span class="label">{{ !item.summary ? item.topic_id : applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects · ${item.summary.crux_count} 两极` : applied === 'guide' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} stars · 主航道 ${item.summary.route_len ?? 0} 站` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} fault lines` }}</span>
     <span v-if="detected" class="lens mono" :class="{ pending }" :style="{ '--lc': detected.color }"
           :title="pending ? `题型是${detected.name}，这种画法还在造，先按正反两方画` : '题型'"><i />{{ detected.name }}<template v-if="pending"> · 暂按{{ LENS.debate.name }}</template></span>
     <span class="q">{{ item.question }}</span>
     <OneLiner v-if="item.summary?.one_liner" class="one" :text="item.summary.one_liner" />
-    <span v-if="applied === 'review'" class="scale" :aria-label="`整体好评 ${temp == null ? '未知' : Math.round(temp * 100) + '%'}`">
+    <span v-if="applied === 'guide'" class="scale" aria-hidden="true">
+      <span class="label">start</span>
+      <span class="track route"><i v-for="k in Math.min(7, item.summary?.route_len ?? 0)" :key="k" :style="{ left: ((k - 1) / Math.max(1, Math.min(7, item.summary?.route_len ?? 1) - 1)) * 100 + '%' }" /></span>
+      <span class="label">goal</span>
+    </span>
+    <span v-else-if="applied === 'review'" class="scale" :aria-label="`整体好评 ${temp == null ? '未知' : Math.round(temp * 100) + '%'}`">
       <span class="label">差评</span>
       <span class="track warm"><i v-if="temp != null" :style="{ left: temp * 100 + '%' }" /></span>
       <span class="label">好评</span>
@@ -161,4 +166,6 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 .tc .lens i { width: 5px; height: 5px; border-radius: 50%; background: var(--lc); box-shadow: 0 0 6px var(--lc); }
 .tc .lens.pending { opacity: .75; }
 .track.warm { background: linear-gradient(90deg, rgba(248, 81, 73, .55), rgba(227, 179, 65, .4), rgba(63, 185, 80, .55)); }
+.track.route { background: rgba(86, 212, 221, .45); }
+.track.route i { background: #56d4dd; }
 </style>
