@@ -115,9 +115,11 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 <template>
   <a ref="el" class="tc" :class="{ shown, diving }" :href="`/t/${item.topic_id}`" @click="open" @pointermove="spot" @pointerenter="enter" @pointerleave="leave">
     <canvas ref="canvas" class="mini" aria-hidden="true" />
-    <span class="label">{{ !item.summary ? item.topic_id : applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects · ${item.summary.crux_count} 两极` : applied === 'guide' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} stars · 主航道 ${item.summary.route_len ?? 0} 站` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} fault lines` }}</span>
-    <span v-if="detected" class="lens mono" :class="{ pending }" :style="{ '--lc': detected.color }"
-          :title="pending ? `题型是${detected.name}，这种画法还在造，先按正反两方画` : '题型'"><i />{{ detected.name }}<template v-if="pending"> · 暂按{{ LENS.debate.name }}</template></span>
+    <span class="head">
+      <span class="label stat">{{ !item.summary ? item.topic_id : applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects` : applied === 'guide' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} stars` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} faults` }}</span>
+      <span v-if="detected" class="lens mono" :class="{ pending }" :style="{ '--lc': detected.color }"
+            :title="pending ? `题型是${detected.name}，这种画法还在造，先按正反两方画（争鸣）` : '题型'"><i />{{ detected.name }}<template v-if="pending"> → {{ LENS.debate.name }}</template></span>
+    </span>
     <span class="q">{{ item.question }}</span>
     <OneLiner v-if="item.summary?.one_liner" class="one" :text="item.summary.one_liner" />
     <span v-if="applied === 'guide'" class="scale" aria-hidden="true">
@@ -162,7 +164,10 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 .track i { position: absolute; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); transform: translateX(-3px); transition: box-shadow .3s; }
 .tc:hover .track i { box-shadow: 0 0 0 4px rgba(230, 237, 243, .12), 0 0 10px var(--ink); animation: ping 1.6s ease-out infinite; }
 @keyframes ping { 70% { box-shadow: 0 0 0 9px rgba(230, 237, 243, 0), 0 0 10px var(--ink); } }
-.tc .lens { position: absolute; top: 14px; right: 16px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--lc); letter-spacing: .06em; }
+/* 统计行和题型标签同一行：标签靠右、不缩，统计行放不下就省略号 */
+.head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.head .stat { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc .lens { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--lc); letter-spacing: .06em; }
 .tc .lens i { width: 5px; height: 5px; border-radius: 50%; background: var(--lc); box-shadow: 0 0 6px var(--lc); }
 .tc .lens.pending { opacity: .75; }
 .track.warm { background: linear-gradient(90deg, rgba(248, 81, 73, .55), rgba(227, 179, 65, .4), rgba(63, 185, 80, .55)); }

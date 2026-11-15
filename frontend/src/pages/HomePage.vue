@@ -9,6 +9,7 @@ import { BRAND, SUBLINE, TAGLINE } from '../brand'
 import TopicCard from '../components/TopicCard.vue'
 import { skyFocus, skyPulse, skyWarp } from '../lib/sky'
 import { go } from '../router'
+import { LENS, lensOf } from '../lib/lens'
 
 const KanshanBuddy = defineAsyncComponent(() => import('../components/KanshanBuddy.vue'))
 
@@ -62,6 +63,43 @@ function onType() {
 }
 
 const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)
+// 热榜分页与紧凑视图：卡片每页 6 张，紧凑列表每页 12 行；视图选择记在本机浏览器
+type HotView = 'cards' | 'compact'
+const VIEW_KEY = 'parallax.hotView'
+function readView(): HotView { try { return localStorage.getItem(VIEW_KEY) === 'compact' ? 'compact' : 'cards' } catch { return 'cards' } }
+const hotView = ref<HotView>(readView())
+const hotPage = ref(0)
+const perPage = computed(() => (hotView.value === 'compact' ? 12 : 6))
+const hotPages = computed(() => Math.max(1, Math.ceil((hot.value?.items.length ?? 0) / perPage.value)))
+const hotShown = computed(() => hot.value?.items.slice(hotPage.value * perPage.value, (hotPage.value + 1) * perPage.value) ?? [])
+const hotSection = ref<HTMLElement>()
+function setView(v: HotView) {
+  // 切换视图时让原来页首那条议题仍落在当前页
+  const first = hotPage.value * perPage.value
+  hotView.value = v
+  hotPage.value = Math.floor(first / perPage.value)
+  try { localStorage.setItem(VIEW_KEY, v) } catch { /* 存不了就只在本页有效 */ }
+}
+function turn(p: number) {
+  hotPage.value = Math.min(hotPages.value - 1, Math.max(0, p))
+  if ((hotSection.value?.getBoundingClientRect().top ?? 0) < 0) hotSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+const appliedOf = (it: TopicItem) => LENS[it.route?.applied ?? 'debate'] ?? LENS.debate
+const pendingOf = (it: TopicItem) => !!lensOf(it.route) && it.route!.lens !== (it.route!.applied ?? 'debate')
+/** 紧凑行右侧那个数：争鸣是争议度，口碑是好评率，攻略是主航道站数 */
+function rowMetric(it: TopicItem): string {
+  const s = it.summary
+  if (!s) return ''
+  const a = it.route?.applied ?? 'debate'
+  if (a === 'review') return s.temperature == null ? '好评 —' : `好评 ${Math.round(s.temperature * 100)}%`
+  if (a === 'guide') return `航道 ${s.route_len ?? 0} 站`
+  return `争议 ${Math.round(s.controversy * 100)}%`
+}
+function openRow(e: MouseEvent, id: string) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+  e.preventDefault()
+  go(`/t/${id}`)
+}
 const hotDateNote = computed(() => (hot.value?.date && hot.value.date !== today ? `${hot.value.date} 的热榜` : ''))
 
 onMounted(async () => {
@@ -142,11 +180,34 @@ async function submit(question = q.value) {
   </section>
 
   <div class="wrap">
-    <section v-if="hot === null || hot.items.length" class="list">
-      <h2 v-reveal class="section-title" data-label="hot-today">今日热榜 <small>{{ hotDateNote || '每天从知乎热榜挑题，按题型提前画好：争论画成两颗星球，口碑画成绕着作品的卫星' }}</small></h2>
-      <div v-if="hot" class="grid">
-        <TopicCard v-for="(it, i) in hot.items" :key="it.topic_id" v-reveal="(i % 3) * 90" :item="it" />
+    <section v-if="hot === null || hot.items.length" ref="hotSection" class="list">
+      <div class="list-head">
+        <h2 v-reveal class="section-title" data-label="hot-today">今日热榜 <small>{{ hotDateNote || '每天从知乎热榜挑题，按题型提前画好：争论画成两颗星球，口碑画成绕着作品的卫星，攻略画成一条航线' }}</small></h2>
+        <div v-if="hot && hot.items.length > 6" class="views mono" role="group" aria-label="热榜视图">
+          <button :class="{ on: hotView === 'cards' }" :aria-pressed="hotView === 'cards'" @click="setView('cards')">卡片</button>
+          <button :class="{ on: hotView === 'compact' }" :aria-pressed="hotView === 'compact'" @click="setView('compact')">紧凑</button>
+        </div>
       </div>
+      <div v-if="hot && hotView === 'cards'" class="grid">
+        <TopicCard v-for="(it, i) in hotShown" :key="it.topic_id" v-reveal="(i % 3) * 90" :item="it" />
+      </div>
+      <ol v-else-if="hot" class="rows">
+        <li v-for="(it, i) in hotShown" :key="it.topic_id">
+          <a :href="`/t/${it.topic_id}`" @click="openRow($event, it.topic_id)">
+            <span class="mono n">{{ String(hotPage * perPage + i + 1).padStart(2, '0') }}</span>
+            <span class="mono lens" :style="{ '--lc': appliedOf(it).color }" :title="pendingOf(it) ? `题型是${lensOf(it.route)!.name}，这种画法还在造，暂按争鸣画` : '题型'"><i />{{ appliedOf(it).name }}</span>
+            <span class="rq">{{ it.question }}</span>
+            <span class="mono dim rm">{{ rowMetric(it) }}</span>
+            <span class="mono dim rd">{{ it.summary ? it.summary.answer_count + ' 答' : '' }}</span>
+          </a>
+        </li>
+      </ol>
+      <nav v-if="hot && hotPages > 1" class="pager mono" aria-label="热榜翻页">
+        <button :disabled="hotPage === 0" @click="turn(hotPage - 1)">← 上一页</button>
+        <button v-for="p in hotPages" :key="p" class="pg" :class="{ on: hotPage === p - 1 }" :aria-current="hotPage === p - 1 ? 'page' : undefined" @click="turn(p - 1)">{{ p }}</button>
+        <button :disabled="hotPage >= hotPages - 1" @click="turn(hotPage + 1)">下一页 →</button>
+        <span class="dim">共 {{ hot.items.length }} 题</span>
+      </nav>
       <div v-else class="grid"><div v-for="i in 6" :key="i" class="skel" /></div>
     </section>
 
@@ -234,6 +295,28 @@ async function submit(question = q.value) {
 .list:last-child { margin-bottom: 100px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin-top: 22px;
   border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.list-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.views { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; flex: none; }
+.views button, .pager button { all: unset; cursor: pointer; font-size: 12px; padding: 6px 12px; color: var(--ink-3); transition: color .2s, background .2s; }
+.views button + button { border-left: 1px solid var(--line); }
+.views button:hover, .pager button:hover:not(:disabled) { color: var(--ink); }
+.views button.on { color: var(--ink); background: rgba(230, 237, 243, .08); }
+.views button:focus-visible, .pager button:focus-visible { outline: 1px solid var(--ink-2); }
+.rows { list-style: none; margin: 22px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.rows a { display: grid; grid-template-columns: 2.4em 4.6em 1fr auto 4.2em; gap: 14px; align-items: center; padding: 11px 14px; text-decoration: none; color: var(--ink);
+  border-bottom: 1px solid var(--line); background: rgba(10, 12, 16, .5); transition: background .2s; }
+.rows a:hover { background: rgba(230, 237, 243, .05); }
+.rows a:hover .rq { color: #fff; }
+.rows .n { color: var(--ink-3); font-size: 12px; }
+.rows .lens { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--lc); white-space: nowrap; }
+.rows .lens i { width: 5px; height: 5px; border-radius: 50%; background: var(--lc); box-shadow: 0 0 6px var(--lc); }
+.rows .rq { font-size: 15px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s; }
+.rows .rm, .rows .rd { font-size: 12px; white-space: nowrap; text-align: right; color: var(--ink-3); }
+.pager { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 18px; flex-wrap: wrap; }
+.pager button:disabled { opacity: .35; cursor: default; }
+.pager .pg { min-width: 1.2em; text-align: center; padding: 6px 9px; border-radius: 3px; }
+.pager .pg.on { color: var(--ink); background: rgba(230, 237, 243, .08); }
+.pager .dim { margin-left: 10px; font-size: 12px; color: var(--ink-3); }
 .skel { height: 170px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); animation: shimmer 1.4s ease-in-out infinite; }
 @keyframes shimmer { 50% { opacity: .4; } }
 @media (max-width: 760px) {
@@ -242,6 +325,8 @@ async function submit(question = q.value) {
   .title { white-space: normal; }
   .ask { flex-direction: column; }
   .how { grid-template-columns: 1fr; }
+  .rows a { grid-template-columns: 4.2em 1fr auto; gap: 10px; padding: 11px 12px; }
+  .rows .n, .rows .rd { display: none; }
   .step { border-right: 0; border-bottom: 1px solid var(--line); }
 }
 </style>
