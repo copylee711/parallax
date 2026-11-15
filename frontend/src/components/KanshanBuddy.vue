@@ -22,6 +22,7 @@ function say(text: string, mood: Mood = 'point', ms = 4800) {
 }
 function mood(m: Mood) { if (kan) kan.setMood(m) }
 defineExpose({ say, mood })
+const emit = defineEmits<{ poke: [] }>()
 
 onMounted(async () => {
   try {
@@ -36,7 +37,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => { clearTimeout(timer); kan?.dispose() })
 
-function poke() { say('我是刘看山，今天当观星员。', 'wave', 3200) }
+function poke() { say('我是刘看山，这趟星际巡航的领航员。', 'wave', 3200); emit('poke') }
 </script>
 
 <template>
@@ -60,10 +61,10 @@ function poke() { say('我是刘看山，今天当观星员。', 'wave', 3200) }
 .right .bubble { margin-left: calc(var(--w) * -0.3); }
 /* 通讯样式：等宽小标题 + 一个指向刘看山的小折角 */
 .bubble::before { content: "kanshan ›"; display: block; font: 11px var(--mono); color: var(--ink-3); margin-bottom: 2px; }
-.bubble::after { content: ""; position: absolute; right: -1px; bottom: -7px; width: 12px; height: 7px;
-  background: linear-gradient(to bottom left, rgba(230, 237, 243, .16) 50%, transparent 50%); }
-
-.right .bubble::after { right: auto; left: -1px; transform: scaleX(-1); }
+.bubble::after { content: ""; position: absolute; right: -24px; top: calc(50% - 3px); width: 24px; height: 6px;
+  background: radial-gradient(circle at calc(100% - 3px) 50%, rgba(230, 237, 243, .75) 0 2px, transparent 2.6px),
+    linear-gradient(rgba(230, 237, 243, .3), rgba(230, 237, 243, .3)) no-repeat 0 50% / calc(100% - 5px) 1px; }
+.right .bubble::after { right: auto; left: -24px; transform: scaleX(-1); }
 .bub-enter-active, .bub-leave-active { transition: opacity .3s, transform .3s; }
 .bub-enter-from, .bub-leave-to { opacity: 0; transform: translateY(6px); }
 </style>

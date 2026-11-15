@@ -28,6 +28,8 @@
 html { -webkit-text-size-adjust: 100%; }
 /* 撑满视口的整屏块用了 100vw，竖向滚动条会让它比可视区宽一点；横向一律裁掉，不出横向滚动条 */
 html, body { overflow-x: clip; }
+/* 文字选中：阵营青色的半透明底、白字，不用浏览器默认的深蓝 */
+::selection { background: rgba(86, 212, 221, .26); color: #fff; -webkit-text-fill-color: #fff; text-shadow: 0 0 12px rgba(86, 212, 221, .45); }
 /* 滚动条：细、暗，贴着深空底色 */
 * { scrollbar-width: thin; scrollbar-color: rgba(230, 237, 243, .16) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }

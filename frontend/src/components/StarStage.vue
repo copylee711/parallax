@@ -4,7 +4,7 @@
 // 跟着 HUD 准星出现在镜头推近的那个东西旁边（镜头先到，卡片后到），眼睛始终只追一处。
 // 探索：滚轮朝鼠标所指处缩放，拖动旋转；靠近一颗行星自动弹出行星卡，再近到一颗星自动弹出星卡，不用悬停；
 // 点星飞过去，再点一下打开原文。原来星图下方的详情收进可收起的侧栏（ExploreSidebar）。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Answer, Topic } from '../api'
 import type { Focus, Hover, Stage, StarScene } from '../lib/starScene'
 import ExploreSidebar from './ExploreSidebar.vue'
@@ -14,7 +14,7 @@ import TypeText from './TypeText.vue'
 import { shortVotes } from '../lib/rng'
 import { splitVerdict } from '../lib/verdict'
 
-const props = defineProps<{ topic: Topic; arrive?: boolean }>()
+const props = defineProps<{ topic: Topic; arrive?: boolean; reading?: boolean }>()
 const emit = defineEmits<{ answer: [id: string]; prop: [id: string]; read: [] }>()
 
 const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
@@ -190,6 +190,24 @@ function advance() {
 // 只认"移动进来"：卡片弹到一动不动的光标下面时不算（pointermove 只在鼠标真的动了才触发）。
 // 接着播时用这一拍剩下的时间，太短就至少留 1.5 秒。
 // 演示中点星球：直接进入探索并飞过去；记下刚才演到哪，探索里可一键回到演示（误触的代价只是多点一下）
+// 点星图空白处：收起当前的星卡/行星卡，直到镜头再动（缩放、拖动）才重新弹出
+const dismissed = ref<{ star: number; camp: number; zoom: number } | null>(null)
+function dismissCards() {
+  menuOpen.value = false
+  if (!near.value.star && !near.value.camp) return
+  dismissed.value = { star: near.value.star?.i ?? -1, camp: near.value.camp?.i ?? -1, zoom: zoom.value }
+  scene?.unpin()
+}
+
+// 点刘看山：弹出控制台卡片（缩放、回全景、重播/回到演示、阅读视图、翻页），代替原来底部的工具条
+const menuOpen = ref(false)
+function toggleMenu() { menuOpen.value = !menuOpen.value }
+function onDocDown(e: PointerEvent) {
+  if (!menuOpen.value) return
+  const el = e.target as HTMLElement
+  if (!el.closest('.menu, .buddy-slot')) menuOpen.value = false
+}
+
 const campHint = ref<{ i: number; x: number; y: number } | null>(null)
 const resumeAt = ref<{ idx: number; beat: number } | null>(null)
 function pickCamp(i: number) {
@@ -287,7 +305,7 @@ function explore() {
   scene?.setExplore(true)
   syncInset()
   buddy.value?.mood('wave')
-  say('滚轮放大，靠近一颗星球看看。', 7000)
+  say('滚轮放大，靠近一颗星球看看。想要控制台，就点我。', 7000)
 }
 function leaveExplore() {
   resumeAt.value = null
@@ -309,7 +327,7 @@ function reset() { scene?.flyTo('overview') }
 function syncInset() {
   if (!scene) return
   if (narrow()) return scene.setInset(0, mode.value === 'deck' ? 0.16 : 0)
-  if (mode.value === 'deck') scene.setInset(0)
+  if (mode.value === 'deck' || props.reading) scene.setInset(0)
   else scene.setInset(collapsed.value ? 40 : 340)
 }
 function toggleSide() { collapsed.value = !collapsed.value; syncInset() }
@@ -327,7 +345,7 @@ function onKey(e: KeyboardEvent) {
   if (mode.value === 'explore') {
     if (e.key === '+' || e.key === '=') scene?.zoomBy(0.8)
     else if (e.key === '-') scene?.zoomBy(1.25)
-    else if (e.key === 'Escape') reset()
+    else if (e.key === 'Escape') { if (menuOpen.value) menuOpen.value = false; else reset() }
     else if (e.key === 'ArrowLeft') prev()
     return
   }
@@ -353,6 +371,7 @@ function frame() {
       seenCamp.add(p.camp.i)
       say(seenCamp.size === 1 ? `这是「${t.value.camps[p.camp.i]?.label}」。再靠近，能看清每颗星。` : `「${t.value.camps[p.camp.i]?.label}」。`, 5000)
     }
+    if (dismissed.value && Math.abs(p.zoom - dismissed.value.zoom) > 0.04) dismissed.value = null
     if (p.star && !seenStar) { seenStar = true; say('每颗星是一个回答。点它飞过去，再点一下读原文。', 6000) }
   }
   const showLabels = k && k !== 'time' && k !== 'verdict' && !reticle.value && !(mode.value === 'explore' && near.value.camp)
@@ -373,10 +392,21 @@ function frame() {
 
 /** 卡片挨着目标放：右边放得下就放右边，否则放左边；上下不出画面 */
 const insetPx = computed(() => (narrow() || mode.value === 'deck' ? 0 : collapsed.value ? 40 : 340))
+const readEl = ref<HTMLElement>()
 function place(x: number, y: number, r: number, w = 300, h = 210) {
   const right = x + r + 28 + w < W.value - 150
-  const left = right ? x + r + 28 : Math.max(insetPx.value + 12, x - r - 28 - w)
-  const top = Math.max(64, Math.min(H.value - h - 70, y - r * 0.6 - 20))
+  let left = right ? x + r + 28 : Math.max(insetPx.value + 12, x - r - 28 - w)
+  let top = Math.max(64, Math.min(H.value - h - 70, y - r * 0.6 - 20))
+  // 演示时左上角是标题 HUD：卡片压上去就挪到标题下面，下面放不下就挪到标题右边
+  const tr = mode.value === 'deck' ? readEl.value?.getBoundingClientRect() : null
+  const sr = canvas.value?.getBoundingClientRect()
+  if (tr && sr && tr.width) {
+    const tb = tr.bottom - sr.top + 14, trr = tr.right - sr.left + 14
+    if (left < trr && top < tb) {
+      if (tb + h < H.value - 70) top = tb
+      else left = Math.min(W.value - w - 150, trr)
+    }
+  }
   return { left: left + 'px', top: top + 'px' }
 }
 let frozenCard: Record<string, string> = {}
@@ -413,7 +443,8 @@ function voiceRaw() {
 
 const planetCard = computed(() => {
   const c = near.value.camp
-  if (!c || near.value.star) return null
+  if (!c || (near.value.star && near.value.star.i !== dismissed.value?.star)) return null
+  if (dismissed.value && dismissed.value.camp === c.i) return null
   const camp = t.value.camps[c.i]
   if (!camp) return null
   const top = camp.top_answers.map(id => t.value.answers.find(a => a.id === id)).filter(Boolean)[0]
@@ -421,7 +452,7 @@ const planetCard = computed(() => {
 })
 const starCard = computed(() => {
   const s = near.value.star
-  if (!s) return null
+  if (!s || dismissed.value?.star === s.i) return null
   const a = t.value.answers[s.i]
   const ci = a.camp ? campIdx(a.camp) : -1
   const lensProp = lens.value.length > 1 && (lens.value[0] === 'c' || lens.value[0] === 'x') ? lens.value.slice(1) : ''
@@ -439,10 +470,19 @@ const starCard = computed(() => {
   return { s, a, ci, st, sup, opp, claim, style: place(s.x, s.y, 14, 340, 260) }
 })
 
+// 阅读视图：停掉演示，进入探索，侧栏铺满整屏
+watch(() => props.reading, r => {
+  menuOpen.value = false
+  if (r && mode.value === 'deck') explore()
+  if (r) collapsed.value = false
+  syncInset()
+})
+
 onMounted(async () => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('resize', syncInset)
   window.addEventListener('pointermove', onAnyMove, { passive: true })
+  window.addEventListener('pointerdown', onDocDown, { passive: true })
   try {
     const { StarScene } = await import('../lib/starScene')
     await nextTick()
@@ -454,17 +494,19 @@ onMounted(async () => {
     scene.onWheelIdle = deckWheel
     scene.onCampHover = (i, x, y) => { campHint.value = i >= 0 && mode.value === 'deck' ? { i, x, y } : null }
     scene.onCampPick = pickCamp
+    scene.onEmptyClick = dismissCards
     syncInset()
   } catch {
     failed3d.value = true
   }
   frame()
-  goTo(0, false)
+  if (props.reading) { explore() } else goTo(0, false)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('resize', syncInset)
   window.removeEventListener('pointermove', onAnyMove)
+  window.removeEventListener('pointerdown', onDocDown)
   clearTimeout(restTimer)
   cancelAnimationFrame(raf)
   clearTimeout(beatTimer)
@@ -548,7 +590,7 @@ onBeforeUnmount(() => {
     <!-- 演示的文字栏：只有这一页的大字，翻页时才变 -->
     <div v-if="mode === 'deck' && slide && !holdCopy" class="copy" :class="slide.body === 'meta' ? 'wide' : 'hudt'">
      <div :key="idx" class="cin">
-      <div class="read" :class="{ reading: held && heldOn === 'title' }" @pointermove="onCardMove($event, 'title')" @pointerleave="onCardLeave">
+      <div ref="readEl" class="read" :class="{ reading: held && heldOn === 'title' }" @pointermove="onCardMove($event, 'title')" @pointerleave="onCardLeave">
       <div class="mono lbl"><span class="num">{{ String(idx + 1).padStart(2, '0') }}</span><TypeText :text="slide.label" :cps="24" /></div>
       <OneLiner v-if="slide.body === 'meta' && verdictParts" class="vlead" size="lg" :text="t.summary.one_liner" typed :delay="200" />
       <h2 v-else :class="{ long: slide.title.length > 34 }"><TypeText :text="slide.title" :cps="26" :max-ms="1800" :delay="200" /></h2>
@@ -568,7 +610,7 @@ onBeforeUnmount(() => {
      </div>
     </div>
 
-    <ExploreSidebar v-else-if="mode === 'explore'" :topic="t" :lens="lens" :collapsed="collapsed"
+    <ExploreSidebar v-else-if="mode === 'explore'" :topic="t" :lens="lens" :collapsed="collapsed" :full="reading"
                     @toggle="toggleSide" @lens="setLens" @fly="i => scene?.flyTo({ camp: i })" @prop="id => emit('prop', id)" @read="emit('read')" />
 
     <p v-if="failed3d" class="no3d mono dim">这台设备画不了星图，切到阅读视图看文字版。</p>
@@ -578,7 +620,35 @@ onBeforeUnmount(() => {
       <span class="mono who"><i />kanshan</span>
       <TypeText :key="line" class="say" :text="line" :cps="22" />
     </div>
-    <div class="buddy-slot"><KanshanBuddy ref="buddy" :width="120" :height="148" :show-bubble="false" /></div>
+    <div class="buddy-slot" :class="{ open: menuOpen }" title="点我打开控制台"><KanshanBuddy ref="buddy" :width="120" :height="148" :show-bubble="false" @poke="toggleMenu" /></div>
+    <span v-if="!menuOpen && !reading" class="poke mono" aria-hidden="true">click me</span>
+
+    <!-- 刘看山的控制台 -->
+    <div v-if="menuOpen" class="hud menu" style="--c: #3fb950">
+      <div class="tag mono">kanshan › console</div>
+      <template v-if="mode === 'explore'">
+        <div class="mrow zoomrow">
+          <button class="mono" aria-label="缩小" @click="scene?.zoomBy(1.3)">−</button>
+          <span class="zbar"><span :style="{ width: Math.round(zoom * 100) + '%' }" /></span>
+          <button class="mono" aria-label="放大" @click="scene?.zoomBy(0.75)">+</button>
+        </div>
+        <button class="mrow" @click="reset(); menuOpen = false"><b>回到全景</b><span class="mono dim">overview · esc</span></button>
+        <button v-if="resumeAt" class="mrow" @click="backToTour(); menuOpen = false"><b>回到演示</b><span class="mono dim">back to tour</span></button>
+        <button v-else class="mrow" @click="goTo(0, false); playing = true; menuOpen = false"><b>从头再演一遍</b><span class="mono dim">replay</span></button>
+        <button class="mrow" @click="emit('read'); menuOpen = false"><b>{{ reading ? '回到星图' : '阅读视图' }}</b><span class="mono dim">{{ reading ? 'star map' : 'reading' }}</span></button>
+        <p class="mtip mono">scroll 缩放 · drag 旋转 · click 星飞过去 · 点空白收起卡片</p>
+      </template>
+      <template v-else>
+        <div class="mrow zoomrow">
+          <button class="mono" @click="prev">← 上一步</button>
+          <button class="mono" @click="togglePlay">{{ held ? 'reading' : playing ? '暂停' : '播放' }}</button>
+          <button class="mono" @click="next">下一步 →</button>
+        </div>
+        <button class="mrow" @click="explore(); menuOpen = false"><b>直接探索</b><span class="mono dim">explore</span></button>
+        <button class="mrow" @click="emit('read'); menuOpen = false"><b>阅读视图</b><span class="mono dim">reading</span></button>
+        <p class="mtip mono">← → / 空格 / 滚轮 翻页 · 点星球直接探索</p>
+      </template>
+    </div>
 
     <nav v-if="mode === 'deck'" class="segs" aria-label="翻页">
       <button v-for="(s, i) in slides" :key="s.label" class="seg" :class="{ on: i === idx, past: i < idx }"
@@ -593,7 +663,7 @@ onBeforeUnmount(() => {
         <button class="mono" aria-label="下一步" @click="next">→</button>
       </div>
     </nav>
-    <div v-else class="tools" :class="{ wide: collapsed }">
+    <div v-else-if="!reading" class="tools" :class="{ wide: collapsed }">
       <button class="mono" aria-label="缩小" @click="scene?.zoomBy(1.3)">−</button>
       <span class="zbar"><span :style="{ width: Math.round(zoom * 100) + '%' }" /></span>
       <button class="mono" aria-label="放大" @click="scene?.zoomBy(0.75)">+</button>
@@ -721,7 +791,23 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .comms .who i { width: 6px; height: 6px; border-radius: 50%; background: var(--sup); box-shadow: 0 0 6px var(--sup); animation: blink 1.4s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .3; } }
 .comms .say { font-size: 15px; color: var(--ink); text-shadow: 0 1px 12px #0a0c10, 0 0 2px #0a0c10; }
-.buddy-slot { position: absolute; right: 14px; bottom: 60px; z-index: 5; }
+.buddy-slot { position: absolute; right: 14px; bottom: 60px; z-index: 5; cursor: pointer; }
+.buddy-slot.open { filter: drop-shadow(0 0 14px rgba(63, 185, 80, .35)); }
+.poke { position: absolute; right: 44px; bottom: 214px; z-index: 5; font-size: 10px; color: var(--ink-3); pointer-events: none; opacity: .7; }
+.explore .poke { bottom: 168px; }
+/* 控制台卡片：在刘看山左上方展开 */
+.hud.menu { right: 140px; bottom: 120px; width: 268px; pointer-events: auto; animation: card .35s cubic-bezier(.16, 1, .3, 1) both; }
+.explore .hud.menu { bottom: 74px; }
+.mrow { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%;
+  padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--ink); }
+.mrow b { font-weight: 450; }
+.mrow:hover b { color: #fff; }
+.mrow .dim { font-size: 10.5px; }
+.zoomrow { cursor: default; align-items: center; margin-top: 6px; }
+.zoomrow button { all: unset; cursor: pointer; font: 12px var(--mono); color: var(--ink-2); padding: 2px 4px; }
+.zoomrow button:hover { color: var(--ink); }
+.zoomrow .zbar { flex: 1; }
+.mtip { font-size: 10.5px; color: var(--ink-3); margin: 10px 0 0; line-height: 1.6; }
 .explore .buddy-slot { bottom: 14px; }
 
 /* 演示翻页条 */
@@ -743,7 +829,7 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .ctrl .play { width: 3.5em; text-align: center; }
 
 /* 探索工具条 */
-.tools { position: absolute; left: calc(340px + 24px); bottom: 18px; z-index: 5; display: flex; align-items: center; gap: 14px; padding: 8px 14px;
+.tools { display: none; position: absolute; left: calc(340px + 24px); bottom: 18px; z-index: 5; align-items: center; gap: 14px; padding: 8px 14px;
   background: rgba(13, 17, 23, .75); border: 1px solid var(--line); border-radius: 6px; backdrop-filter: blur(10px); animation: in .6s .3s both;
   transition: left .45s cubic-bezier(.16, 1, .3, 1); }
 .tools.wide { left: 64px; }
@@ -776,7 +862,8 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
   .seg { padding: 0; }
   .ctrl { gap: 12px; padding: 0 12px; }
   .buddy-slot, .hcard, .comms, .voice, .vline, .vring { display: none; }
-  .tools { left: 12px; right: 12px; bottom: 56px; justify-content: space-between; }
+  .tools { display: flex; left: 12px; right: 12px; bottom: 56px; justify-content: space-between; }
+  .poke, .hud.menu { display: none; }
   .tools.wide { left: 12px; }
 }
 </style>

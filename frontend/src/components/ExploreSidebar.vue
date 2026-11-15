@@ -1,20 +1,30 @@
 <script setup lang="ts">
 // 探索模式的侧栏（规格 05 §4）：原来在星图下方的详情都收进这里，分五栏：星球、共识、分歧、时间、更多。
 // 点一条共识或分歧，星图换成那条命题的"视角"（认同/不认同上色），镜头不动；点星球名，镜头飞过去。
-// 侧栏可以收起成一条窄边，把整屏留给星图；窄屏上变成底部抽屉。完整的长页面在"阅读视图"。
+// 侧栏可以收起成一条窄边，把整屏留给星图；窄屏上变成底部抽屉。
+// full（阅读视图）：侧栏展开成整屏，原来长页里的内容都在这里——共识卡、分歧卡（含论证与事实核查）、
+// 时间检验、按命题逐条看、视野曲线、提示与方法。切回星图视图时收回 340px。
 import { computed, ref } from 'vue'
 import type { Topic } from '../api'
+import { orderedCamps } from '../lib/geo'
+import ConsensusCard from './ConsensusCard.vue'
+import CoverageCurve from './CoverageCurve.vue'
+import CruxCard from './CruxCard.vue'
+import ListView from './ListView.vue'
+import TimeSection from './TimeSection.vue'
 import type { Stage } from '../lib/starScene'
 import { shortVotes } from '../lib/rng'
 import OneLiner from './OneLiner.vue'
 
-const props = defineProps<{ topic: Topic; lens: string; collapsed: boolean }>()
+const props = defineProps<{ topic: Topic; lens: string; collapsed: boolean; full?: boolean }>()
 const emit = defineEmits<{ lens: [s: Stage | null, key: string]; fly: [camp: number]; prop: [id: string]; read: []; toggle: [] }>()
 
 const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
 const KIND: Record<string, string> = { fact: '事实之争', value: '取舍不同', definition: '说法不同', prediction: '对未来的判断' }
-const TABS = [['planets', '星球'], ['common', '共识'], ['fault', '分歧'], ['time', '时间'], ['more', '更多']] as const
-const tab = ref<(typeof TABS)[number][0]>('planets')
+const ALL_TABS = [['planets', '星球'], ['common', '共识'], ['fault', '分歧'], ['time', '时间'], ['claims', '命题'], ['more', '更多']] as const
+type Tab = (typeof ALL_TABS)[number][0]
+const TABS = computed(() => ALL_TABS.filter(([k]) => props.full || k !== 'claims'))
+const tab = ref<Tab>('planets')
 
 const t = computed(() => props.topic)
 const pct = (a: number) => Math.round(a * 100)
@@ -28,6 +38,8 @@ const campVotes = (id: string) => shortVotes(t.value.answers.filter(a => a.camp 
 const dust = computed(() => t.value.answers.filter(a => !a.camp).length)
 const bands = computed(() => t.value.timeline?.bands ?? [])
 const preds = computed(() => t.value.timeline?.predictions ?? [])
+const campViews = computed(() => orderedCamps(t.value))
+const dataDate = computed(() => new Date((t.value.finished_at || t.value.created_at) * 1000).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }))
 
 function pick(key: string, s: Stage) {
   if (props.lens === key) emit('lens', null, '')
@@ -36,8 +48,8 @@ function pick(key: string, s: Stage) {
 </script>
 
 <template>
-  <aside class="side" :class="{ collapsed }">
-    <button class="fold mono" :aria-label="collapsed ? '展开侧栏' : '收起侧栏'" @click="emit('toggle')">{{ collapsed ? '›' : '‹' }}</button>
+  <aside class="side" :class="{ collapsed: collapsed && !full, full }">
+    <button v-if="!full" class="fold mono" :aria-label="collapsed ? '展开侧栏' : '收起侧栏'" @click="emit('toggle')">{{ collapsed ? '›' : '‹' }}</button>
     <div v-if="collapsed" class="rail mono" @click="emit('toggle')">details</div>
 
     <div v-else class="inner">
@@ -50,7 +62,12 @@ function pick(key: string, s: Stage) {
           <span><b>{{ t.camps.length }}</b> planets</span>
           <span><b>{{ t.summary.consensus_count }}</b> common</span>
           <span><b>{{ t.summary.crux_count }}</b> faults</span>
+          <span v-if="full" class="date">数据截至 {{ dataDate }}</span>
         </div>
+        <template v-if="full">
+          <p v-if="t.partial" class="notice pending">星图已画好，阵营名称和双方论证正在补上……</p>
+          <p v-for="n in t.notices" :key="n" class="notice">{{ n }}</p>
+        </template>
       </header>
 
       <nav class="tabs" role="tablist">
@@ -72,6 +89,10 @@ function pick(key: string, s: Stage) {
           <p v-if="t.camp_strength === 'weak' && t.camps.length" class="note">两拨人的界线不算分明，阵营只是"倾向"。</p>
         </template>
 
+        <template v-else-if="tab === 'common' && full">
+          <p v-if="!consensus.length" class="note">这个问题上，暂时没找到双方都认的说法。</p>
+          <div class="grid"><ConsensusCard v-for="p in consensus" :key="p!.id" :p="p!" :camps="campViews" @select="id => emit('prop', id)" /></div>
+        </template>
         <template v-else-if="tab === 'common'">
           <p v-if="!consensus.length" class="note">这个问题上，暂时没找到双方都认的说法。</p>
           <div v-for="p in consensus" :key="p!.id" class="item" :class="{ on: lens === 'c' + p!.id }" role="button" tabindex="0"
@@ -86,6 +107,10 @@ function pick(key: string, s: Stage) {
           </div>
         </template>
 
+        <template v-else-if="tab === 'fault' && full">
+          <p v-if="!t.cruxes.length" class="note">没有找到明显的分歧。</p>
+          <div class="stack"><CruxCard v-for="(c, i) in t.cruxes" :key="c.proposition" :c="c" :topic="t" :index="i" @select="id => emit('prop', id)" /></div>
+        </template>
         <template v-else-if="tab === 'fault'">
           <p v-if="!t.cruxes.length" class="note">没有找到明显的分歧。</p>
           <div v-for="c in t.cruxes" :key="c.proposition" class="item" :class="{ on: lens === 'x' + c.proposition }" role="button" tabindex="0"
@@ -103,6 +128,12 @@ function pick(key: string, s: Stage) {
           </div>
         </template>
 
+        <template v-else-if="tab === 'time' && full">
+          <TimeSection :topic="t" @select="id => emit('prop', id)" />
+        </template>
+        <template v-else-if="tab === 'claims'">
+          <ListView :topic="t" :selected="null" @select="id => emit('prop', id)" />
+        </template>
         <template v-else-if="tab === 'time'">
           <button class="item" :class="{ on: lens === 'time' }" @click="pick('time', { kind: 'time' })">
             <span class="txt">按年份把星排开</span><span class="mono dim">越靠左，光出发得越早</span>
@@ -126,10 +157,20 @@ function pick(key: string, s: Stage) {
           <div v-if="others.length" class="label sub">other claims</div>
           <div class="chips"><button v-for="p in others" :key="p.id" class="chip" @click="emit('prop', p.id)">{{ p.text }}</button></div>
           <div class="label sub">coverage</div>
-          <p class="note">检索 {{ t.coverage.searches_used }} 次，读到 {{ t.summary.answer_count }} 个回答的摘要，归纳出 {{ t.summary.proposition_count }} 条命题。{{ t.coverage.saturated ? '再搜也很少有新说法了。' : '还没搜到饱和，可能有没看到的说法。' }}</p>
+          <CoverageCurve v-if="full" :cov="t.coverage" :answers="t.summary.answer_count" :found="t.summary.proposition_count" />
+          <p v-else class="note">检索 {{ t.coverage.searches_used }} 次，读到 {{ t.summary.answer_count }} 个回答的摘要，归纳出 {{ t.summary.proposition_count }} 条命题。{{ t.coverage.saturated ? '再搜也很少有新说法了。' : '还没搜到饱和，可能有没看到的说法。' }}</p>
           <div class="label sub">method</div>
-          <p class="note">两个独立的判官模型分别判断每个回答对每条命题的立场，意见不一致的不计；再按立场把回答聚成几拨。共识：每一方表了态的回答里至少六成支持。摘要可能截断原意，搜索结果偏向高赞，不代表全体用户。</p>
-          <button class="btn ghost small" @click="emit('read')">阅读视图：完整长页 →</button>
+          <div v-if="full" class="method">
+            <p><b>数据</b>：通过知乎开放平台的搜索接口，按不同问法和年份分批检索，共读到 {{ t.summary.answer_count }} 个相关回答的摘要（不是全文）。</p>
+            <p><b>步骤</b>：大模型从每个回答里抽出主张，再合并成 {{ t.summary.proposition_count }} 条命题；两个独立的判官模型分别判断每个回答对每条命题的立场，意见不一致的不计；然后按立场把回答聚成几拨，计算每条命题在各方的支持率。</p>
+            <p><b>共识</b>：每一方里表了态的回答中，至少六成支持。<b>分歧</b>：两方的净支持率相差很大。表态的回答少于 8 个的命题不参与评选。</p>
+            <p><b>可能出错的地方</b>：摘要可能截断了作者的真实意思；讽刺和反话容易误判；搜索结果偏向高赞回答，不代表全体知乎用户；阵营是算法聚出来的，不是作者自己选的。</p>
+            <p><b>星球大小</b>：按这一方回答获得的赞同总数（声量）。</p>
+          </div>
+          <template v-else>
+            <p class="note">两个独立的判官模型分别判断每个回答对每条命题的立场，意见不一致的不计；再按立场把回答聚成几拨。共识：每一方表了态的回答里至少六成支持。摘要可能截断原意，搜索结果偏向高赞，不代表全体用户。</p>
+            <button class="btn ghost small" @click="emit('read')">展开成阅读视图 →</button>
+          </template>
         </template>
       </div>
     </div>
@@ -139,7 +180,7 @@ function pick(key: string, s: Stage) {
 <style scoped>
 .side { position: absolute; left: 0; top: 0; bottom: 0; width: 340px; z-index: 6; display: flex;
   background: rgba(10, 12, 16, .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-right: 1px solid var(--line);
-  transition: width .45s cubic-bezier(.16, 1, .3, 1); animation: slide .7s cubic-bezier(.16, 1, .3, 1) both; }
+  animation: slide .7s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes slide { from { transform: translateX(-30px); opacity: 0; } }
 .side.collapsed { width: 40px; }
 .fold { all: unset; cursor: pointer; position: absolute; right: -13px; top: 74px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
@@ -193,7 +234,27 @@ h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
 .chips .chip { font-size: 12px; }
 .btn.small { margin: 14px 10px; padding: 6px 12px; font-size: 13px; }
 
+/* 阅读视图：侧栏铺满整屏，内容居中成一栏宽版 */
+.side.full { width: 100%; background: rgba(10, 12, 16, .94); border-right: 0; }
+.full .inner { padding-top: 70px; }
+.full .head, .full .tabs, .full .body { width: 100%; max-width: 1080px; margin: 0 auto; }
+.full .head { padding: 10px 24px 18px; }
+.full h1 { font-size: clamp(22px, 2.4vw, 30px); }
+.full .one { font-size: 15px; }
+.full .tabs { border-bottom: 1px solid var(--line); }
+.full .tab { font-size: 14px; padding: 12px 0; }
+.full .body { padding: 18px 24px 80px; }
+.full .item { padding: 14px 12px; }
+.date { margin-left: auto; }
+.notice { font-size: 13px; color: var(--ink-2); border-left: 2px solid var(--line); padding: 4px 12px; margin: 10px 0 0; }
+.notice.pending { border-left-color: var(--sup); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.stack { display: grid; gap: 22px; }
+.method p { font-size: 13.5px; color: var(--ink-2); line-height: 1.8; margin: 8px 10px; max-width: 46em; }
+.side { transition: width .55s cubic-bezier(.65, 0, .35, 1), background .4s; }
+
 @media (max-width: 760px) {
+  .side.full { top: 0; height: auto; border-radius: 0; }
   .side { top: auto; right: 0; width: auto; height: 56vh; border-right: 0; border-top: 1px solid var(--line); border-radius: 10px 10px 0 0; }
   .side.collapsed { width: auto; height: 44px; }
   .fold { right: 14px; top: 10px; transform: rotate(90deg); }

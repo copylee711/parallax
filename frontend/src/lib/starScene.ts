@@ -418,6 +418,9 @@ export class StarScene {
   /** 左侧被文字栏/侧栏占去的宽度（窄屏传 0 和下移比例）；视图偏移在帧循环里缓动过去 */
   setInset(px: number, lift = 0) { this.insetT = px; this.liftT = lift }
 
+  /** 不再盯着被点的那颗星（点空白处关掉星卡时用） */
+  unpin() { this.pinned = -1; this.focus(null, false) }
+
   /** 0（最远）到 1（最近） */
   get zoom() { return 1 - (this.cam.dist - 2.2) / (20 - 2.2) }
 
@@ -500,6 +503,7 @@ export class StarScene {
   private press: { x: number; y: number } | null = null
   onCampHover: (i: number, x: number, y: number) => void = () => {}
   onCampPick: (i: number) => void = () => {}
+  onEmptyClick: () => void = () => {}
   private campAt(x: number, y: number) {
     if (this.layout !== 'planet') return -1
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)
@@ -543,7 +547,10 @@ export class StarScene {
     }
     const d = this.drag
     this.drag = null
-    if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4 && this.hovered >= 0) this.onPick(this.answers[this.hovered], this.hovered)
+    if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) {
+      if (this.hovered >= 0) this.onPick(this.answers[this.hovered], this.hovered)
+      else if (e.target === this.canvas) this.onEmptyClick()
+    }
   }
   private leave = () => { this.pointer.set(9, 9); if (this.deckHover >= 0) { this.deckHover = -1; this.onCampHover(-1, 0, 0) } }
   private hovered = -1
