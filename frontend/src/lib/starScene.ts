@@ -1,5 +1,6 @@
 // 星图场景（05 §1、§4）：每个回答一颗星；同阵营的星聚成行星；没归入阵营的是星尘。
 // 场景只认"幕"（stage），每一幕给出星的位置、颜色、亮度与镜头，帧循环里缓动过去。
+// 幕里还可以再"聚焦"（focus）：镜头推近某颗行星、光桥、断层或某段年份，其余的星暗下去（规格 05 §4）。
 import * as THREE from 'three'
 import type { Answer, Topic } from '../api'
 
@@ -10,6 +11,13 @@ export type Stage =
   | { kind: 'crux'; prop: string }
   | { kind: 'time' }
   | { kind: 'explore' }
+
+export type Focus =
+  | { kind: 'camp'; i: number }
+  | { kind: 'bridge' }
+  | { kind: 'fault' }
+  | { kind: 'years'; x: number }
+  | null
 
 export const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
 const SUP = new THREE.Color('#3fb950')
@@ -80,7 +88,12 @@ export class StarScene {
   private bridgeCurve: THREE.QuadraticBezierCurve3 | null = null
   private fault: THREE.LineSegments
   private layout: 'planet' | 'time' = 'planet'
-  private cam = { theta: 0.2, phi: 1.2, dist: 13, tx: 0, ty: 0 }
+  private cam = { theta: 0.2, phi: 1.2, dist: 13, tx: 0, ty: 0, tz: 0 }
+  private stageCam = { ...this.cam }
+  private stageAlpha: Float32Array
+  private stageSize: Float32Array
+  private radius: number[] = []
+  private focusNow: Focus = null
   private camT = { ...this.cam }
   private fade = { orbit: 0, bridge: 0, fault: 0 }
   private fadeT = { ...this.fade }
@@ -112,6 +125,7 @@ export class StarScene {
       else { const a = (i / k) * Math.PI * 2; this.centers.push(new THREE.Vector3(Math.cos(a) * 3.6, 0, Math.sin(a) * 3.6)) }
     })
     const radius = topic.camps.map(c => 0.55 + 0.16 * Math.sqrt(c.size))
+    this.radius = radius
 
     for (const a of this.answers) this.years.push(new Date(a.created_at * 1000).getFullYear())
     const y0 = Math.min(...this.years), y1 = Math.max(...this.years)
@@ -122,6 +136,7 @@ export class StarScene {
     this.col = new Float32Array(n * 3); this.colT = new Float32Array(n * 3)
     this.alpha = new Float32Array(n); this.alphaT = new Float32Array(n)
     this.size = new Float32Array(n); this.sizeT = new Float32Array(n)
+    this.stageAlpha = new Float32Array(n); this.stageSize = new Float32Array(n)
     this.answers.forEach((a, i) => {
       const r = rand(a.id)
       const ci = a.camp != null ? this.campIndex.get(a.camp) : undefined
@@ -188,7 +203,7 @@ export class StarScene {
     this.scene.add(this.fault)
 
     this.setStage({ kind: 'verdict' })
-    this.alpha.set(this.alphaT); this.col.set(this.colT)
+    this.alpha.set(this.alphaT); this.col.set(this.colT); this.cam = { ...this.camT }
 
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(canvas)
@@ -252,8 +267,8 @@ export class StarScene {
           break
       }
       c.toArray(this.colT, i * 3)
-      this.alphaT[i] = a
-      this.sizeT[i] = sz
+      this.stageAlpha[i] = a
+      this.stageSize[i] = sz
     }
     this.layout = s.kind === 'time' ? 'time' : 'planet'
     const two = this.centers.length >= 2
@@ -263,14 +278,63 @@ export class StarScene {
       fault: s.kind === 'crux' && two ? 0.35 : 0,
     }
     const cams: Record<Stage['kind'], typeof this.cam> = {
-      verdict: { theta: 0.5, phi: 1.05, dist: 15, tx: 0, ty: 0 },
-      planets: { theta: 0.15, phi: 1.2, dist: 11.5, tx: 0, ty: 0 },
-      consensus: { theta: -0.1, phi: 1.3, dist: 11, tx: 0, ty: 0.6 },
-      crux: { theta: 0, phi: 1.45, dist: 10.5, tx: 0, ty: 0 },
-      time: { theta: 0, phi: 1.5, dist: 14, tx: 0, ty: 0 },
-      explore: { theta: 0.35, phi: 1.15, dist: 12, tx: 0, ty: 0 },
+      verdict: { theta: 0.5, phi: 1.05, dist: 15, tx: 0, ty: 0, tz: 0 },
+      planets: { theta: 0.15, phi: 1.2, dist: 11.5, tx: 0, ty: 0, tz: 0 },
+      consensus: { theta: -0.1, phi: 1.3, dist: 11, tx: 0, ty: 0.6, tz: 0 },
+      crux: { theta: 0, phi: 1.45, dist: 10.5, tx: 0, ty: 0, tz: 0 },
+      time: { theta: 0, phi: 1.5, dist: 14, tx: 0, ty: 0, tz: 0 },
+      explore: { theta: 0.35, phi: 1.15, dist: 12, tx: 0, ty: 0, tz: 0 },
     }
-    this.camT = { ...cams[s.kind] }
+    this.stageCam = { ...cams[s.kind] }
+    this.focus(null)
+  }
+
+  private campOf(i: number) {
+    const c = this.answers[i].camp
+    return c == null ? -1 : this.campIndex.get(c) ?? -1
+  }
+
+  /** 幕内聚焦：镜头推近，焦点以外的星暗下去。null 回到这一幕的全景 */
+  focus(f: Focus) {
+    this.focusNow = f
+    const b = this.stageCam
+    let cam = { ...b }
+    let mul = (_i: number) => 1
+    if (f?.kind === 'camp' && this.centers[f.i]) {
+      const c = this.centers[f.i]
+      cam = { ...b, tx: c.x, ty: c.y + 0.1, tz: c.z, dist: 4.2 + this.radius[f.i] * 2.2, theta: b.theta + (c.x > 0 ? -0.3 : c.x < 0 ? 0.3 : 0) }
+      mul = i => (this.campOf(i) === f.i ? 1 : 0.22)
+    } else if (f?.kind === 'bridge') {
+      cam = { ...b, ty: 1.1, dist: b.dist * 0.78, phi: b.phi - 0.08 }
+    } else if (f?.kind === 'fault') {
+      cam = { ...b, dist: b.dist * 0.66 }
+    } else if (f?.kind === 'years') {
+      cam = { ...b, tx: f.x, dist: b.dist * 0.62 }
+      const [y0, y1] = this.yearRange
+      mul = i => {
+        const x = y1 === y0 ? 0 : -5 + ((this.years[i] - y0) / (y1 - y0)) * 10
+        return Math.abs(x - f.x) < 3 ? 1 : 0.3
+      }
+    }
+    for (let i = 0; i < this.n; i++) {
+      const m = mul(i)
+      this.alphaT[i] = this.stageAlpha[i] * m
+      this.sizeT[i] = this.stageSize[i] * (m >= 1 && f ? 1.12 : 1)
+    }
+    this.camT = cam
+  }
+
+  /** 焦点在画布上的位置和大小，给 HUD 准星定位 */
+  focusScreen() {
+    const f = this.focusNow
+    if (!f || f.kind === 'years') return null
+    let c: THREE.Vector3, r: number
+    if (f.kind === 'camp') { if (!this.centers[f.i]) return null; c = this.centers[f.i].clone().applyMatrix4(this.points.matrixWorld); r = this.radius[f.i] * 0.95 }
+    else if (f.kind === 'bridge') { if (!this.bridgeCurve) return null; c = this.bridgeCurve.getPoint(0.5); r = 0.45 }
+    else { c = new THREE.Vector3(0, 0, 0); r = 1.2 }
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0)
+    const p = this.project(c), q = this.project(c.clone().addScaledVector(right, r))
+    return { x: p.x, y: p.y, r: Math.min(this.canvas.clientHeight * 0.36, Math.max(24, Math.hypot(q.x - p.x, q.y - p.y))), kind: f.kind, i: f.kind === 'camp' ? f.i : -1 }
   }
 
   /** 世界坐标 → 画布像素，给 HTML 标签定位 */
@@ -347,13 +411,13 @@ export class StarScene {
     }
     ;(this.fault.material as THREE.LineBasicMaterial).opacity = this.fade.fault * (0.75 + 0.25 * Math.sin(t * 3))
 
-    for (const key of ['theta', 'phi', 'dist', 'tx', 'ty'] as const) this.cam[key] += (this.camT[key] - this.cam[key]) * 0.04
-    if (this.stage.kind === 'verdict') this.camT.theta += 0.0012
-    const { theta, phi, tx, ty } = this.cam
+    for (const key of ['theta', 'phi', 'dist', 'tx', 'ty', 'tz'] as const) this.cam[key] += (this.camT[key] - this.cam[key]) * 0.045
+    if (this.stage.kind === 'verdict' && !this.focusNow) this.camT.theta += 0.0012
+    const { theta, phi, tx, ty, tz } = this.cam
     // 竖屏时画面窄，镜头拉远一些，两颗行星才放得下
     const dist = this.cam.dist * Math.max(1, 0.9 / this.camera.aspect)
-    this.camera.position.set(tx + dist * Math.sin(phi) * Math.sin(theta), ty + dist * Math.cos(phi), dist * Math.sin(phi) * Math.cos(theta))
-    this.camera.lookAt(tx, ty, 0)
+    this.camera.position.set(tx + dist * Math.sin(phi) * Math.sin(theta), ty + dist * Math.cos(phi), tz + dist * Math.sin(phi) * Math.cos(theta))
+    this.camera.lookAt(tx, ty, tz)
 
     // 悬停：只在自由探索和时间幕里开
     if (this.stage.kind === 'explore' || this.stage.kind === 'time') {

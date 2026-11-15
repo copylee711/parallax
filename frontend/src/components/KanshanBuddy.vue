@@ -3,8 +3,9 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Kanshan, Mood } from '../lib/kanshan'
 
-const props = withDefaults(defineProps<{ width?: number; height?: number; greet?: string; side?: 'left' | 'right' }>(),
-  { width: 170, height: 210, side: 'left' })
+// showBubble 为 false 时不画气泡，台词交给外面显示（结果页把它放进底部字幕，免得挡住星图）
+const props = withDefaults(defineProps<{ width?: number; height?: number; greet?: string; side?: 'left' | 'right'; showBubble?: boolean }>(),
+  { width: 170, height: 210, side: 'left', showBubble: true })
 const canvas = ref<HTMLCanvasElement>()
 const bubble = ref('')
 const ok = ref(true)
@@ -40,7 +41,7 @@ function poke() { say('我是刘看山，今天当观星员。', 'wave', 3200) }
 
 <template>
   <div v-if="ok" class="buddy" :class="side">
-    <transition name="bub"><div v-if="bubble" class="bubble" aria-live="polite">{{ bubble }}</div></transition>
+    <transition name="bub"><div v-if="bubble && showBubble" class="bubble" aria-live="polite">{{ bubble }}</div></transition>
     <canvas ref="canvas" class="kc" :style="{ width: width + 'px', height: height + 'px' }" title="刘看山" @click="poke" />
   </div>
 </template>
@@ -50,10 +51,16 @@ function poke() { say('我是刘看山，今天当观星员。', 'wave', 3200) }
 .buddy.right { flex-direction: row-reverse; }
 .kc { pointer-events: auto; cursor: pointer; display: block; }
 .bubble {
-  pointer-events: auto; max-width: 240px; margin-bottom: 62%; padding: 10px 14px; font-size: 13px; line-height: 1.7;
-  background: #f0f6fc; color: #0a0c10; border-radius: 10px 10px 2px 10px; margin-right: -18px;
+  pointer-events: auto; max-width: 250px; margin-bottom: 62%; padding: 10px 14px 11px; font-size: 13px; line-height: 1.7; color: var(--ink);
+  background: rgba(13, 17, 23, .78); border: 1px solid rgba(230, 237, 243, .16); border-radius: 4px; margin-right: -10px;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 0 24px rgba(86, 212, 221, .06); position: relative;
 }
-.right .bubble { border-radius: 10px 10px 10px 2px; margin-right: 0; margin-left: -18px; }
+/* 通讯样式：等宽小标题 + 一个指向刘看山的小折角 */
+.bubble::before { content: "kanshan ›"; display: block; font: 11px var(--mono); color: var(--ink-3); margin-bottom: 2px; }
+.bubble::after { content: ""; position: absolute; right: -1px; bottom: -7px; width: 12px; height: 7px;
+  background: linear-gradient(to bottom left, rgba(230, 237, 243, .16) 50%, transparent 50%); }
+.right .bubble { margin-right: 0; margin-left: -10px; }
+.right .bubble::after { right: auto; left: -1px; transform: scaleX(-1); }
 .bub-enter-active, .bub-leave-active { transition: opacity .3s, transform .3s; }
 .bub-enter-from, .bub-leave-to { opacity: 0; transform: translateY(6px); }
 </style>
