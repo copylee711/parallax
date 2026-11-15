@@ -1,4 +1,5 @@
 // 接口层：类型与请求。字段定义见 docs/design/01-数据契约与接口.md。
+import type { LensKey, RouteInfo } from './lib/lens'
 
 export type PropType = 'fact' | 'value' | 'definition' | 'prediction'
 export type Stance = 1 | -1
@@ -112,6 +113,8 @@ export interface Topic {
   answers: Answer[]
   notices: string[]
   partial?: boolean
+  lens?: LensKey
+  route?: RouteInfo
 }
 
 /** 未完成时接口只返回这几个字段 */
@@ -123,7 +126,7 @@ export interface TopicStub {
   partial?: undefined
 }
 
-export interface TopicItem { topic_id: string; question: string; summary: Summary; has_timeline?: boolean }
+export interface TopicItem { topic_id: string; question: string; summary: Summary; has_timeline?: boolean; route?: RouteInfo }
 
 export class ApiError extends Error {
   code: string
@@ -165,7 +168,7 @@ export interface StreamHandlers {
   onConnection?: (ok: boolean) => void
 }
 
-export const EVENT_TYPES = ['stage', 'search', 'answer', 'claims', 'propositions', 'stance', 'camps', 'partial',
+export const EVENT_TYPES = ['stage', 'route', 'search', 'answer', 'claims', 'propositions', 'stance', 'camps', 'partial',
   'check', 'prediction', 'done', 'error'] as const
 
 export function openStream(id: string, h: StreamHandlers): () => void {

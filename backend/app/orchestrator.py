@@ -58,9 +58,11 @@ class Orchestrator:
             return {"topic_id": tid, "status": "done", "cached": True}
         return None
 
-    def submit(self, question: str, source: str = "user", *, force: bool = False, precheck=None) -> dict:
+    def submit(self, question: str, source: str = "user", *, force: bool = False, precheck=None,
+               lens: str | None = None) -> dict:
         """force=True 时跳过 24 小时复用（命令行调参用；正在跑的议题仍然复用）。
 
+        lens：用户指定的透镜（规格 06 §3），不给就自动路由。
         precheck：可选的异步检查，返回 None 放行，返回一句话则以 blocked 失败。放在后台任务里做，
         让提交接口立刻返回、页面马上进入"分析中"（模型审核要几秒，判官 451 时还要再换一个）。"""
         reuse = self.find_reusable(question)
@@ -76,7 +78,7 @@ class Orchestrator:
             " result_json, error, pipeline_version) VALUES (?,?,?,?,?,?,NULL,NULL,NULL,?)",
             (tid, question, norm_title(question), "queued", source, now, PIPELINE_VERSION))
         self._seq[tid] = 0
-        self._tasks[tid] = asyncio.create_task(self._run(tid, question, source, now, precheck))
+        self._tasks[tid] = asyncio.create_task(self._run(tid, question, source, now, precheck, lens))
         return {"topic_id": tid, "status": "queued", "cached": False}
 
     async def wait(self, topic_id: str) -> None:
@@ -84,7 +86,8 @@ class Orchestrator:
         if task:
             await asyncio.shield(task)
 
-    async def _run(self, tid: str, question: str, source: str, created_at: int, precheck=None) -> None:
+    async def _run(self, tid: str, question: str, source: str, created_at: int, precheck=None,
+                   lens: str | None = None) -> None:
         try:
             if precheck:
                 reason = await precheck()
@@ -93,8 +96,9 @@ class Orchestrator:
                     return
             async with self._slots:
                 self.db.execute("UPDATE topics SET status='running' WHERE id=?", (tid,))
+                extra = {"lens": lens} if lens else {}
                 result = await self._runner(tid, question, source=source, services=self.s,
-                                            emit=lambda t, d: self.emit(tid, t, d), created_at=created_at)
+                                            emit=lambda t, d: self.emit(tid, t, d), created_at=created_at, **extra)
             self.db.execute("UPDATE topics SET status='done', finished_at=?, result_json=?, error=NULL WHERE id=?",
                             (int(time.time()), dumps(result), tid))
             await self.emit(tid, "done", {"topic_id": tid})

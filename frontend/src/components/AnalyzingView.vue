@@ -12,6 +12,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Live, LiveAnswer, StageState } from '../lib/live'
 import type { Phase, Voyage } from '../lib/voyage'
 import { ui } from '../lib/ui'
+import { lensOf, routeLine } from '../lib/lens'
 
 const props = defineProps<{ question: string; live: Live; connected: boolean; failed: { message: string } | null }>()
 
@@ -127,6 +128,9 @@ const caption = computed(() => {
 })
 
 const secs = (s: StageState) => (s.started && s.ended && s.ended - s.started > 150 ? ((s.ended - s.started) / 1000).toFixed(1) + ' 秒' : '')
+// 路由结果出来后，开头那句换成刘看山对题型的判断（规格 06 §3）
+const lens = computed(() => lensOf(props.live.route))
+const kanshanLine = computed(() => (phase.value === 'rewrite' || phase.value === 'retrieve') && props.live.route ? routeLine(props.live.route) ?? KANSHAN[phase.value] : KANSHAN[phase.value])
 const KANSHAN: Record<string, string> = {
   rewrite: '系好安全带，先规划航线。',
   retrieve: '先去 2012 年，再一路飞到今天。',
@@ -147,6 +151,11 @@ const KANSHAN: Record<string, string> = {
     <header class="hud top">
       <div class="label"><span class="blink" />voyage · {{ phase }}</div>
       <h1>{{ question }}</h1>
+      <div v-if="lens && live.route" class="lens mono" :class="{ low: live.route.low }" :style="{ '--lc': lens.color }"
+        :title="live.route.low ? '两路判断不一致，可能不准' : '题型判断'">
+        <i />lens · {{ lens.code }} · {{ lens.name }}<span v-if="live.route.low"> ?</span>
+        <span v-if="live.route.applied && live.route.applied !== live.route.lens" class="dim">→ 暂按争鸣</span>
+      </div>
       <div v-if="!failed" class="count">
         <span><b>{{ live.total }}</b><i>stars</i></span>
         <span v-if="live.claims.count"><b>{{ live.claims.count }}</b><i>claims</i></span>
@@ -175,7 +184,7 @@ const KANSHAN: Record<string, string> = {
         <span class="label">time zone</span><b>{{ BAND_LABEL[planet.band] ?? planet.band }}</b>
         <span v-if="live.bands[planet.band]" class="label">{{ live.bands[planet.band] }} stars</span>
       </div>
-      <div v-if="ship" class="say" :style="{ left: ship.x + 'px', top: ship.y + 'px' }">{{ KANSHAN[phase] }}</div>
+      <div v-if="ship" class="say" :style="{ left: ship.x + 'px', top: ship.y + 'px' }">{{ kanshanLine }}</div>
       <div v-if="propLabel" :key="propLabel.text" class="plabel" :style="{ left: propLabel.x + 'px', top: propLabel.y + 'px' }">{{ propLabel.text }}</div>
 
       <!-- 底部：字幕、引文，下面是时间轴 -->
@@ -241,6 +250,12 @@ h1 { font-size: clamp(22px, 2.6vw, 34px); font-weight: 430; margin: 8px 0 14px; 
 @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(230, 237, 243, 0), 0 0 12px var(--ink); } }
 .tm { font: 11px var(--mono); color: var(--ink-3); }
 
+.lens { display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 11px; letter-spacing: .04em; color: var(--lc);
+  border: 1px solid color-mix(in srgb, var(--lc) 40%, transparent); padding: 3px 9px; border-radius: 2px; animation: lensin .6s cubic-bezier(.16, 1, .3, 1) both; }
+.lens i { width: 6px; height: 6px; border-radius: 50%; background: var(--lc); box-shadow: 0 0 8px var(--lc); }
+.lens.low { border-style: dashed; }
+.lens .dim { color: var(--ink-3); }
+@keyframes lensin { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
 .say {
   position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 10px)); pointer-events: none; white-space: nowrap;
   background: #f0f6fc; color: #0a0c10; font-size: 12px; padding: 5px 10px; border-radius: 8px; transition: left .2s linear, top .2s linear;

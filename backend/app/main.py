@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from . import hot as hotmod
 from .config import REPO_DIR, load_settings
 from .orchestrator import Orchestrator
+from .pipeline.route import LENSES
 from .sensitive import check as sensitive_check
 from .sensitive import keyword_hit
 from .services import Services
@@ -143,7 +144,9 @@ async def create_topic(request: Request):
         # 模型审核要几秒（判官 451 时还要换一个），放进后台任务，提交接口立刻返回
         return None if (await sensitive_check(question, s.judges)).allowed else BLOCKED
 
-    return ok(orch.submit(question, source="user", precheck=precheck))
+    lens = (body or {}).get("lens")
+    lens = lens if lens in LENSES else None
+    return ok(orch.submit(question, source="user", precheck=precheck, lens=lens))
 
 
 def _topic_row(orch: Orchestrator, topic_id: str):
@@ -235,6 +238,7 @@ async def curated(request: Request):
         result = json.loads(r["result_json"])
         tl = result.get("timeline") or {}
         items.append({"topic_id": r["id"], "question": r["question"], "summary": result.get("summary"),
+                      "route": result.get("route"),
                       "thumbnail": "", "has_timeline": bool(tl.get("predictions"))})
     return ok({"items": items})
 

@@ -1,4 +1,4 @@
-"""一次完整分析：A 检索 → B 抽主张（与检索流水式衔接）→ C 规范命题 → D 立场 → E 阵营 → 组装。
+"""一次完整分析：路由（规格 06 §3）→ A 检索 → B 抽主张（与检索流水式衔接）→ C 规范命题 → D 立场 → E 阵营 → 组装。
 
 阶段 G（事实核查）与 H（时间检验）在 M2/M3 接入；接入前结果里 check 为 null、predictions 为空。
 """
@@ -18,9 +18,12 @@ from .compose import build_result, dumps, excerpt, name_and_argue
 from .curate import curate
 from .propositions import MIN_PROPS, claims_in_order, normalize, store_propositions
 from .retrieve import RetrievedAnswer, retrieve, rewrite_queries
+from .route import Route, route, user_route
 from .stance import judge_matrix, store_stances
 
 Emit = Callable[[str, dict], Awaitable[None]]
+# 各透镜的流水线还没接入前，一律按争鸣画；路由结果照样记下（规格 06 §8）
+APPLIED_LENS = "debate"
 MIN_RELEVANT = 8           # 相关回答太少就不画图
 BACKFILL_ARMS = 6          # 命题太少时回补的检索臂数（02 §C）
 ANSWER_EVENTS_PER_ROUND = 6  # 回答卡片事件节流
@@ -39,7 +42,7 @@ class PipelineError(Exception):
 
 
 async def run_pipeline(topic_id: str, question: str, *, source: str, services: Services, emit: Emit,
-                       created_at: int | None = None) -> dict:
+                       created_at: int | None = None, lens: str | None = None) -> dict:
     s = services
     if not (s.zhihu and s.llm and s.judges):
         raise PipelineError("upstream_failed", "分析服务暂时不可用，请稍后再试。")
@@ -50,8 +53,10 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         await emit("stage", {"stage": name, "state": state, "label": STAGE_LABEL[name]})
 
     try:
-        # A1 改写检索式
+        # 路由与改写检索式同属"想想怎么搜"这一步
         await stage("rewrite", "start")
+        rt: Route = user_route(lens) if lens else await route(question, llm=s.llm, judges=s.judges, topic_id=topic_id)
+        await emit("route", {**rt.to_json(), "applied": APPLIED_LENS})
         queries = await rewrite_queries(question, s.llm, topic_id)
         await stage("rewrite", "done")
 
@@ -147,6 +152,7 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         common = dict(topic_id=topic_id, question=question, source=source, created_at=created_at,
                       retrieval=retrieval, relevant=relevant, claims=claims, norm=norm, labels=labels, analysis=analysis)
         draft = build_result(finished_at=int(time.time()), naming={}, **common)
+        draft.update(lens=APPLIED_LENS, route=rt.to_json())
         # 草稿整份存库，前端收到 partial 后用 GET /api/topics/{id} 取来画主图（status 仍是 running）
         s.db.execute("UPDATE topics SET result_json=? WHERE id=?", (dumps(draft), topic_id))
         await emit("partial", {"consensus": draft["consensus"], "cruxes": draft["cruxes"]})
@@ -157,6 +163,7 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         naming = await name_and_argue(question, analysis, prop_text, retrieval.answers, s.llm,
                                       topic_id=topic_id, session=session)
         result = build_result(finished_at=int(time.time()), naming=naming, **common)
+        result.update(lens=APPLIED_LENS, route=rt.to_json())
         await stage("compose", "done")
         return result
     except QuotaExhausted as e:

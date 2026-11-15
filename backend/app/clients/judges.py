@@ -160,6 +160,31 @@ class DeciderJudge:
         except (TypeError, ValueError):
             return None
 
+    async def choice(self, state: str, instructions: str, criteria: dict[str, str], *,
+                     purpose: str = "choice") -> tuple[str, float] | None:
+        """单选题：返回 (选项键, 置信度)；失败返回 None。用于问题路由（规格 06 §3）。"""
+        if self.disabled:
+            return None
+        body = {"model": self.cfg.model, "state": state,
+                "questions": {"q": {"type": "choice", "instructions": instructions, "criteria": criteria}}}
+        t0 = time.monotonic()
+        value = None
+        try:
+            async with self._sem:
+                resp = await self._http.post(self.cfg.url, json=body)
+            status = "ok" if resp.status_code == 200 else f"HTTP{resp.status_code}"
+            if resp.status_code == 451:
+                self.disabled_until = time.monotonic() + UNAVAILABLE_SECONDS
+            if resp.status_code == 200:
+                a = ((resp.json() or {}).get("answers") or {}).get("q") or {}
+                if a.get("choice") in criteria:
+                    value = (a["choice"], max(0.0, min(1.0, float(a.get("confidence") or 0.0))))
+        except (httpx.TimeoutException, httpx.TransportError, ValueError, TypeError) as e:
+            status = type(e).__name__
+        self.db.log_call(service="judge", purpose=purpose, model=f"{self.name}/{self.cfg.model}",
+                         ok=value is not None, status=status, latency_ms=int((time.monotonic() - t0) * 1000))
+        return value
+
     async def judge(self, state: str, props: dict[str, str], topic_id: str | None = None) -> dict[str, Verdict]:
         ids = list(props)
         batches = [{pid: props[pid] for pid in ids[i:i + BATCH]} for i in range(0, len(ids), BATCH)]
@@ -206,6 +231,10 @@ class LLMJudge:
 
     async def noul(self, state: str, instructions: str, *, purpose: str = "noul") -> float | None:
         return None  # 敏感话题过滤只用决策模型
+
+    async def choice(self, state: str, instructions: str, criteria: dict[str, str], *,
+                     purpose: str = "choice") -> tuple[str, float] | None:
+        return None  # 路由的大模型一路单独问，这里不重复
 
     async def judge(self, state: str, props: dict[str, str], topic_id: str | None = None) -> dict[str, Verdict]:
         if self.disabled:
@@ -258,6 +287,15 @@ class JudgePanel:
             p = await j.noul(state, instructions, purpose=purpose)
             if p is not None:
                 return p
+        return None
+
+    async def choice(self, state: str, instructions: str, criteria: dict[str, str], *,
+                     purpose: str = "choice") -> tuple[str, float] | None:
+        """依次问可用的判官，第一个给出结果的为准。"""
+        for j in self.judges:
+            r = await j.choice(state, instructions, criteria, purpose=purpose)
+            if r is not None:
+                return r
         return None
 
     def available(self) -> list[str]:

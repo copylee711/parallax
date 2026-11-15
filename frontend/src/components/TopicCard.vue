@@ -9,6 +9,7 @@ import { gauss, planetRadii, rand } from '../lib/rng'
 import { skyFocus, skyWarp } from '../lib/sky'
 import { go } from '../router'
 import OneLiner from './OneLiner.vue'
+import { lensOf } from '../lib/lens'
 
 const props = defineProps<{ item: TopicItem }>()
 const CAMP_RGB = ['86,212,221', '240,136,62', '163,113,247', '227,179,65']
@@ -108,6 +109,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
   <a ref="el" class="tc" :class="{ shown, diving }" :href="`/t/${item.topic_id}`" @click="open" @pointermove="spot" @pointerenter="enter" @pointerleave="leave">
     <canvas ref="canvas" class="mini" aria-hidden="true" />
     <span class="label">{{ item.summary ? `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} fault lines` : item.topic_id }}</span>
+    <span v-if="lensOf(item.route)" class="lens mono" :style="{ '--lc': lensOf(item.route)!.color }"><i />{{ lensOf(item.route)!.name }}</span>
     <span class="q">{{ item.question }}</span>
     <OneLiner v-if="item.summary?.one_liner" class="one" :text="item.summary.one_liner" />
     <span class="scale" :aria-label="`争议度 ${Math.round((item.summary?.controversy ?? 0) * 100)}%`">
@@ -142,4 +144,6 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 .track i { position: absolute; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); transform: translateX(-3px); transition: box-shadow .3s; }
 .tc:hover .track i { box-shadow: 0 0 0 4px rgba(230, 237, 243, .12), 0 0 10px var(--ink); animation: ping 1.6s ease-out infinite; }
 @keyframes ping { 70% { box-shadow: 0 0 0 9px rgba(230, 237, 243, 0), 0 0 10px var(--ink); } }
+.lens { position: absolute; top: 14px; right: 16px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--lc); letter-spacing: .06em; }
+.lens i { width: 5px; height: 5px; border-radius: 50%; background: var(--lc); box-shadow: 0 0 6px var(--lc); }
 </style>

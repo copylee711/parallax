@@ -89,6 +89,40 @@ async def _retrieve(s: Services, topic: str, max_answers: int) -> None:
     print("各时间片回答数:", dict(sorted(bands.items())))
 
 
+async def _route(s: Services, questions: list[str], hot: bool, out: str | None) -> None:
+    """路由实测：给几道题或当前热榜分类，打印两路结果。--out 把结果写成 JSONL（供人工标注评测，不进仓库）。"""
+    from .hot import clean_title
+    from .pipeline.route import route
+
+    if hot:
+        questions = [clean_title(it.get("Title", "")) for it in await s.zhihu.hot_list(30)]
+    rows = []
+    for q in questions:
+        r = await route(q, llm=s.llm, judges=s.judges)
+        rows.append({"question": q, **r.to_json()})
+        flag = "?" if r.low else " "
+        print(f"{r.name}{flag} {r.confidence:.2f}  {json.dumps(r.by, ensure_ascii=False):<44} {q}")
+    if out:
+        with open(out, "w", encoding="utf-8") as f:
+            for row in rows:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+async def _route_backfill(s: Services) -> None:
+    """给已完成、还没有路由结果的议题补上 route（只改 result_json，不重跑分析）。"""
+    from .pipeline.route import route
+
+    rows = s.db.query("SELECT id, question, result_json FROM topics WHERE status='done' AND result_json IS NOT NULL")
+    for r in rows:
+        result = json.loads(r["result_json"])
+        if result.get("route"):
+            continue
+        rt = await route(r["question"], llm=s.llm, judges=s.judges, topic_id=r["id"])
+        result.update(lens="debate", route={**rt.to_json(), "applied": "debate"})
+        s.db.execute("UPDATE topics SET result_json=? WHERE id=?", (json.dumps(result, ensure_ascii=False), r["id"]))
+        print(f"{rt.name}{'?' if rt.low else ' '} {r['question']}")
+
+
 async def _judge_smoke(s: Services) -> None:
     props = {"p1": "新能源汽车将成为主流", "p2": "燃油车会在十年内被淘汰"}
     cells = await s.judges.judge("新能源车才是未来，燃油车会被淘汰，这只是时间问题。", props)
@@ -110,6 +144,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("topic")
     p.add_argument("--max-answers", type=int, default=80)
     sub.add_parser("judge-smoke")
+    p = sub.add_parser("route", help="问题路由实测（规格 06 §3）")
+    p.add_argument("questions", nargs="*")
+    p.add_argument("--hot", action="store_true", help="对当前热榜前 30 分类")
+    p.add_argument("--out", default=None)
+    sub.add_parser("route-backfill", help="给已完成的议题补路由结果")
     p = sub.add_parser("analyze")
     p.add_argument("topic")
     p.add_argument("--source", default="user", choices=["user", "hot", "curated"])
@@ -137,6 +176,10 @@ def main(argv: list[str] | None = None) -> None:
                     print(f"{r['id']}  {r['status']:<8}{r['source']:<8}{r['question']}")
             elif args.cmd == "retrieve":
                 await _retrieve(s, args.topic, args.max_answers)
+            elif args.cmd == "route-backfill":
+                await _route_backfill(s)
+            elif args.cmd == "route":
+                await _route(s, args.questions, args.hot, args.out)
             elif args.cmd == "judge-smoke":
                 await _judge_smoke(s)
             elif args.cmd == "analyze":

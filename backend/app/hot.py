@@ -64,6 +64,7 @@ def hot_topics(orch: Orchestrator, day: str | None = None) -> dict:
             break
         result = json.loads(r["result_json"])
         items.append({"topic_id": r["id"], "question": r["question"], "summary": result.get("summary"),
+                      "route": result.get("route"),
                       "thumbnail": meta.get("thumbnail", "")})
     return {"date": date, "items": items}
 

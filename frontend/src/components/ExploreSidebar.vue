@@ -15,6 +15,7 @@ import TimeSection from './TimeSection.vue'
 import type { Stage } from '../lib/starScene'
 import { shortVotes } from '../lib/rng'
 import OneLiner from './OneLiner.vue'
+import { lensOf } from '../lib/lens'
 
 const props = defineProps<{ topic: Topic; lens: string; collapsed: boolean; full?: boolean }>()
 const emit = defineEmits<{ lens: [s: Stage | null, key: string]; fly: [camp: number]; prop: [id: string]; read: []; toggle: [] }>()
@@ -62,7 +63,7 @@ function pick(key: string, s: Stage) {
 
     <div v-else ref="innerEl" class="inner" @scroll.passive="onScroll">
       <header class="head">
-        <div class="label">topic · {{ t.id }}</div>
+        <div class="label">topic · {{ t.id }}<span v-if="lensOf(t.route)" class="lens" :style="{ color: lensOf(t.route)!.color }"> · lens {{ lensOf(t.route)!.name }}</span></div>
         <h1>{{ t.question }}</h1>
         <OneLiner v-if="t.summary.one_liner" class="one" :text="t.summary.one_liner" />
         <div class="nums mono">
