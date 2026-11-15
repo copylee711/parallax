@@ -14,6 +14,7 @@ export class Kanshan {
   private armL = new THREE.Group()
   private armR = new THREE.Group()
   private eyes: THREE.Mesh[] = []
+  private scope = new THREE.Group()   // 望远镜：只在 look 时展开
   private target = new THREE.Vector2()
   private look = new THREE.Vector2()
   private mood: Mood = 'idle'
@@ -61,7 +62,7 @@ export class Kanshan {
 
   private build() {
     const k = buildKanshan()
-    this.root = k.root; this.body = k.body; this.armL = k.armL; this.armR = k.armR; this.eyes = k.eyes
+    this.root = k.root; this.body = k.body; this.armL = k.armL; this.armR = k.armR; this.eyes = k.eyes; this.scope = k.scope
   }
 
   setMood(m: Mood) {
@@ -109,7 +110,7 @@ export class Kanshan {
       rz = 1.7; rx = -0.6
       if (since > 2.4) this.setMood('idle')
     } else if (this.mood === 'look') {
-      rz = 2.2; lz = -2.2; rx = -0.9   // 两手举到眼前：像举着望远镜
+      rz = -0.35; rx = -2.2; lz = 0.5   // 右手往前上方抬到右眼前握住镜筒，左手从下面托着（角度按镜筒位置算过）
     } else {
       rz += Math.sin(t * 1.6) * 0.03
       lz -= Math.sin(t * 1.6) * 0.03
@@ -117,7 +118,11 @@ export class Kanshan {
     this.armR.rotation.z = THREE.MathUtils.lerp(this.armR.rotation.z, rz, 0.15)
     this.armR.rotation.x = THREE.MathUtils.lerp(this.armR.rotation.x, rx, 0.15)
     this.armL.rotation.z = THREE.MathUtils.lerp(this.armL.rotation.z, lz, 0.15)
-    this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, this.mood === 'look' ? rx : 0, 0.15)
+    this.armL.rotation.x = THREE.MathUtils.lerp(this.armL.rotation.x, this.mood === 'look' ? -1.9 : 0, 0.15)
+    // 望远镜：举起时从手里展开，放下时收起来
+    const sc = THREE.MathUtils.lerp(this.scope.scale.x, this.mood === 'look' ? 1.35 : 0.001, 0.14)
+    this.scope.scale.setScalar(sc)
+    this.scope.visible = sc > 0.02
     this.renderer.render(this.scene, this.camera)
   }
 
@@ -129,7 +134,7 @@ export class Kanshan {
   }
 }
 
-export interface KanshanParts { root: THREE.Group; body: THREE.Group; armL: THREE.Group; armR: THREE.Group; eyes: THREE.Mesh[] }
+export interface KanshanParts { root: THREE.Group; body: THREE.Group; armL: THREE.Group; armR: THREE.Group; eyes: THREE.Mesh[]; scope: THREE.Group }
 
 /** 拼出刘看山模型；飞船驾驶舱里也用这一份 */
 export function buildKanshan(): KanshanParts {
@@ -191,6 +196,28 @@ export function buildKanshan(): KanshanParts {
     arm.position.set(0.6 * s, 0.05, 0.02)
     bodyG.add(arm)
   }
+  // 望远镜：凑在右眼前、朝前看的一截镜筒（深色筒身、浅色镜圈、泛蓝镜片），平时缩成看不见
+  const scope = new THREE.Group()
+  const metal = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.35, metalness: 0.7 })
+  const trim = new THREE.MeshStandardMaterial({ color: 0xd0d7de, roughness: 0.3, metalness: 0.6 })
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.34, 24), metal)
+  tube.position.y = 0.17
+  const tube2 = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.08, 0.26, 24), metal)
+  tube2.position.y = 0.45
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.096, 0.016, 8, 28), trim)
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.58
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.012, 8, 24), trim)
+  ring2.rotation.x = Math.PI / 2; ring2.position.y = 0.33
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.085, 24), new THREE.MeshPhysicalMaterial({ color: 0x9fd8ff, roughness: 0.05, metalness: 0.2, emissive: 0x16304a, emissiveIntensity: 0.6 }))
+  lens.rotation.x = -Math.PI / 2; lens.position.y = 0.585
+  scope.add(tube, tube2, ring, ring2, lens)
+  scope.rotation.x = Math.PI / 2 - 0.12   // 筒轴朝前（+z），略微上扬
+  scope.rotation.z = -0.08
+  scope.position.set(0.31, 0.43, 0.43)
+  scope.scale.setScalar(0.001)
+  scope.visible = false
+  bodyG.add(scope)
+
   // 尾巴
   const tail = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16), white)
   tail.position.set(0, -0.55, -0.5)
@@ -208,5 +235,5 @@ export function buildKanshan(): KanshanParts {
     root.add(foot)
   }
   root.position.y = 0.25
-  return { root, body: bodyG, armL, armR, eyes }
+  return { root, body: bodyG, armL, armR, eyes, scope }
 }

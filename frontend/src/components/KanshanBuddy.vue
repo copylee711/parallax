@@ -40,7 +40,7 @@ function poke() { say('我是刘看山，今天当观星员。', 'wave', 3200) }
 </script>
 
 <template>
-  <div v-if="ok" class="buddy" :class="side">
+  <div v-if="ok" class="buddy" :class="side" :style="{ '--w': width + 'px' }">
     <transition name="bub"><div v-if="bubble && showBubble" class="bubble" aria-live="polite">{{ bubble }}</div></transition>
     <canvas ref="canvas" class="kc" :style="{ width: width + 'px', height: height + 'px' }" title="刘看山" @click="poke" />
   </div>
@@ -51,15 +51,18 @@ function poke() { say('我是刘看山，今天当观星员。', 'wave', 3200) }
 .buddy.right { flex-direction: row-reverse; }
 .kc { pointer-events: auto; cursor: pointer; display: block; }
 .bubble {
-  pointer-events: auto; max-width: 250px; margin-bottom: 62%; padding: 10px 14px 11px; font-size: 13px; line-height: 1.7; color: var(--ink);
+  pointer-events: auto; max-width: 250px; margin-bottom: 64%; padding: 10px 14px 11px; position: relative; z-index: 1; font-size: 13px; line-height: 1.7; color: var(--ink);
   background: rgba(13, 17, 23, .78); border: 1px solid rgba(230, 237, 243, .16); border-radius: 4px; margin-right: -10px;
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 0 24px rgba(86, 212, 221, .06); position: relative;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 0 24px rgba(86, 212, 221, .06);
 }
+/* 气泡贴近刘看山的头：往画布里压进去一截（画布左右两侧本来就是空的） */
+.buddy:not(.right) .bubble { margin-right: calc(var(--w) * -0.3); }
+.right .bubble { margin-left: calc(var(--w) * -0.3); }
 /* 通讯样式：等宽小标题 + 一个指向刘看山的小折角 */
 .bubble::before { content: "kanshan ›"; display: block; font: 11px var(--mono); color: var(--ink-3); margin-bottom: 2px; }
 .bubble::after { content: ""; position: absolute; right: -1px; bottom: -7px; width: 12px; height: 7px;
   background: linear-gradient(to bottom left, rgba(230, 237, 243, .16) 50%, transparent 50%); }
-.right .bubble { margin-right: 0; margin-left: -10px; }
+
 .right .bubble::after { right: auto; left: -1px; transform: scaleX(-1); }
 .bub-enter-active, .bub-leave-active { transition: opacity .3s, transform .3s; }
 .bub-enter-from, .bub-leave-to { opacity: 0; transform: translateY(6px); }
