@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import shutil
 from collections import Counter
 from pathlib import Path
 
@@ -133,6 +134,9 @@ def main() -> None:
              "args": vars(args)}
     Path(args.out, "calibration.json").write_text(json.dumps(calib, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(calib, ensure_ascii=False, indent=2))
+    # 最好的一轮已经存在 args.out 里；中间检查点（含优化器状态，每个 6–7 GB）删掉，免得撑爆 Kaggle 20 GB 的输出上限
+    for ck in Path(args.out).glob("checkpoint-*"):
+        shutil.rmtree(ck, ignore_errors=True)
 
 
 if __name__ == "__main__":
