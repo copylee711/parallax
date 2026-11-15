@@ -291,7 +291,9 @@ function frame() {
   labels.value = showLabels
     ? t.value.camps.map((c, i) => {
       const p = scene!.project(scene!.centers[i].clone().setY(1.9))
-      return { x: p.x, y: p.y, text: c.label, sub: `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`, color: colorOf(i) }
+      const r = isReview.value ? aspectOf(c.id)?.rate : undefined
+      const sub = isReview.value ? `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`
+      return { x: p.x, y: p.y, text: c.label, sub, color: colorOf(i) }
     })
     : []
   if (k === 'time') {
