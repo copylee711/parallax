@@ -95,11 +95,16 @@ scp xa:/opt/chengling/data/export/stance.jsonl xa:/opt/chengling/data/export/cel
 ```bash
 ssh xa 'docker exec chengling-app-1 sh -c "cd /app/backend && .venv/bin/python -m app.cli topics"'
 ```
-网站结果页做好以后，浏览器地址栏 `/t/` 后面那串也是。
+网站结果页做好以后，浏览器地址栏 `/t/` 后面那串也是。第四列是题型（下面"题型"一段）。
+
+**题型（2026-11-15 起）**：作品开始按题型用不同方式呈现（争鸣 debate、口碑 review、攻略 guide、推荐 pick、解惑 explain、成因 cause、经历 experience，见规格 06）。对训练来说**任务不变**，还是"一条陈述 + 一段回答 → 支持 / 反对 / 未涉及"，输入格式也不变；只是陈述的说法会更多样（"《X》的剧本出色""新手应先学基础语法""推荐某款耳机"）。所以：
+- 导出的每行多了 `lens` 字段，训练脚本忽略它，混在一起训就行；
+- 抽标注集用的议题请**按题型分散着挑**（每个题型 1–2 个，至少覆盖 debate、review、guide、pick、explain、cause），这样评测能分题型报分，证明小模型在各类题上都能用；
+- `prepare.py` 会打印各题型的样本数和议题数；`evaluate.py` 在标注集含多个题型时多报一段 `by_lens`。
 
 两个文件长这样（每行一个 JSON）：
 ```
-stance.jsonl: {"topic_id": "t_…", "question": "…", "answer_id": "…", "text": "回答摘要", "proposition": "命题", "label": "support"}
+stance.jsonl: {"topic_id": "t_…", "lens": "guide", "question": "…", "answer_id": "…", "text": "回答摘要", "proposition": "命题", "label": "support"}
 cells.jsonl : 上面这些字段，再加 consensus（合议结果）、judges（两个判官各自的判断）、bucket（见 §5）
 ```
 
@@ -120,7 +125,7 @@ python training/sample_annotation.py training/data/cells.jsonl --n 200
 | `annotation_key.jsonl` | 只给训练负责人 | 这 200 条上两个判官各自怎么判的，评测时用。**不要给标注员看** |
 | `holdout_topics.txt` | 训练负责人 | 这些议题之后要从训练集里整体排除 |
 
-抽样规则：按"判官一致且高置信 / 一致但低置信 / 不一致"三类，各抽约三分之一。每类里再按标签轮流取，避免 200 条几乎全是"未涉及"。如果屏幕上提示"某类只有 N 条，不够"，说明样例议题的数据不够，告诉队长。
+抽样规则（议题请按题型分散着挑，见 §4"题型"）：按"判官一致且高置信 / 一致但低置信 / 不一致"三类，各抽约三分之一。每类里再按标签轮流取，避免 200 条几乎全是"未涉及"。如果屏幕上提示"某类只有 N 条，不够"，说明样例议题的数据不够，告诉队长。
 
 ---
 

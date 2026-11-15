@@ -70,6 +70,16 @@ def main() -> None:
     report["consensus_coverage"] = round(len(decided) / len(ids), 4)
     if decided:
         report["consensus_on_decided"] = macro_f1([g for g, _ in decided], [p for _, p in decided])
+    # 分题型（规格 06 的透镜）：每个题型单独报各系统的宏 F1；样本少于 20 条的题型只报数量
+    by_lens: dict[str, list[int]] = {}
+    for k, i in enumerate(ids):
+        by_lens.setdefault(key[i].get("lens", "debate"), []).append(k)
+    if len(by_lens) > 1:
+        report["by_lens"] = {
+            lens: ({"n": len(ks)} if len(ks) < 20 else
+                   {"n": len(ks), **{name: macro_f1([gold[k] for k in ks], [p[k] for k in ks])["macro_f1"]
+                                     for name, p in systems.items()}})
+            for lens, ks in sorted(by_lens.items())}
     if pred:
         base = report["systems"]["consensus"]["macro_f1"]
         mine = report["systems"]["small_model"]["macro_f1"]

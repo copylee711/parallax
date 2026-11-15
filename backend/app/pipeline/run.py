@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 import uuid
@@ -13,6 +14,7 @@ from ..clients.llm import LLMError
 from ..clients.zhihu import QuotaExhausted, ZhihuError
 from ..services import Services
 from .analyze import AnswerMeta, analyze
+from .answer import answer_card
 from .claims import ClaimExtractor, store_claims
 from .compose import build_result, dumps, excerpt, name_and_argue
 from .curate import curate
@@ -160,10 +162,13 @@ async def run_pipeline(topic_id: str, question: str, *, source: str, services: S
         # E1 命名与论证 + 组装
         await stage("compose", "start")
         prop_text = {p.id: p.text for p in norm.propositions}
-        naming = await name_and_argue(question, analysis, prop_text, retrieval.answers, s.llm,
-                                      topic_id=topic_id, session=session)
+        # 命名论证与答案卡互不依赖，一起跑
+        naming, card = await asyncio.gather(
+            name_and_argue(question, analysis, prop_text, retrieval.answers, s.llm, topic_id=topic_id, session=session),
+            answer_card(question, analysis, prop_text, labels, retrieval.answers, relevant, s.llm,
+                        topic_id=topic_id, session=session))
         result = build_result(finished_at=int(time.time()), naming=naming, **common)
-        result.update(lens=APPLIED_LENS, route={**rt.to_json(), "applied": APPLIED_LENS})
+        result.update(answer_card=card, lens=APPLIED_LENS, route={**rt.to_json(), "applied": APPLIED_LENS})
         await stage("compose", "done")
         return result
     except QuotaExhausted as e:

@@ -172,8 +172,10 @@ def main(argv: list[str] | None = None) -> None:
                 from .tuning import print_report
                 print_report(s.db, [t for t in args.topics.split(",") if t.strip()] or None)
             elif args.cmd == "topics":
+                from .training_export import lens_map
+                lenses = lens_map(s.db)
                 for r in s.db.query("SELECT id, status, source, question FROM topics ORDER BY created_at"):
-                    print(f"{r['id']}  {r['status']:<8}{r['source']:<8}{r['question']}")
+                    print(f"{r['id']}  {r['status']:<8}{r['source']:<8}{lenses.get(r['id'], '-'):<11}{r['question']}")
             elif args.cmd == "retrieve":
                 await _retrieve(s, args.topic, args.max_answers)
             elif args.cmd == "route-backfill":

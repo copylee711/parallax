@@ -48,6 +48,9 @@ def main() -> None:
     print(f"议题 {len(topics)} 个（验证 {len(val_topics)} 个，排除标注集 {len(holdout)} 个）")
     print("train", len(train), dict(Counter(r["label"] for r in train)))
     print("val  ", len(val), dict(Counter(r["label"] for r in val)))
+    # 题型透镜（规格 06）：旧导出没有 lens 字段的记为 debate
+    print("按题型（样本数）", dict(Counter(r.get("lens", "debate") for r in rows)))
+    print("按题型（议题数）", dict(Counter({r["topic_id"]: r.get("lens", "debate") for r in rows}.values())))
 
 
 if __name__ == "__main__":
