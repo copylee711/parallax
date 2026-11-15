@@ -11,7 +11,7 @@ from .db import beijing_day
 from .orchestrator import Orchestrator
 from .sensitive import check
 
-log = logging.getLogger("chengling.hot")
+log = logging.getLogger("parallax.hot")
 DEFAULT_LIMIT = 6
 HOME_ITEMS = 12      # 首页热榜至少展示这么多条：当天不够就用前几天的补上
 MAX_QUESTION_LEN = 60

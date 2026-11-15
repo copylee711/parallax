@@ -31,7 +31,7 @@
 **Parallax**（视差），不用中文名。站的位置不同，看到的星就不同；天文学家也是靠视差量出星有多远。
 
 - 域名 `parallax.copylee.cn`；旧域名 `chengling.copylee.cn` 永久跳转到新域名。
-- 仓库 `copylee711/parallax`。服务器上的目录、容器名仍叫 chengling，不改。
+- 仓库 `copylee711/parallax`。服务器目录、镜像、容器、数据库在 11.15 也统一改名为 parallax。
 - 首页一句话：**同一场争论，换个位置看，星星就挪了位置。**
 
 时间检验模块单独叫 **"星光到站"**。

@@ -3,11 +3,11 @@
 # 再由 gz 的 Caddy 以 parallax.copylee.cn 对外提供。主机网络也让 DEEPSEEK_PROXY 能用本机 Mihomo。
 services:
   app:
-    image: chengling:latest
+    image: parallax:latest
     network_mode: host
-    env_file: /opt/chengling/.env
+    env_file: /opt/parallax/.env
     volumes:
-      - /opt/chengling/data:/data
+      - /opt/parallax/data:/data
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18080/healthz', timeout=3)"]

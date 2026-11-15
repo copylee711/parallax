@@ -46,7 +46,7 @@ cd backend && uv run pytest -q                         # 单元测试
 cd backend && uv run python -m app.cli status          # 查额度与供应商状态（真实接口，不耗额度）
 cd backend && uv run python -m app.cli retrieve "议题"  # 真实检索并落库（消耗知乎搜索额度）
 cd backend && uv run uvicorn app.main:app --port 8000  # 本地后端
-cd frontend && npm run dev                             # 本地前端，/api 代理到 8000；只改前端时可在 frontend/.env.development.local 写 CHENGLING_API=https://parallax.copylee.cn 直接读线上数据
+cd frontend && npm run dev                             # 本地前端，/api 代理到 8000；只改前端时可在 frontend/.env.development.local 写 PARALLAX_API=https://parallax.copylee.cn 直接读线上数据
 bash deploy/deploy.sh                                  # 把已提交的 HEAD 部署到 xa
 ```
 
@@ -76,16 +76,16 @@ bash deploy/deploy.sh                                  # 把已提交的 HEAD �
 
 ## 密钥与提交
 
-- 密钥只放 `.env` 和服务器的 `/opt/chengling/.env`。不进仓库、前端、日志、截图、视频。
+- 密钥只放 `.env` 和服务器的 `/opt/parallax/.env`。不进仓库、前端、日志、截图、视频。
 - 提交前钩子 `scripts/hooks/pre-commit` 会扫描暂存内容里的真实密钥值。新克隆后执行 `git config core.hooksPath scripts/hooks`。
 - **git 提交只署用户本人的名字，不加任何 AI 署名行（包括 Co-Authored-By）。**
 - 提交历史如实，不改写、不倒填。评审可能核实开发过程。
-- 仓库 `copylee711/parallax`（原 chengling，GitHub 自动跳转）目前私有，12 月 5 日提交作品时公开。服务器上的目录、容器名仍叫 chengling，不要改。
+- 仓库 `copylee711/parallax`（原 chengling，GitHub 自动跳转）目前私有，12 月 5 日提交作品时公开。服务器目录 `/opt/parallax`、镜像 `parallax`、容器 `parallax-app-1`、数据库 `parallax.db`（2026-11-15 从 chengling 统一改名；环境变量用 `PARALLAX_*`，代码仍兼容旧名 `CHENGLING_*`）。
 
 ## 部署
 
 - 服务器 `xa`（Ubuntu 22.04，Docker）运行容器，主机网络，监听 `127.0.0.1:18080`。
-- `agent-tunnel` 把它反向映射到 `gz` 的 `127.0.0.1:18081`，`gz` 的 Caddy（`/etc/caddy/chengling.caddy`）以 `https://parallax.copylee.cn` 对外提供（旧域名 chengling.copylee.cn 301 跳转到新域名）。后端不可达时 Caddy 返回维护页。
+- `agent-tunnel` 把它反向映射到 `gz` 的 `127.0.0.1:18081`，`gz` 的 Caddy（`/etc/caddy/parallax.caddy`）以 `https://parallax.copylee.cn` 对外提供（旧域名 chengling.copylee.cn 301 跳转到新域名）。后端不可达时 Caddy 返回维护页。
 - 镜像构建在 xa 上进行：基础镜像固定为 xa 已缓存的版本；Python 依赖从阿里云 PyPI 镜像、npm 依赖从 npmmirror 直连安装（xa 经代理访问 PyPI 会超时）。加依赖后照常更新锁文件即可，Dockerfile 会从锁文件导出带哈希的清单。
 - `xa` 上原有的 Iris 服务已停用，恢复方法在 `xa:/root/IRIS-RESTORE.md`。
 - 改 `gz` 的 Caddy 前先 `caddy validate`；新站点的日志文件要先建好并归 `caddy` 用户所有，否则重载失败。

@@ -13,7 +13,7 @@ from .pipeline.retrieve import norm_title, topic_id_for
 from .pipeline.run import PipelineError, run_pipeline
 from .services import Services
 
-log = logging.getLogger("chengling.orchestrator")
+log = logging.getLogger("parallax.orchestrator")
 
 PIPELINE_VERSION = "m1.0"
 REUSE_SECONDS = 24 * 3600

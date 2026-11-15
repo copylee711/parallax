@@ -55,12 +55,23 @@ class Settings:
     providers: tuple[Provider, ...]
     judges: tuple[JudgeConfig, ...]
     db_path: Path
-    user_agent: str = "chengling/0.1"
+    user_agent: str = "parallax/0.1"
     zhihu_interval: float = 0.6
     zhihu_base: str = "https://developer.zhihu.com"
     judge_concurrency: int = 6
     llm_concurrency: int = 16  # 02 §L：8 时抽主张与大模型判官排队明显
     extra: dict = field(default_factory=dict)
+
+
+def _env(env, name: str) -> str:
+    """项目原名 chengling，2026-11-15 统一改名 parallax：环境变量先读 PARALLAX_*，读不到再读旧名 CHENGLING_*。"""
+    return (env.get(f"PARALLAX_{name}") or env.get(f"CHENGLING_{name}") or "").strip()
+
+
+def _default_db() -> Path:
+    """本地默认库 backend/data/parallax.db；只有改名前的 chengling.db 时沿用它。"""
+    new, old = BACKEND_DIR / "data" / "parallax.db", BACKEND_DIR / "data" / "chengling.db"
+    return old if old.exists() and not new.exists() else new
 
 
 def load_settings() -> Settings:
@@ -106,11 +117,11 @@ def load_settings() -> Settings:
             model=env.get("PPLX_DECIDER_MODEL", "perplexity/pplx-decider-v1.3:free"),
         ))
 
-    db_path = Path(env.get("CHENGLING_DB", str(BACKEND_DIR / "data" / "chengling.db")))
+    db_path = Path(_env(env, "DB") or str(_default_db()))
     return Settings(
         zhihu_secrets=tuple(secrets),
         providers=tuple(providers),
         judges=tuple(judges),
         db_path=db_path,
-        user_agent=env.get("CHENGLING_USER_AGENT", "chengling/0.1"),
+        user_agent=_env(env, "USER_AGENT") or "parallax/0.1",
     )

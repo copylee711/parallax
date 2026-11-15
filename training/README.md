@@ -80,22 +80,20 @@ Parallax 要判断"某个知乎回答对某条命题是**支持**、**反对**�
 - 不要提交到 git（`training/data/` 已经被 git 忽略）；
 - 不要传到公开网盘，或设为公开的 Kaggle 数据集。
 
-下面命令里的 `chengling-app-1`、`/opt/chengling` 是服务器上真实的容器名和目录（项目改名前建的，没有跟着改），照抄即可。
-
 ```bash
 # 1) 训练样本（两判官一致且高置信）
-ssh xa 'docker exec chengling-app-1 sh -c "cd /app/backend && .venv/bin/python -m app.cli export-training --out /data/export/stance.jsonl"'
+ssh xa 'docker exec parallax-app-1 sh -c "cd /app/backend && .venv/bin/python -m app.cli export-training --out /data/export/stance.jsonl"'
 # 2) 样例议题的全部格子（抽标注集用；--topics 后面换成 10 个样例议题的 topic_id，逗号分隔）
-ssh xa 'docker exec chengling-app-1 sh -c "cd /app/backend && .venv/bin/python -m app.cli export-training --all-cells --topics t_xxx,t_yyy --out /data/export/cells.jsonl"'
+ssh xa 'docker exec parallax-app-1 sh -c "cd /app/backend && .venv/bin/python -m app.cli export-training --all-cells --topics t_xxx,t_yyy --out /data/export/cells.jsonl"'
 # 3) 拷到本机
-scp xa:/opt/chengling/data/export/stance.jsonl xa:/opt/chengling/data/export/cells.jsonl training/data/
+scp xa:/opt/parallax/data/export/stance.jsonl xa:/opt/parallax/data/export/cells.jsonl training/data/
 ```
 
 第 1 条命令会打印三类各有多少条，例如 `{'support': 5210, 'oppose': 1830, 'none': 9400}`。
 
 **样例议题的 topic_id 去哪找**：列出服务器上全部议题，第一列就是 topic_id：
 ```bash
-ssh xa 'docker exec chengling-app-1 sh -c "cd /app/backend && .venv/bin/python -m app.cli topics"'
+ssh xa 'docker exec parallax-app-1 sh -c "cd /app/backend && .venv/bin/python -m app.cli topics"'
 ```
 网站结果页做好以后，浏览器地址栏 `/t/` 后面那串也是。第四列是题型（下面"题型"一段）。
 

@@ -26,7 +26,7 @@ async def test_primary_success_disables_thinking_and_sends_session(settings, db)
     assert res.text == "你好" and res.provider == "opencode-go"
     host, body, headers = seen[0]
     assert body["thinking"] == {"type": "disabled"} and body["model"] == "m1"
-    assert headers["x-opencode-session"] == "s-1" and headers["user-agent"].startswith("chengling/")
+    assert headers["x-opencode-session"] == "s-1" and headers["user-agent"].startswith("parallax/")
     await c.aclose()
 
 

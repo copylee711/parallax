@@ -134,7 +134,7 @@ async def _judge_smoke(s: Services) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser(prog="chengling")
+    ap = argparse.ArgumentParser(prog="parallax")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("topics", help="列出全部议题：topic_id、状态、来源、问题")

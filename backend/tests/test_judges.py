@@ -56,7 +56,7 @@ async def test_panel_request_shape_and_consensus(settings, db, fake_sleep):
     host, body, headers = seen[0]
     q = body["questions"]["p1"]
     assert q["type"] == "choice" and set(q["criteria"]) == {"support", "oppose", "none"}
-    assert headers["user-agent"].startswith("chengling/")
+    assert headers["user-agent"].startswith("parallax/")
     await panel.aclose()
 
 

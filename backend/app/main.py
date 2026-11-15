@@ -21,7 +21,7 @@ from .sensitive import check as sensitive_check
 from .sensitive import keyword_hit
 from .services import Services
 
-log = logging.getLogger("chengling")
+log = logging.getLogger("parallax")
 
 PLACEHOLDER = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Parallax</title>
@@ -76,7 +76,7 @@ async def lifespan(app: FastAPI):
     app.state.orch = orch
     app.state.limiter = RateLimiter()
     bg = None
-    hours = os.environ.get("CHENGLING_HOT_HOURS", "").strip()  # 例如 "8,20"：北京时间这些整点预计算热榜
+    hours = (os.environ.get("PARALLAX_HOT_HOURS") or os.environ.get("CHENGLING_HOT_HOURS") or "").strip()  # 例如 "8,20"：北京时间这些整点预计算热榜
     if hours:
         bg = asyncio.create_task(hotmod.daily_loop(orch, tuple(int(h) for h in hours.split(",") if h.strip())))
     try:
