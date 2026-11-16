@@ -4,6 +4,7 @@
 // 聚焦输入框时星被吸过来、刘看山举起望远镜；打字迸火花；起航时全屏跃迁再换页。
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { TopicItem } from '../api'
+import type { Mood } from '../lib/kanshan'
 import { api, ApiError } from '../api'
 import { BRAND, SUBLINE, TAGLINE } from '../brand'
 import HeroPlanet from '../components/HeroPlanet.vue'
@@ -64,8 +65,10 @@ const curated = ref<TopicItem[]>([])
 const hero = ref<HTMLElement>()
 const form = ref<HTMLFormElement>()
 const input = ref<HTMLInputElement>()
-type Mood = 'idle' | 'wave' | 'point' | 'look' | 'sleep'
-const buddy = ref<{ say: (t: string, m?: Mood, ms?: number) => void; mood: (m: Mood) => void }>()
+const buddy = ref<{ say: (t: string, m?: Mood, ms?: number) => void; mood: (m: Mood) => void; typing: () => void; balance: (v: number) => void }>()
+// 彩蛋游戏"接星星"（规格 05 §5.1）：连戳刘看山 5 下打开，按需加载
+const StarCatch = defineAsyncComponent(() => import('../components/StarCatch.vue'))
+const gameOn = ref(false)
 const launching = ref(false)
 const letters = BRAND.split('')
 let greetedFocus = false
@@ -77,8 +80,14 @@ function onPointer(e: PointerEvent) {
   el.style.setProperty('--px', (e.clientX / innerWidth - 0.5).toFixed(3))
   el.style.setProperty('--py', (e.clientY / innerHeight - 0.5).toFixed(3))
 }
+let lastScroll = { y: scrollY, t: performance.now() }
 function onScroll() {
   hero.value?.style.setProperty('--sc', Math.min(1, scrollY / 700).toFixed(3))
+  // 滚得快时刘看山张开双臂保持平衡（速度单位 px/ms，约 3 px/ms 算很快）
+  const now = performance.now()
+  const v = (scrollY - lastScroll.y) / Math.max(8, now - lastScroll.t)
+  lastScroll = { y: scrollY, t: now }
+  if (scrollY < 900) buddy.value?.balance(Math.max(-1, Math.min(1, v / 3)))
 }
 function onFocus() {
   skyFocus(form.value ?? null)
@@ -91,6 +100,7 @@ function onBlur() {
 }
 /** 打字时在光标处迸几颗火花 */
 function onType() {
+  buddy.value?.typing()
   const el = input.value
   if (!el) return
   measure ??= document.createElement('canvas').getContext('2d')
@@ -167,14 +177,14 @@ async function submit(question = q.value) {
   err.value = ''
   if (text.length < 2 || text.length > maxLen.value) { err.value = `问题写 2 到 ${maxLen.value} 个字。`; nudge(); input.value?.focus(); return }
   if (mode.value === 'quick') {
-    buddy.value?.say('我去知乎翻翻，马上回来。', 'look', 1600)
+    buddy.value?.say('我去知乎翻翻，马上回来。', 'cheer', 1600)
     go(`/q?q=${encodeURIComponent(text)}`)
     return
   }
   busy.value = true
   launching.value = true
   skyWarp()
-  buddy.value?.say('系好安全带，起航！', 'wave', 2000)
+  buddy.value?.say('系好安全带，起航！', 'cheer', 2000)
   try {
     // 跃迁至少演 0.7 秒再换页；新页面接着在同一片星空里减速
     const [r] = await Promise.all([api.submit(text), new Promise(res => setTimeout(res, 700))])
@@ -226,7 +236,8 @@ async function submit(question = q.value) {
       <div class="buddy rise d3" :class="{ short }">
         <!-- 星球挂在刘看山脚下：和他一起入场、随滚动移动，永远接住他的脚 -->
         <HeroPlanet />
-        <KanshanBuddy ref="buddy" :width="short ? 210 : 260" :height="short ? 258 : 320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" />
+        <KanshanBuddy ref="buddy" playful platforms=".hero .label, .hero .title, .hero .tag, .hero .sub, .hero .modes, .hero .ask, .hero .examples .chip" :style="gameOn ? { visibility: 'hidden' } : undefined" :width="short ? 210 : 260" :height="short ? 258 : 320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" @game="gameOn = true" />
+        <StarCatch v-if="gameOn" @close="gameOn = false" />
       </div>
     </div>
     <div class="suns" aria-hidden="true">
