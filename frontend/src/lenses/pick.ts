@@ -3,12 +3,13 @@
 // 推荐榜前三排在最前面一排，其余推荐在第二排，有争议的在中间，劝退的在最远处。
 // 像带货的回答推荐的东西不计入大小，单独记"疑似带货"；推荐都来自两年前的标"可能已过时"。
 // 演示：候选星团 → 多数人的首选（逐个）→ 有争议的 → 劝退榜 → 软广雷达 → 按条件看。
-import { tc } from '../lib/theme'
+import { tc, bakesTheme } from '../lib/theme'
 import type { Camp, Topic } from '../api'
 import type { SceneConstellation } from '../lib/starScene'
 import { rateColor } from './review'
 import { pct } from './shared'
 import type { Beat, LensPlugin, Slide } from './types'
+bakesTheme()   // 本模块把主题色算成了常量，换主题要刷新（见 lib/theme.ts）
 
 export interface PickOption {
   id: string; name: string; conditions: string[]; statement: string

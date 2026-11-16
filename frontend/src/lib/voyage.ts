@@ -2,7 +2,7 @@
 // 画面里每个动作都对应真实事件：想怎么搜、检索 → 追尾视角向前巡航（见 cruise.ts），每个时间片迎来一颗行星，
 // 每读到一个回答收下一颗光点；检索结束后减速、镜头拉高退远，变回星云图；读完一个回答的观点 → 那颗星吐出光点；
 // 归纳命题 → 光点汇向命题锚点；判立场 → 星与锚点连线；分阵营 → 星被拉成左右两团，飞船退到远处。
-import { pal, tc, tcHex } from './theme'
+import { pal, tc, tcHex, bakesTheme } from './theme'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Cruise } from './cruise'
@@ -10,6 +10,7 @@ import type { KanshanParts } from './kanshan'
 import { gauss, rand, voyageCluster } from './rng'
 import { buildSaucer } from './ship'
 import { FRAG, VERT } from './starScene'
+bakesTheme()   // 本模块把主题色算成了常量，换主题要刷新（见 lib/theme.ts）
 
 export const BAND_KEYS = ['2012-2015', '2016-2018', '2019-2020', '2021-2022', '2023-2024', 'recent']
 export type Phase = 'rewrite' | 'retrieve' | 'claims' | 'props' | 'stance' | 'camps' | 'failed'

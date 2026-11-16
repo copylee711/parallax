@@ -5,9 +5,11 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { BRAND } from '../brand'
 import { gauss, rand } from '../lib/rng'
-import { pal } from '../lib/theme'
+import { watch } from 'vue'
+import { pal, theme } from '../lib/theme'
 
-const { hiRgb: HI, fgRgb: FG, hi: HI_HEX } = pal()   // 亮色主题下画布线条改墨色
+let { hiRgb: HI, fgRgb: FG, hi: HI_HEX } = pal()   // 亮色主题下画布线条改墨色；换主题时就地换色，不刷新
+watch(theme, () => ({ hiRgb: HI, fgRgb: FG, hi: HI_HEX } = pal()))
 document.title = `关于 · ${BRAND}`
 
 const STEPS = [

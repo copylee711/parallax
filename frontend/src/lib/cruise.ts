@@ -3,11 +3,12 @@
 // 一颗光点从前方飞来被飞船收下。检索结束后速度降到零、全部淡出，镜头回到星云图。
 import * as THREE from 'three'
 import { rand } from './rng'
-import { pal } from './theme'
+import { pal, bakesTheme } from './theme'
 
 // 亮色（星图集）：发光的东西在米白纸上看不见。星流改用相乘混合、颜色取反（越亮的线越暗），光点改墨色普通混合
 const LIGHT = pal().light
 import { FRAG, VERT } from './starScene'
+bakesTheme()   // 本模块把主题色算成了常量，换主题要刷新（见 lib/theme.ts）
 
 const STREAKS = 420
 const MOTES = 48

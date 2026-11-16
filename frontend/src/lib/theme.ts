@@ -1,7 +1,8 @@
 // 明暗主题（规格 05 §3.1）：深色是夜空，亮色是冷调纯白的"星图集"（参考 GitHub Universe 的白）。
 // CSS 走 style.css 的变量；画布与 3D 场景用这里的 pal() 取色和混合方式。
-// 透镜色、HUD 卡片色、3D 场景色多是模块加载时算好的常量，所以换主题时记下选择并刷新页面，
-// 让所有常量按新主题重新求值（比逐个材质热更新简单可靠，换主题本来就是低频操作）。
+// 首页、快答、关于页只用 CSS 变量和会监听 theme 的画布，换主题就地换色、不刷新。
+// 星图与巡航的 3D 场景、透镜卡片色是模块加载时算好的常量：这些模块加载时调用 bakesTheme() 登记，
+// 登记过（也就是本次浏览打开过星图或分析页）再换主题时才刷新页面，让常量按新主题重新求值。
 // 只做类型导入：main.ts 最先加载本文件，真的导入 three.js 会让首屏等它下载完
 import type { Blending } from 'three'
 import { ref } from 'vue'
@@ -23,13 +24,17 @@ function initial(): Theme {
 export const theme = ref<Theme>(initial())
 document.documentElement.dataset.theme = theme.value
 
+let baked = false
+/** 把主题色算成模块常量的模块（3D 场景、透镜）在加载时调用：之后换主题需要刷新页面 */
+export function bakesTheme() { baked = true }
+
 export function setTheme(t: Theme) {
   if (t === theme.value) return
   try { localStorage.setItem(KEY, t) } catch { /* 存不了就只换这一次 */ }
-  // 先换 CSS 变量，页面立刻变色，再刷新让画布与 3D 场景按新调色板重建
+  // 先换 CSS 变量，页面立刻变色；加载过 3D 场景或透镜时再刷新，让它们按新调色板重建
   document.documentElement.dataset.theme = t
   theme.value = t
-  setTimeout(() => location.reload(), 180)
+  if (baked) setTimeout(() => location.reload(), 180)
 }
 export const isLight = () => theme.value === 'light'
 

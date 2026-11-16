@@ -3,15 +3,20 @@
 // 三层远近不同的星：鼠标移动、页面滚动时各层位移不同（视差，也就是产品名）；滚得快时星被拉成短线。
 // 另有两团很淡的阵营色星云、偶尔一颗流星。页面通过 lib/sky.ts 触发：输入框聚焦时星被吸过去并出现轨道，
 // 打字和点击迸出火花，起航时全屏跃迁。系统设置减少动效时只画静止的星。
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { hash01 } from '../lib/geo'
 import { skyPulse, skyState, WARP_MS } from '../lib/sky'
-import { pal } from '../lib/theme'
+import { pal, theme } from '../lib/theme'
 
 // 亮色主题（规格 05 §3.1 星图集）：冷调纯白、方格网格、墨点星；火花、轨道、流星都改用墨色
-const P = pal()
-const FG = P.fgRgb, HI = P.hiRgb
-const STAR_SCALE = P.light ? 0.45 : 1   // 纸上墨点比夜里的星更显眼，整体压淡
+let P = pal()
+let FG = P.fgRgb, HI = P.hiRgb
+let STAR_SCALE = P.light ? 0.45 : 1   // 纸上墨点比夜里的星更显眼，整体压淡
+// 换主题时就地换色、重画星云，不刷新页面
+watch(theme, () => {
+  P = pal(); FG = P.fgRgb; HI = P.hiRgb; STAR_SCALE = P.light ? 0.45 : 1
+  if (canvas.value) fit()
+})
 
 const canvas = ref<HTMLCanvasElement>()
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches

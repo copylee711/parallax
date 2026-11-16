@@ -1,11 +1,12 @@
 // 口碑透镜（规格 06 §4.2）：中间一颗天体是被评价的对象，颜色是整体口碑；
 // 每个被评价的方面是绕着它的一颗卫星，大小随提到它的回答的赞同数，颜色从红（槽点多）到绿（受夸）。
 // 演示：口碑温度 → 几个主要方面 → 最受称赞 → 槽点最集中 → 两极的方面 → 口碑这些年怎么变的。
-import { isLight, tc } from '../lib/theme'
+import { isLight, tc, bakesTheme } from '../lib/theme'
 import type { Answer, Camp, ReviewAspect, ReviewData, Topic } from '../api'
 import type { SceneHub } from '../lib/starScene'
 import { pct, recentHeavy, year } from './shared'
 import type { Beat, LensPlugin, Slide } from './types'
+bakesTheme()   // 本模块把主题色算成了常量，换主题要刷新（见 lib/theme.ts）
 
 // 亮色主题（星图集）用压暗的三色，保证在米白纸上看得清
 const [RED, AMBER, GREEN] = isLight() ? [[207, 34, 46], [154, 106, 0], [26, 127, 55]] : [[248, 81, 73], [227, 179, 65], [63, 185, 80]]

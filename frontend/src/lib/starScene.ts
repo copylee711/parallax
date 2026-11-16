@@ -2,13 +2,14 @@
 // 场景只认"幕"（stage），每一幕给出星的位置、颜色、亮度与镜头，帧循环里缓动过去。
 // 幕里还可以再"聚焦"（focus）：镜头推近某颗行星、光桥、断层或某段年份，其余的星暗下去（规格 05 §4）。
 // 探索模式（setExplore）：滚轮朝鼠标所指处缩放，拖动旋转，点星飞过去；peek() 报告镜头已经靠近了哪颗行星、哪颗星。
-import { pal, tc, tcHex } from './theme'
+import { pal, tc, tcHex, bakesTheme } from './theme'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { Answer, Topic } from '../api'
 import type { KanshanParts } from './kanshan'
 import { gauss, planetRadii, rand, voyageCluster } from './rng'
 import { buildSaucer } from './ship'
+bakesTheme()   // 本模块把主题色算成了常量，换主题要刷新（见 lib/theme.ts）
 
 export type Stage =
   | { kind: 'verdict' }

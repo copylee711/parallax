@@ -1,8 +1,9 @@
 // 争鸣透镜：两颗（或几颗）星球、它们都认的光桥、真正的断层、按年份排开的星光（规格 05 §4）。
-import { tc } from '../lib/theme'
+import { tc, bakesTheme } from '../lib/theme'
 import type { Topic } from '../api'
 import { CAMP_COLORS, KIND_NAME, KIND_NOTE, campIndex, campVotes, pct, propOf, recentHeavy, topConsensus, year } from './shared'
 import type { LensPlugin, Slide } from './types'
+bakesTheme()   // 本模块把主题色算成了常量，换主题要刷新（见 lib/theme.ts）
 
 function timeHelpers(t: Topic) {
   const years = t.answers.map(a => year(a.created_at))

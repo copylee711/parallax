@@ -270,7 +270,7 @@ async function submit(question = q.value) {
         <button :disabled="hotPage >= hotPages - 1" @click="turn(hotPage + 1)">下一页 →</button>
         <span class="dim">共 {{ hot.items.length }} 题</span>
       </nav>
-      <div v-else class="grid"><div v-for="i in 6" :key="i" class="skel" /></div>
+      <div v-if="!hot" class="grid"><div v-for="i in 6" :key="i" class="skel" /></div>   <!-- 只在热榜还没加载时占位（曾误写成 v-else，挂到了翻页的 v-if 上） -->
     </section>
 
     <section v-if="curated.length" class="list">

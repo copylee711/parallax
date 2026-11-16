@@ -2,11 +2,12 @@
 // 回答里反复出现的步骤、资源、坑是星；回答里说出的"先 A 后 B""A 需要 B"是线（粗细 = 说出它的回答数，只有一两个回答说过的画虚线）。
 // 多数人认可的步骤按先后排成主航道，横贯星图中央；支线在上方，补给站（资源）在下方，暗礁（坑）在最远处。
 // 演示：星座全貌 → 沿主航道一站站飞 → 补给站 → 暗礁 → 有分歧的做法。
-import { tc } from '../lib/theme'
+import { tc, bakesTheme } from '../lib/theme'
 import type { Camp, Topic } from '../api'
 import type { SceneConstellation } from '../lib/starScene'
 import { pct } from './shared'
 import type { Beat, LensPlugin, Slide } from './types'
+bakesTheme()   // 本模块把主题色算成了常量，换主题要刷新（见 lib/theme.ts）
 
 export interface GuideNode {
   id: string; name: string; kind: 'step' | 'resource' | 'pitfall'; statement: string

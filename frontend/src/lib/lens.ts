@@ -14,13 +14,13 @@ export interface RouteInfo {
 }
 
 export const LENS: Record<LensKey, { name: string; code: string; color: string; say: string }> = {
-  debate: { name: '争鸣', code: 'debate', color: tc('#56d4dd'), say: '这是一道有正反两方的题，我把两颗星球都找出来。' },
-  review: { name: '口碑', code: 'review', color: tc('#f0c06e'), say: '这是一道口碑题，看看大家夸什么、骂什么。' },
-  guide: { name: '攻略', code: 'guide', color: tc('#7ee787'), say: '这是一道攻略题，我替你把航线画出来。' },
-  pick: { name: '推荐', code: 'pick', color: tc('#d2a8ff'), say: '这是一道挑选题，看看哪些选项被推荐得最多。' },
-  explain: { name: '解惑', code: 'explain', color: tc('#79c0ff'), say: '这是一道求证或科普题，先找最站得住的解释。' },
-  cause: { name: '成因', code: 'cause', color: tc('#ffa657'), say: '这是一道问原因的题，看看大家把原因归到哪里。' },
-  experience: { name: '经历', code: 'experience', color: tc('#ff9bce'), say: '这是一道问亲身经历的题，听听过来人怎么说。' },
+  debate: { name: '争鸣', code: 'debate', get color() { return tc('#56d4dd') }, say: '这是一道有正反两方的题，我把两颗星球都找出来。' },
+  review: { name: '口碑', code: 'review', get color() { return tc('#f0c06e') }, say: '这是一道口碑题，看看大家夸什么、骂什么。' },
+  guide: { name: '攻略', code: 'guide', get color() { return tc('#7ee787') }, say: '这是一道攻略题，我替你把航线画出来。' },
+  pick: { name: '推荐', code: 'pick', get color() { return tc('#d2a8ff') }, say: '这是一道挑选题，看看哪些选项被推荐得最多。' },
+  explain: { name: '解惑', code: 'explain', get color() { return tc('#79c0ff') }, say: '这是一道求证或科普题，先找最站得住的解释。' },
+  cause: { name: '成因', code: 'cause', get color() { return tc('#ffa657') }, say: '这是一道问原因的题，看看大家把原因归到哪里。' },
+  experience: { name: '经历', code: 'experience', get color() { return tc('#ff9bce') }, say: '这是一道问亲身经历的题，听听过来人怎么说。' },
 }
 
 export const lensOf = (r?: RouteInfo | null) => (r && LENS[r.lens] ? LENS[r.lens] : null)
