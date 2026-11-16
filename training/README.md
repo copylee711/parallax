@@ -284,6 +284,22 @@ Kaggle 上把数据集 New Version 加进两个新文件，8.5 的命令换成�
 
 【实测】重新增广后 `train_v2.jsonl` 30551 条（真实反对 823、合成反对 5378），`val_v2.jsonl` 不变。v1 在 `debate5_eval` 上：macro F1 0.785，支持 0.84、未涉及 0.92、反对 0.60（召回 0.50）。v2 训完在本机跑 `python training/predict.py <模型目录> training/data/debate5_eval.jsonl --out ...` 对比。8.6 里的 `runs/bge-v1` 相应改成 `runs/bge-v2`。
 
+### 8.5.2 v3：只用真实数据，扩到 123 个议题（2026-11-16）
+
+v2 在 `debate5_eval` 上反而变差（macro F1 0.741、反对 0.48，精确率 0.41，合成反对让模型过度判"反对"），不采用。v3 不做合成，改用更多真实议题：服务器又跑了 70 个对立鲜明的争鸣题，连同之前的议题全量导出。
+
+```bash
+ssh xa 'docker exec parallax-app-1 sh -c "cd /app/backend && .venv/bin/python -m app.cli export-training --out /data/export/stance_v3.jsonl"'
+scp xa:/opt/parallax/data/export/stance_v3.jsonl training/data/
+# holdout_v3.txt = holdout_topics.txt（标注集 10 题）+ debate5_eval 的 5 题
+python training/prepare.py training/data/stance_v3.jsonl --holdout training/data/holdout_v3.txt --suffix _v3 --max-none 14000
+```
+
+- 【实测】导出 70600 条（支持 21585、反对 3672、未涉及 45343）。留出 15 题后 123 题，验证 12 题。
+- 训练集全量 57058 条，3 轮会超过 Kaggle 单次 12 小时，所以 `--max-none 14000` 把训练集里的"未涉及"随机降到 1.4 万条；验证集不动，保持真实分布。最终 train_v3 34874 条（支持 17710、反对 3164、未涉及 14000），val_v3 6591 条（反对 262）。
+- 已核对 `debate5_eval` 和标注集的议题都不在 train_v3 / val_v3 里。
+- 数据集新版本只放 v3 需要的文件（代码、annotation.csv、debate5_eval.jsonl、train_v3、val_v3）；Notebook 里 `bge-v2` 全换成 `bge-v3`，用 CLI 提交：`kaggle kernels push -p <目录> --accelerator NvidiaTeslaT4`。
+
 ### 8.6 在标注集上预测
 ```python
 import os

@@ -20,6 +20,9 @@ def main() -> None:
     ap.add_argument("--holdout", help="标注集议题清单，每行一个 topic_id；这些议题的所有样本都不进训练")
     ap.add_argument("--val-ratio", type=float, default=0.1, help="按议题抽出做验证集的比例")
     ap.add_argument("--seed", type=int, default=13)
+    ap.add_argument("--max-none", type=int, default=0,
+                    help="训练集里'未涉及'最多保留多少条（随机抽，0 = 不限）；只动训练集，验证集保持真实分布")
+    ap.add_argument("--suffix", default="", help="输出文件名后缀，如 _v3 → train_v3.jsonl、val_v3.jsonl")
     ap.add_argument("--out", default=str(Path(__file__).parent / "data"))
     args = ap.parse_args()
 
@@ -42,9 +45,14 @@ def main() -> None:
     val_topics = set(topics[:n_val])
     train = [r for r in rows if r["topic_id"] not in val_topics]
     val = [r for r in rows if r["topic_id"] in val_topics]
+    if args.max_none:
+        nones = [r for r in train if r["label"] == "none"]
+        if len(nones) > args.max_none:
+            keep = {id(r) for r in random.Random(args.seed).sample(nones, args.max_none)}
+            train = [r for r in train if r["label"] != "none" or id(r) in keep]
     out = Path(args.out)
-    write_jsonl(out / "train.jsonl", train)
-    write_jsonl(out / "val.jsonl", val)
+    write_jsonl(out / f"train{args.suffix}.jsonl", train)
+    write_jsonl(out / f"val{args.suffix}.jsonl", val)
     print(f"议题 {len(topics)} 个（验证 {len(val_topics)} 个，排除标注集 {len(holdout)} 个）")
     print("train", len(train), dict(Counter(r["label"] for r in train)))
     print("val  ", len(val), dict(Counter(r["label"] for r in val)))
