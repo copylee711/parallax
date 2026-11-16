@@ -7,6 +7,7 @@ import type { TopicItem } from '../api'
 import { api, ApiError } from '../api'
 import { BRAND, SUBLINE, TAGLINE } from '../brand'
 import HeroPlanet from '../components/HeroPlanet.vue'
+import HowSteps from '../components/HowSteps.vue'
 import TopicCard from '../components/TopicCard.vue'
 import { skyFocus, skyPulse, skyWarp } from '../lib/sky'
 import { go } from '../router'
@@ -31,10 +32,29 @@ type Mode = 'quick' | 'deep'
 const MODE_KEY = 'parallax.mode'
 function readMode(): Mode { try { return localStorage.getItem(MODE_KEY) === 'deep' ? 'deep' : 'quick' } catch { return 'quick' } }
 const mode = ref<Mode>(readMode())
-function setMode(m: Mode) { mode.value = m; try { localStorage.setItem(MODE_KEY, m) } catch { /* 只在本页有效 */ } input.value?.focus() }
+function setMode(m: Mode) {
+  mode.value = m
+  try { localStorage.setItem(MODE_KEY, m) } catch { /* 只在本页有效 */ }
+  if (m === 'deep' && !accepting.value) buddy.value?.say('今天的深研额度用完了，先用快答问问看？', 'point', 4200)
+  input.value?.focus()
+}
 const maxLen = computed(() => (mode.value === 'quick' ? 100 : 60))
 const busy = ref(false)
 const err = ref('')
+// 输入不合规时不出红字，输入框红框闪一下并左右抖（规格 05 §7）；真正的错误（限流、额度）由刘看山说出来
+const shake = ref(false)
+let shakeTimer = 0
+function nudge() {
+  // 先摘掉再加上，连点几次也能每次都重播
+  shake.value = false
+  clearTimeout(shakeTimer)
+  setTimeout(() => { shake.value = true; shakeTimer = window.setTimeout(() => { shake.value = false }, 950) }, 16)
+}
+function complain(msg: string) {
+  err.value = msg
+  nudge()
+  buddy.value?.say(msg, 'point', 4200)
+}
 const accepting = ref(true)
 const hot = ref<{ date: string | null; items: TopicItem[] } | null>(null)
 const curated = ref<TopicItem[]>([])
@@ -137,7 +157,7 @@ onBeforeUnmount(() => {
 async function submit(question = q.value) {
   const text = question.trim()
   err.value = ''
-  if (text.length < 2 || text.length > maxLen.value) { err.value = `问题写 2 到 ${maxLen.value} 个字。`; return }
+  if (text.length < 2 || text.length > maxLen.value) { err.value = `问题写 2 到 ${maxLen.value} 个字。`; nudge(); input.value?.focus(); return }
   if (mode.value === 'quick') {
     buddy.value?.say('我去知乎翻翻，马上回来。', 'look', 1600)
     go(`/q?q=${encodeURIComponent(text)}`)
@@ -152,7 +172,7 @@ async function submit(question = q.value) {
     const [r] = await Promise.all([api.submit(text), new Promise(res => setTimeout(res, 700))])
     go(`/t/${r.topic_id}`)
   } catch (e) {
-    err.value = e instanceof ApiError ? e.message : '提交失败，请稍后再试。'
+    complain(e instanceof ApiError ? e.message : '提交失败，请稍后再试。')
     launching.value = false
   } finally {
     busy.value = false
@@ -163,6 +183,8 @@ async function submit(question = q.value) {
 <template>
   <section ref="hero" class="hero" :class="{ launching }">
     <div class="inner">
+      <!-- 星球放在 .inner 里：和站在上面的刘看山一起随滚动下移、缩小、淡出，不会分开 -->
+      <HeroPlanet />
       <div class="copy">
         <div class="label rise d1">parallax · /ˈpærəlæks/ · 视差</div>
         <h1 class="title" :aria-label="BRAND">
@@ -176,11 +198,11 @@ async function submit(question = q.value) {
           <button type="button" role="radio" :aria-checked="mode === 'deep'" :class="{ on: mode === 'deep' }" @click="setMode('deep')">
             深研<small>一两分钟，画成星图</small></button>
         </div>
-        <form ref="form" class="ask rise d4" @submit.prevent="submit()">
+        <form ref="form" class="ask rise d4" :class="{ bad: shake }" @submit.prevent="submit()">
           <div class="field">
             <svg class="scope" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" /><path d="M11 11l3.5 3.5" /></svg>
-            <input ref="input" v-model="q" :disabled="(mode === 'deep' && !accepting) || busy" :maxlength="maxLen" :placeholder="mode === 'quick' ? '问点什么，答案带图、每句都能点回知乎原文' : '问一个知乎上的问题：争论、口碑、攻略都行'"
-                   aria-label="输入一个知乎上的问题" @focus="onFocus" @blur="onBlur" @input="onType" />
+            <input ref="input" v-model="q" :aria-invalid="!!err" aria-describedby="ask-err" :disabled="(mode === 'deep' && !accepting) || busy" :maxlength="maxLen" :placeholder="mode === 'quick' ? '问点什么，答案带图、每句都能点回知乎原文' : '问一个知乎上的问题：争论、口碑、攻略都行'"
+                   aria-label="输入一个知乎上的问题" @focus="onFocus" @blur="onBlur" @input="onType(); err = ''" />
             <span class="scan" aria-hidden="true" />
           </div>
           <button class="btn go" :disabled="(mode === 'deep' && !accepting) || busy">
@@ -188,8 +210,8 @@ async function submit(question = q.value) {
             <svg class="ship" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M6 3h7v7" /></svg>
           </button>
         </form>
-        <p v-if="mode === 'deep' && !accepting" class="warn">今天的分析额度用完了，先看看这些已经画好的。</p>
-        <p v-else-if="err" class="warn" role="alert">{{ err }}</p>
+        <!-- 错误文字只给读屏软件；看得见的提示是输入框红闪和刘看山的话 -->
+        <p id="ask-err" class="sr-only" role="alert">{{ mode === 'deep' && !accepting ? '今天的深研额度用完了，可以先用快答。' : err }}</p>
         <div class="examples rise d5">
           <span class="label">try</span>
           <button v-for="e in EXAMPLES" :key="e" class="chip" :disabled="busy" @click="submit(e)">{{ e }}</button>
@@ -199,7 +221,6 @@ async function submit(question = q.value) {
         <KanshanBuddy ref="buddy" :width="260" :height="320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" />
       </div>
     </div>
-    <HeroPlanet />
     <div class="suns" aria-hidden="true">
       <svg v-for="(u, i) in SUNS" :key="i" class="sun" viewBox="-50 -50 100 100"
            :style="{ left: u.x + '%', top: u.y + '%', width: u.s * 3 + 'px', '--c': u.c, '--z': u.z, '--d': u.d + 's' }">
@@ -210,11 +231,7 @@ async function submit(question = q.value) {
     <div class="cue" aria-hidden="true"><span class="label">scroll</span><i /></div>
   </section>
 
-  <section class="how">
-    <div v-reveal class="step"><span class="label">01 · search</span><b>读回答</b><p>按不同问法、不同年份，在知乎上检索几十个相关回答。每个回答是一颗星。</p></div>
-    <div v-reveal="120" class="step"><span class="label">02 · judge</span><b>判立场</b><p>把回答里的观点合并成十几条说法，两位判官各自判断每个回答认不认同。</p></div>
-    <div v-reveal="240" class="step"><span class="label">03 · map</span><b>画星图</b><p>同一种看法聚成一颗行星。两边都认的是光桥，真正吵的是断层。</p></div>
-  </section>
+  <HowSteps />
 
   <div class="wrap">
     <section v-if="hot === null || hot.items.length" ref="hotSection" class="list">
@@ -258,7 +275,7 @@ async function submit(question = q.value) {
 </template>
 
 <style scoped>
-.hero { --px: 0; --py: 0; --sc: 0; position: relative; min-height: min(calc(100svh - 57px), 820px); border-bottom: 1px solid var(--line); overflow: hidden; }
+.hero { --px: 0; --py: 0; --sc: 0; position: relative; min-height: min(calc(100svh - 57px), 820px); }   /* 不裁切：星球要沉到下一栏后面（横向溢出由 html 的 overflow-x: clip 兜住） */
 /* 往下滚：主视觉慢慢退远、变淡 */
 .inner { transform: translateY(calc(var(--sc) * 120px)) scale(calc(1 - var(--sc) * .06)); opacity: calc(1 - var(--sc) * .9); transform-origin: 30% 60%; }
 .inner { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: clamp(48px, 12vh, 132px) 24px 56px;
@@ -333,20 +350,17 @@ async function submit(question = q.value) {
 .cue i { width: 1px; height: 34px; background: linear-gradient(var(--ink-3), transparent); position: relative; overflow: hidden; }
 .cue i::after { content: ""; position: absolute; left: -1px; width: 3px; height: 8px; border-radius: 2px; background: var(--ink); animation: drip 1.8s ease-in-out infinite; }
 @keyframes drip { from { top: -8px; } to { top: 34px; } }
-.warn { font-size: 13px; color: var(--opp); margin: 8px 0 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* 输入不合规：红框闪两下、左右抖一下 */
+.ask.bad .field { animation: ask-shake .42s cubic-bezier(.36, .07, .19, .97); }
+.ask.bad input { animation: ask-flash .9s ease-out; }
+@keyframes ask-shake { 15%, 55% { transform: translateX(-7px); } 35%, 75% { transform: translateX(6px); } 90% { transform: translateX(-2px); } }
+@keyframes ask-flash { 0%, 40% { border-color: var(--opp); box-shadow: 0 0 0 3px rgba(var(--opp-rgb), .18); }
+  20%, 60% { border-color: rgba(var(--opp-rgb), .45); box-shadow: 0 0 0 1px rgba(var(--opp-rgb), .1); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; font-size: 13px; }
 .examples .label { margin-right: 4px; }
 .buddy { align-self: end; }
 
-.how { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
-.step { position: relative; padding: 32px 28px 36px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px;
-  background: radial-gradient(400px circle at var(--mx, 50%) var(--my, -50%), rgba(var(--fg), .05), transparent 60%); }
-.step::before { content: ""; position: absolute; left: 0; top: -1px; height: 1px; width: 0; background: var(--ink); transition: width .9s .3s cubic-bezier(.16, 1, .3, 1); }
-.step.in::before { width: 42px; }
-.how { background: rgba(var(--bg), .55); backdrop-filter: blur(2px); }
-.step:last-child { border-right: 0; }
-.step b { font-size: 22px; font-weight: 450; }
-.step p { margin: 0; color: var(--ink-2); font-size: 14px; max-width: 26em; }
 
 .list { margin-top: 88px; }
 .list:last-child { margin-bottom: 100px; }
@@ -381,9 +395,7 @@ async function submit(question = q.value) {
   .buddy { display: none; }
   .title { white-space: normal; }
   .ask { flex-direction: column; }
-  .how { grid-template-columns: 1fr; }
   .rows a { grid-template-columns: 4.2em 1fr auto; gap: 10px; padding: 11px 12px; }
   .rows .n, .rows .rd { display: none; }
-  .step { border-right: 0; border-bottom: 1px solid var(--line); }
-}
+  }
 </style>
