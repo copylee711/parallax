@@ -6,6 +6,7 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 
 import type { TopicItem } from '../api'
 import { api, ApiError } from '../api'
 import { BRAND, SUBLINE, TAGLINE } from '../brand'
+import HeroPlanet from '../components/HeroPlanet.vue'
 import TopicCard from '../components/TopicCard.vue'
 import { skyFocus, skyPulse, skyWarp } from '../lib/sky'
 import { go } from '../router'
@@ -198,6 +199,7 @@ async function submit(question = q.value) {
         <KanshanBuddy ref="buddy" :width="260" :height="320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" />
       </div>
     </div>
+    <HeroPlanet />
     <div class="suns" aria-hidden="true">
       <svg v-for="(u, i) in SUNS" :key="i" class="sun" viewBox="-50 -50 100 100"
            :style="{ left: u.x + '%', top: u.y + '%', width: u.s * 3 + 'px', '--c': u.c, '--z': u.z, '--d': u.d + 's' }">

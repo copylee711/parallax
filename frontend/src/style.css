@@ -39,6 +39,10 @@
   --sun-a: #f0f6fc; --sun-b: #56d4dd; --sun-c: #d2a8ff; --sun-d: #ffd8a8; --sun-e: #9be9a8;
   --sun-glow: 1;   /* 光晕强度（var() 写在 :root 里无法引用每颗星自己的颜色，所以只放系数） */
   --sun-spike: .55;
+  /* 首页巨型带环行星：深蓝球体、青色边缘光、发光的环 */
+  --planet-lit: #2a4057; --planet-mid: #142231; --planet-dark: #070a0e; --planet-band: #9fd8ff;
+  --planet-rim: #56d4dd; --planet-ring: #8fd9e0; --planet-line: rgba(86, 212, 221, .25); --planet-night: .85;
+  --planet-ring-k: .55; --planet-rim-o: 1;
   --shadow: none;
   --sans: "Mona Sans Variable", "Noto Sans SC Variable", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   --serif: var(--sans);   /* 旧组件里的 serif 一律改走无衬线 */
@@ -87,6 +91,10 @@
   --sun-a: #8250df; --sun-b: #2fbf71; --sun-c: #e85aad; --sun-d: #fb8f44; --sun-e: #0969da;
   --sun-glow: 0;
   --sun-spike: .8;
+  /* 首页巨型带环行星：冷灰白球体、墨色细环线（星图集的线稿感） */
+  --planet-lit: #ffffff; --planet-mid: #eef1f5; --planet-dark: #c9d1da; --planet-band: #8c959f;
+  --planet-rim: #8250df; --planet-ring: #59636e; --planet-line: rgba(31, 35, 40, .35); --planet-night: .5;
+  --planet-ring-k: .17; --planet-rim-o: .28;
   color-scheme: light;
 }
 

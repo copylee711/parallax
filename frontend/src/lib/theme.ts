@@ -2,8 +2,12 @@
 // CSS 走 style.css 的变量；画布与 3D 场景用这里的 pal() 取色和混合方式。
 // 透镜色、HUD 卡片色、3D 场景色多是模块加载时算好的常量，所以换主题时记下选择并刷新页面，
 // 让所有常量按新主题重新求值（比逐个材质热更新简单可靠，换主题本来就是低频操作）。
-import * as THREE from 'three'
+// 只做类型导入：main.ts 最先加载本文件，真的导入 three.js 会让首屏等它下载完
+import type { Blending } from 'three'
 import { ref } from 'vue'
+
+// three.js 的混合常量（THREE.NormalBlending = 1、THREE.AdditiveBlending = 2）
+const NORMAL = 1 as Blending, ADDITIVE = 2 as Blending
 
 export type Theme = 'dark' | 'light'
 const KEY = 'parallax.theme'
@@ -38,7 +42,7 @@ export interface Palette {
   /** "R,G,B" 形式，给 2D 画布拼 rgba 用 */
   fgRgb: string; hiRgb: string
   /** 发光点、光晕用的混合方式：夜空里叠加发光，纸上普通覆盖 */
-  blend: THREE.Blending
+  blend: Blending
   /** 光晕强度系数 */
   glow: number
 }
@@ -46,12 +50,12 @@ export interface Palette {
 const DARK: Palette = {
   light: false, ink: '#e6edf3', hi: '#f0f6fc', line: '#c9d1d9', dust: '#8b949e', sup: '#3fb950', opp: '#f85149',
   camps: ['#56d4dd', '#f0883e', '#a371f7', '#e3b341'], fgRgb: '230,237,243', hiRgb: '240,246,252',
-  blend: THREE.AdditiveBlending, glow: 1,
+  blend: ADDITIVE, glow: 1,
 }
 const LIGHT: Palette = {
   light: true, ink: '#1f2328', hi: '#0d1117', line: '#59636e', dust: '#9aa3ad', sup: '#1a7f37', opp: '#cf222e',
   camps: ['#0a7d86', '#bc4c00', '#8250df', '#9a6700'], fgRgb: '31,35,40', hiRgb: '13,17,23',
-  blend: THREE.NormalBlending, glow: 0.35,
+  blend: NORMAL, glow: 0.35,
 }
 
 export const pal = (): Palette => (isLight() ? LIGHT : DARK)
@@ -69,5 +73,5 @@ export function tc(c: string): string {
   return isLight() ? (MAP[c.toLowerCase()] ?? c) : c
 }
 export function tcHex(n: number): number {
-  return isLight() ? new THREE.Color(tc('#' + n.toString(16).padStart(6, '0'))).getHex() : n
+  return isLight() ? parseInt(tc('#' + n.toString(16).padStart(6, '0')).slice(1), 16) : n
 }
