@@ -4,6 +4,7 @@ import { BRAND } from './brand'
 import SpaceBackdrop from './components/SpaceBackdrop.vue'
 import AboutPage from './pages/AboutPage.vue'
 import HomePage from './pages/HomePage.vue'
+import QuickPage from './pages/QuickPage.vue'
 import TopicPage from './pages/TopicPage.vue'
 import { linkClick, route } from './router'
 import { ui } from './lib/ui'
@@ -39,6 +40,7 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
     <Transition name="page" mode="out-in" @after-enter="onScroll">
       <HomePage v-if="route.name === 'home'" key="home" />
       <TopicPage v-else-if="route.name === 'topic'" :id="route.id" :key="'t' + route.id" />
+      <QuickPage v-else-if="route.name === 'quick'" :id="route.id" :q="route.q" :key="'q' + (route.id ?? route.q)" />
       <AboutPage v-else-if="route.name === 'about'" key="about" />
       <div v-else key="404" class="wrap missing">
         <div class="label">404 · lost in space</div>

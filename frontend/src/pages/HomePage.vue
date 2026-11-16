@@ -16,6 +16,13 @@ const KanshanBuddy = defineAsyncComponent(() => import('../components/KanshanBud
 const EXAMPLES = ['程序员35岁危机是真的吗', '年轻人应该买房还是租房', '考公务员和进大厂哪个更值得']
 
 const q = ref('')
+// 两档（规格 07 §0）：快答默认，10–20 秒出带图的回答；深研是现有星图，一到两分钟。选择记在本机浏览器
+type Mode = 'quick' | 'deep'
+const MODE_KEY = 'parallax.mode'
+function readMode(): Mode { try { return localStorage.getItem(MODE_KEY) === 'deep' ? 'deep' : 'quick' } catch { return 'quick' } }
+const mode = ref<Mode>(readMode())
+function setMode(m: Mode) { mode.value = m; try { localStorage.setItem(MODE_KEY, m) } catch { /* 只在本页有效 */ } input.value?.focus() }
+const maxLen = computed(() => (mode.value === 'quick' ? 100 : 60))
 const busy = ref(false)
 const err = ref('')
 const accepting = ref(true)
@@ -120,7 +127,12 @@ onBeforeUnmount(() => {
 async function submit(question = q.value) {
   const text = question.trim()
   err.value = ''
-  if (text.length < 2 || text.length > 60) { err.value = '问题写 2 到 60 个字。'; return }
+  if (text.length < 2 || text.length > maxLen.value) { err.value = `问题写 2 到 ${maxLen.value} 个字。`; return }
+  if (mode.value === 'quick') {
+    buddy.value?.say('我去知乎翻翻，马上回来。', 'look', 1600)
+    go(`/q?q=${encodeURIComponent(text)}`)
+    return
+  }
   busy.value = true
   launching.value = true
   skyWarp()
@@ -148,19 +160,25 @@ async function submit(question = q.value) {
         </h1>
         <p class="tag rise d2">{{ TAGLINE }}</p>
         <p class="sub rise d3">{{ SUBLINE }}</p>
+        <div class="modes mono rise d4" role="radiogroup" aria-label="回答方式">
+          <button type="button" role="radio" :aria-checked="mode === 'quick'" :class="{ on: mode === 'quick' }" @click="setMode('quick')">
+            快答<small>十几秒，带图带出处</small></button>
+          <button type="button" role="radio" :aria-checked="mode === 'deep'" :class="{ on: mode === 'deep' }" @click="setMode('deep')">
+            深研<small>一两分钟，画成星图</small></button>
+        </div>
         <form ref="form" class="ask rise d4" @submit.prevent="submit()">
           <div class="field">
             <svg class="scope" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" /><path d="M11 11l3.5 3.5" /></svg>
-            <input ref="input" v-model="q" :disabled="!accepting || busy" maxlength="60" placeholder="问一个知乎上的问题：争论、口碑、攻略都行"
+            <input ref="input" v-model="q" :disabled="(mode === 'deep' && !accepting) || busy" :maxlength="maxLen" :placeholder="mode === 'quick' ? '问点什么，答案带图、每句都能点回知乎原文' : '问一个知乎上的问题：争论、口碑、攻略都行'"
                    aria-label="输入一个知乎上的问题" @focus="onFocus" @blur="onBlur" @input="onType" />
             <span class="scan" aria-hidden="true" />
           </div>
-          <button class="btn go" :disabled="!accepting || busy">
-            <span>{{ busy ? '正在起航' : '起航' }}</span>
+          <button class="btn go" :disabled="(mode === 'deep' && !accepting) || busy">
+            <span>{{ busy ? '正在起航' : mode === 'quick' ? '提问' : '起航' }}</span>
             <svg class="ship" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M6 3h7v7" /></svg>
           </button>
         </form>
-        <p v-if="!accepting" class="warn">今天的分析额度用完了，先看看这些已经画好的。</p>
+        <p v-if="mode === 'deep' && !accepting" class="warn">今天的分析额度用完了，先看看这些已经画好的。</p>
         <p v-else-if="err" class="warn" role="alert">{{ err }}</p>
         <div class="examples rise d5">
           <span class="label">try</span>
@@ -244,6 +262,13 @@ async function submit(question = q.value) {
 .tag { font-size: clamp(18px, 2vw, 24px); font-weight: 420; margin: 0 0 8px; }
 .sub { color: var(--ink-2); margin: 0 0 30px; max-width: 34em; }
 .ask { display: flex; gap: 10px; max-width: 580px; }
+/* 快答 / 深研切换：两枚并排的小标签，选中的亮起，副标题说明用时 */
+.modes { display: inline-flex; gap: 2px; margin-bottom: 10px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: rgba(10, 12, 16, .5); }
+.modes button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 5px; font-size: 12.5px; color: var(--ink-3); transition: background .2s, color .2s; }
+.modes button small { margin-left: 8px; font-size: 11px; opacity: .7; }
+.modes button.on { background: rgba(230, 237, 243, .1); color: var(--ink); }
+.modes button:focus-visible { outline: 2px solid var(--sup); outline-offset: 1px; }
+@media (max-width: 640px) { .modes button small { display: none; } }
 .field { position: relative; flex: 1; min-width: 0; display: flex; }
 .ask input {
   flex: 1; min-width: 0; font: 16px var(--sans); padding: 12px 14px 12px 40px; border: 1px solid var(--line); border-radius: 4px;

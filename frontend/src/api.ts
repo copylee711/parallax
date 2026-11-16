@@ -237,3 +237,75 @@ export function openStream(id: string, h: StreamHandlers): () => void {
 export const year = (ts: number) => new Date(ts * 1000).getFullYear()
 export const pct = (x: number | null | undefined) => (x == null ? '—' : Math.round(x * 100) + '%')
 export const TYPE_LABEL: Record<PropType, string> = { fact: '事实', value: '价值', definition: '定义', prediction: '预测' }
+
+// ---------------------------------------------------------------- 快答（规格 07、01 §6）
+export interface QuickSource {
+  id: string
+  kind: 'zhihu' | 'web'
+  title: string
+  url: string
+  author: string
+  badge: string
+  votes: number
+  created_at: number
+  site?: string
+  text: string
+}
+
+export interface QuickWidget {
+  id: string
+  kind: string
+  after: number
+  [k: string]: any
+}
+
+export interface QuickDeep { suggest: boolean; lens: LensKey; reason?: string; topic_id?: string }
+
+export interface QuickSaved {
+  id: string
+  question: string
+  route: { lens: LensKey; name: string; confidence: number; low: boolean }
+  sources: QuickSource[]
+  body: string
+  widgets: QuickWidget[]
+  deep: QuickDeep
+}
+
+export const quickApi = {
+  get: (id: string) => call<QuickSaved>(`/api/quick/${encodeURIComponent(id)}`),
+}
+
+/** POST /api/quick 直接返回事件流；EventSource 只支持 GET，这里用 fetch 读流自己切事件。 */
+export async function quickStream(question: string, onEvent: (type: string, data: any) => void,
+                                  signal?: AbortSignal): Promise<void> {
+  let res: Response
+  try {
+    res = await fetch('/api/quick', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ question }), signal })
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return
+    throw new ApiError('network', '连不上服务器，检查一下网络再试。')
+  }
+  if (!res.ok || !res.body) {
+    let msg = '出了点问题，请稍后再试。'
+    let code = 'internal'
+    try { const b = await res.json(); msg = b.error?.message ?? msg; code = b.error?.code ?? code } catch { /* 不是 JSON */ }
+    throw new ApiError(code, msg)
+  }
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buf += dec.decode(value, { stream: true })
+    let cut: number
+    while ((cut = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, cut)
+      buf = buf.slice(cut + 2)
+      const type = block.match(/^event: (.+)$/m)?.[1]
+      const data = block.match(/^data: (.+)$/m)?.[1]
+      if (type && data) onEvent(type, JSON.parse(data))
+    }
+  }
+}

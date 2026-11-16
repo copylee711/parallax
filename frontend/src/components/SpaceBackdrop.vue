@@ -83,7 +83,8 @@ function draw(now: number) {
   const wcx = fe ? fx : W / 2, wcy = fe ? fy : H / 2
 
   g.clearRect(0, 0, W, H)
-  if (nebula) g.drawImage(nebula, -mouse.x * 30, -mouse.y * 20 - (sy * 0.04) % (H * 0.3), W, H * 1.3)
+  // 视口被压到 0 宽或 0 高时星云画布也是 0，drawImage 会抛错
+  if (nebula && nebula.width && nebula.height) g.drawImage(nebula, -mouse.x * 30, -mouse.y * 20 - (sy * 0.04) % (H * 0.3), W, H * 1.3)
 
   for (let i = 0; i < count; i++) {
     const s = STARS[i]
