@@ -362,6 +362,8 @@ async function submit(question = q.value) {
 .cue i { width: 1px; height: 34px; background: linear-gradient(var(--ink-3), transparent); position: relative; overflow: hidden; }
 .cue i::after { content: ""; position: absolute; left: -1px; width: 3px; height: 8px; border-radius: 2px; background: var(--ink); animation: drip 1.8s ease-in-out infinite; }
 @keyframes drip { from { top: -8px; } to { top: 34px; } }
+/* 矮屏时示例问题那一行就在主视觉底部中间，"scroll" 提示会压在上面，干脆不显示 */
+@media (max-height: 760px) { .cue { display: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* 输入不合规：红框闪两下、左右抖一下 */
 .ask.bad .field { animation: ask-shake .42s cubic-bezier(.36, .07, .19, .97); }
