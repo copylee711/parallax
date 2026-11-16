@@ -65,6 +65,13 @@ CREATE TABLE IF NOT EXISTS quota_daily (
   PRIMARY KEY (day, key_id, api)
 );
 
+CREATE TABLE IF NOT EXISTS quick_answers (
+  id TEXT PRIMARY KEY, question TEXT NOT NULL, norm_title TEXT NOT NULL,
+  route_json TEXT, sources_json TEXT NOT NULL, body TEXT, widgets_json TEXT, deep_json TEXT,
+  status TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_quick_norm ON quick_answers(norm_title, created_at);
+
 CREATE TABLE IF NOT EXISTS quiz_results (
   id INTEGER PRIMARY KEY AUTOINCREMENT, topic_id TEXT, session TEXT, answers_json TEXT,
   camp TEXT, created_at INTEGER

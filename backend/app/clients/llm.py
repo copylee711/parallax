@@ -167,6 +167,75 @@ class LLMClient:
                     continue
         raise LLMError("all providers failed: " + "; ".join(errors))
 
+    async def chat_stream(self, messages: list[dict] | str, *, purpose: str, max_tokens: int = 1500,
+                          temperature: float = 0.3, first_token_timeout: float = 15, total_timeout: float = 90,
+                          session: str | None = None, topic_id: str | None = None):
+        """流式对话，逐段产出正文文本。首个片段到达之前失败可以切下一个供应商；之后出错就抛 LLMError。"""
+        if isinstance(messages, str):
+            messages = [{"role": "user", "content": messages}]
+        errors: list[str] = []
+        for p in self.providers:
+            if self._cooldown.get(p.name, 0) > time.monotonic():
+                errors.append(f"{p.name}: cooling down")
+                continue
+            body = {**self._body(p, messages, max_tokens, temperature, False), "stream": True}
+            t0 = time.monotonic()
+            started, n_out, status = False, 0, "ok"
+            try:
+                async with self._sem:
+                    req = self._clients[p.name].build_request(
+                        "POST", p.base_url.rstrip("/") + "/chat/completions", json=body,
+                        headers=self._headers(p, session or self.default_session),
+                        timeout=httpx.Timeout(total_timeout, connect=10, read=first_token_timeout))
+                    resp = await self._clients[p.name].send(req, stream=True)
+                    try:
+                        if resp.status_code != 200:
+                            status = f"HTTP{resp.status_code}"
+                            await resp.aread()
+                            if resp.status_code in COOLDOWN_STATUS:
+                                self._cooldown[p.name] = time.monotonic() + 600
+                            errors.append(f"{p.name}: {status}")
+                            if resp.status_code in FALLBACK_STATUS:
+                                continue
+                            raise LLMError("; ".join(errors))
+                        async for line in resp.aiter_lines():
+                            if time.monotonic() - t0 > total_timeout:
+                                raise LLMError(f"{p.name}: stream exceeded {total_timeout}s")
+                            if not line.startswith("data:"):
+                                continue
+                            payload = line[5:].strip()
+                            if payload == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(payload)
+                            except ValueError:
+                                continue
+                            choice = (chunk.get("choices") or [{}])[0]
+                            piece = ((choice.get("delta") or {}).get("content")) or ""
+                            if piece:
+                                started = True
+                                n_out += len(piece)
+                                yield piece
+                    finally:
+                        await resp.aclose()
+                if not started:
+                    status = "empty"
+                    errors.append(f"{p.name}: empty")
+                    continue
+                return
+            except (httpx.TimeoutException, httpx.TransportError) as e:
+                status = type(e).__name__
+                errors.append(f"{p.name}: {status}")
+                if started:
+                    raise LLMError("; ".join(errors)) from e
+                continue
+            finally:
+                self.db.log_call(service="llm", purpose=purpose, model=f"{p.name}/{p.model}",
+                                 ok=status == "ok" and started, status=status,
+                                 latency_ms=int((time.monotonic() - t0) * 1000), tokens_out=n_out // 2,
+                                 topic_id=topic_id)
+        raise LLMError("all providers failed: " + "; ".join(errors))
+
     async def chat_json(self, messages: list[dict] | str, *, purpose: str, retries: int = 1, **kw) -> Any:
         """要求输出 JSON 的调用：解析失败重试（重试时不走缓存）。"""
         for attempt in range(retries + 1):

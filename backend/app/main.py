@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from . import hot as hotmod
 from .config import REPO_DIR, load_settings
 from .orchestrator import Orchestrator
+from .pipeline.quick import QuickRunner
 from .pipeline.route import LENSES
 from .sensitive import check as sensitive_check
 from .sensitive import keyword_hit
@@ -31,6 +32,8 @@ PLACEHOLDER = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <p style="color:#888">正在建设中。</p></body></html>"""
 
 QUESTION_MIN, QUESTION_MAX = 2, 60
+QUICK_MAX = 100
+QUICK_PER_DAY, QUICK_PER_MINUTE = 30, 6
 PER_IP_DAY, PER_IP_MINUTE = 5, 1
 PAGE = 20
 STATUS_CODE = {"bad_request": 400, "not_found": 404, "rate_limited": 429, "quota_exhausted": 503,
@@ -75,6 +78,8 @@ async def lifespan(app: FastAPI):
     app.state.services = services
     app.state.orch = orch
     app.state.limiter = RateLimiter()
+    app.state.quick = QuickRunner(services)
+    app.state.quick_limiter = RateLimiter(QUICK_PER_DAY, QUICK_PER_MINUTE)
     bg = None
     hours = (os.environ.get("PARALLAX_HOT_HOURS") or os.environ.get("CHENGLING_HOT_HOURS") or "").strip()  # 例如 "8,20"：北京时间这些整点预计算热榜
     if hours:
@@ -147,6 +152,45 @@ async def create_topic(request: Request):
     lens = (body or {}).get("lens")
     lens = lens if lens in LENSES else None
     return ok(orch.submit(question, source="user", precheck=precheck, lens=lens))
+
+
+@app.post("/api/quick")
+async def quick(request: Request):
+    """快答（规格 07、01 §6）：直接返回 SSE。同一问题 24 小时内重放已存结果，不计次数。"""
+    app_ = request.app
+    runner: QuickRunner = app_.state.quick
+    try:
+        body = await request.json()
+    except (ValueError, json.JSONDecodeError):
+        raise ApiError("bad_request", "请求格式不对。")
+    question = " ".join(str((body or {}).get("question") or "").split())
+    if not QUESTION_MIN <= len(question) <= QUICK_MAX:
+        raise ApiError("bad_request", f"问题长度要在 {QUESTION_MIN} 到 {QUICK_MAX} 个字之间。")
+    if keyword_hit(question):
+        raise ApiError("bad_request", BLOCKED)
+    if not runner.find_cached(question):
+        ip = request.client.host if request.client else "unknown"
+        limited = app_.state.quick_limiter.check(ip)
+        if limited:
+            raise ApiError("rate_limited", limited.replace("分析", "快答"))
+        app_.state.quick_limiter.record(ip)
+
+    async def gen():
+        seq = 0
+        async for kind, data in runner.run(question):
+            seq += 1
+            yield f"id: {seq}\nevent: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/quick/{qid}")
+async def quick_get(qid: str, request: Request):
+    saved = request.app.state.quick.load(qid)
+    if not saved:
+        raise ApiError("not_found", "没有找到这次快答。")
+    return ok(saved)
 
 
 def _topic_row(orch: Orchestrator, topic_id: str):
