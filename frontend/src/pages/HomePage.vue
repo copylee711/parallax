@@ -204,7 +204,7 @@ async function submit(question = q.value) {
       <div class="copy">
         <div class="label rise d1">parallax · /ˈpærəlæks/ · 视差</div>
         <h1 class="title" :class="{ ready: fontReady }" :aria-label="BRAND">
-          <span v-for="(ch, i) in letters" :key="i" class="ch" :style="{ '--i': i }" aria-hidden="true">{{ ch }}</span>
+          <span v-for="(ch, i) in letters" :key="i" class="ch" data-glyph :style="{ '--i': i }" aria-hidden="true">{{ ch }}</span>
         </h1>
         <p class="tag rise d2">{{ TAGLINE }}</p>
         <p class="sub rise d3">{{ SUBLINE }}</p>
@@ -236,7 +236,7 @@ async function submit(question = q.value) {
       <div class="buddy rise d3" :class="{ short }">
         <!-- 星球挂在刘看山脚下：和他一起入场、随滚动移动，永远接住他的脚 -->
         <HeroPlanet />
-        <KanshanBuddy ref="buddy" playful platforms=".hero .label, .hero .title, .hero .tag, .hero .sub, .hero .modes, .hero .ask, .hero .examples .chip" :style="gameOn ? { visibility: 'hidden' } : undefined" :width="short ? 210 : 260" :height="short ? 258 : 320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" @game="gameOn = true" />
+        <KanshanBuddy ref="buddy" playful platforms=".hero .label, .hero .title .ch, .hero .tag, .hero .sub, .hero .modes, .hero .ask, .hero .examples .chip" :style="gameOn ? { visibility: 'hidden' } : undefined" :width="short ? 210 : 260" :height="short ? 258 : 320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" @game="gameOn = true" />
         <StarCatch v-if="gameOn" @close="gameOn = false" />
       </div>
     </div>

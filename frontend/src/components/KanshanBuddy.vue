@@ -84,22 +84,116 @@ function poke() {
 // ---- 悬停：眯眼笑 ----
 function hover(h: boolean) { if (!dragging.value) kan?.setHover(h) }
 
-// ---- 拖动（规格 05 §5.1）：按住移动超过 5px 才算拖；松手后带着甩出去的速度受重力下落，
-//      落在 platforms 选中的网页元素顶上（或屏幕底边）会弹几下，停稳后叫飞船，站在飞碟上飞回原位 ----
+// ---- 拖动（规格 05 §5.1）：刘看山的身体当成一个方块，和 platforms 选中的网页元素碰撞。
+//      拖着时他跟着指针走，但会被元素挡住、贴着边滑；松手后带着甩出去的速度受重力下落，
+//      落在元素顶上（或屏幕底边）弹几下站住，停稳后叫飞船，站在飞碟上飞回原位（飞行时不碰撞）。
+//      碰撞框：带 data-glyph 的元素（首页大标题的每个字母）按实际字形算；段落按实际文字行算；其余按元素框。
 const dragging = ref(false)          // 离开原位期间（拖着、下落、等飞船、飞回）都为 true
 const pos = ref({ x: 0, y: 0 })     // 相对原位的位移（px）
 let start: { x: number; y: number; px: number; py: number } | null = null
+let want = { x: 0, y: 0 }           // 指针想把他拖到的位置
 let last = { x: 0, y: 0, t: 0 }
 let vel = { x: 0, y: 0 }            // 甩出去的速度（px/s）
 let home = { x: 0, y: 0 }           // 原位画布左上角的文档坐标
 let justDragged = false
 let raf = 0
 const FEET = 0.169                   // 脚底在画布高度上的位置（距底边 16.9%，和首页星球的 --feet 一致）
+const BODY = { l: 0.32, r: 0.68, t: 0.13 }   // 身体方块占画布的比例：左右、耳尖
 const GRAVITY = 2600
+let phase: 'hold' | 'drag' | 'fall' | 'rest' | 'fly' = 'hold'
+
+interface Box { l: number; t: number; r: number; b: number }
+/** 某个位移下刘看山身体方块在视口里的位置 */
+function bodyAt(p: { x: number; y: number }): Box {
+  const ox = home.x - scrollX + p.x, oy = home.y - scrollY + p.y
+  const W = props.width, H = props.height
+  return { l: ox + W * BODY.l, r: ox + W * BODY.r, t: oy + H * BODY.t, b: oy + H * (1 - FEET) }
+}
+
+// 字形测量：同一字体同一字母只量一次
+let measure: CanvasRenderingContext2D | null = null
+const glyphCache = new Map<string, TextMetrics>()
+function glyphBox(n: HTMLElement): Box | null {
+  const r = n.getBoundingClientRect()
+  const ch = n.textContent ?? ''
+  if (!ch.trim()) return null
+  measure ??= document.createElement('canvas').getContext('2d')
+  if (!measure) return { l: r.left, t: r.top, r: r.right, b: r.bottom }
+  const cs = getComputedStyle(n)
+  const font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+  const key = font + cs.fontStretch + ch
+  let m = glyphCache.get(key)
+  if (!m) {
+    measure.font = font
+    try { (measure as unknown as { fontStretch: string }).fontStretch = parseFloat(cs.fontStretch) >= 120 ? 'expanded' : 'normal' } catch { /* 老浏览器没有 fontStretch */ }
+    m = measure.measureText(ch)
+    glyphCache.set(key, m)
+  }
+  // 行框里基线的位置：字体上下沿居中放在行框里
+  const fa = m.fontBoundingBoxAscent, fd = m.fontBoundingBoxDescent
+  const base = r.top + (r.height - (fa + fd)) / 2 + fa
+  return { l: r.left - m.actualBoundingBoxLeft, r: r.left + m.actualBoundingBoxRight, t: base - m.actualBoundingBoxAscent, b: base + m.actualBoundingBoxDescent }
+}
+/** 当前所有碰撞框（视口坐标），每帧量一次 */
+function colliders(): Box[] {
+  if (!props.platforms) return []
+  const out: Box[] = []
+  for (const n of document.querySelectorAll<HTMLElement>(props.platforms)) {
+    if (n === el.value || el.value?.contains(n)) continue
+    if (n.dataset.glyph !== undefined) { const g = glyphBox(n); if (g) out.push(g); continue }
+    if (n.matches('p, .label')) {
+      // 段落按实际文字行算，右边空白处不挡
+      const range = document.createRange(); range.selectNodeContents(n)
+      for (const r of range.getClientRects()) if (r.width > 4) out.push({ l: r.left, t: r.top + r.height * 0.2, r: r.right, b: r.bottom - r.height * 0.1 })
+      continue
+    }
+    const r = n.getBoundingClientRect()
+    if (r.width > 8 && r.height > 4) out.push({ l: r.left, t: r.top, r: r.right, b: r.bottom })
+  }
+  return out.filter(b => b.b > -50 && b.t < innerHeight + 50)
+}
+const overlap = (a: Box, b: Box) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t
+
+/**
+ * 把刘看山从 pos 往 (dx, dy) 挪，被碰撞框挡住就停在框边上。分小步走，防止快速拖动时穿过窄的元素。
+ * 屏幕左右边、底边也是墙。返回这一步在 x、y 方向是否撞到、是否落地。
+ */
+function moveBy(dx: number, dy: number, boxes: Box[]) {
+  const hit = { x: false, y: false, ground: false }
+  const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 6))
+  const H = props.height
+  for (let i = 0; i < n; i++) {
+    // 先走 x
+    let p = { x: pos.value.x + dx / n, y: pos.value.y }
+    let b = bodyAt(p)
+    if (b.l < 2) { p.x += 2 - b.l; hit.x = true }
+    if (b.r > innerWidth - 2) { p.x -= b.r - (innerWidth - 2); hit.x = true }
+    b = bodyAt(p)
+    for (const c of boxes) if (overlap(b, c)) {
+      p.x = dx > 0 ? c.l - (b.r - p.x) - 0.01 : c.r - (b.l - p.x) + 0.01
+      b = bodyAt(p); hit.x = true
+    }
+    pos.value = p
+    // 再走 y
+    p = { x: pos.value.x, y: pos.value.y + dy / n }
+    b = bodyAt(p)
+    const floor = innerHeight - 6
+    if (b.b > floor) { p.y -= b.b - floor; hit.y = true; hit.ground = true }
+    b = bodyAt(p)
+    for (const c of boxes) if (overlap(b, c)) {
+      if (dy > 0) { p.y = c.t - (home.y - scrollY) - H * (1 - FEET) - 0.01; hit.ground = true }
+      else p.y = c.b - (home.y - scrollY) - H * BODY.t + 0.01
+      b = bodyAt(p); hit.y = true
+    }
+    pos.value = p
+  }
+  return hit
+}
 
 function down(e: PointerEvent) {
   if (!props.playful || e.button !== 0) return
   cancelAnimationFrame(raf)
+  if (phase === 'fly' || phase === 'rest') { kan?.ride(false) }
   phase = 'hold'
   start = { x: e.clientX, y: e.clientY, px: pos.value.x, py: pos.value.y }
   last = { x: e.clientX, y: e.clientY, t: performance.now() }
@@ -109,87 +203,72 @@ function down(e: PointerEvent) {
 function move(e: PointerEvent) {
   if (!start) return
   const dx = e.clientX - start.x, dy = e.clientY - start.y
-  if (!dragging.value && Math.hypot(dx, dy) < 5) return
-  if (!dragging.value) {
+  if (phase === 'hold' && Math.hypot(dx, dy) < 5) return
+  if (phase === 'hold') {
+    phase = 'drag'
+    if (!dragging.value) {
+      const r = canvas.value!.getBoundingClientRect()
+      home = { x: r.left + scrollX - pos.value.x, y: r.top + scrollY - pos.value.y }
+    }
     dragging.value = true
-    const r = canvas.value!.getBoundingClientRect()
-    home = { x: r.left + scrollX - pos.value.x, y: r.top + scrollY - pos.value.y }
-    kan?.setHover(false); kan?.setGaze(null); kan?.ride(false)
+    kan?.setHover(false); kan?.setGaze(null)
     kan?.setMood('dangle')
     bubble.value = ''
+    dragLoop()
   }
-  kan?.setMood('dangle')
-  pos.value = { x: start.px + dx, y: start.py + dy }
+  want = { x: start.px + dx, y: start.py + dy }
   const now = performance.now(), dt = Math.max(8, now - last.t)
   vel = { x: vel.x * 0.4 + (e.clientX - last.x) / dt * 600, y: vel.y * 0.4 + (e.clientY - last.y) / dt * 600 }
-  kan?.setSway(vel.x / 1500)
   last = { x: e.clientX, y: e.clientY, t: now }
+}
+// 拖着时每帧朝指针位置挪，被挡住就贴边停下
+function dragLoop() {
+  const step = () => {
+    if (phase !== 'drag') return
+    const boxes = colliders()
+    const dx = want.x - pos.value.x, dy = want.y - pos.value.y
+    const hit = moveBy(dx, dy, boxes)
+    kan?.setMood('dangle')
+    kan?.setSway(hit.x ? 0 : vel.x / 1500)
+    raf = requestAnimationFrame(step)
+  }
+  raf = requestAnimationFrame(step)
 }
 function up() {
   if (!start) return
   start = null
-  if (!dragging.value) return
+  if (phase !== 'drag') return
   justDragged = true
   setTimeout(() => { justDragged = false }, 0)
-  // 松手前停顿过就不算甩
+  cancelAnimationFrame(raf)
+  // 松手前停顿过就不算甩；被挡着时也只保留没被挡住的方向
   if (performance.now() - last.t > 120) vel = { x: 0, y: 0 }
   const cap = (v: number) => Math.max(-1600, Math.min(1600, v))
   vel = { x: cap(vel.x), y: cap(vel.y) }
   fall()
 }
 
-// 可以落脚的面：platforms 选中的元素的上边，加上屏幕底边
-function surfaces(): DOMRect[] {
-  if (!props.platforms) return []
-  return [...document.querySelectorAll<HTMLElement>(props.platforms)]
-    .filter(n => n !== el.value && !el.value?.contains(n))
-    .map(n => n.getBoundingClientRect())
-    .filter(r => r.width > 8 && r.height > 4 && r.bottom > 0 && r.top < innerHeight)
-}
-
-let phase: 'hold' | 'fall' | 'rest' | 'fly' = 'hold'
 function fall() {
   phase = 'fall'
   let prev = performance.now(), restFor = 0
-  const W = props.width, H = props.height, half = W * 0.18
   const step = (now: number) => {
+    if (phase !== 'fall') return
     const dt = Math.min(0.04, (now - prev) / 1000); prev = now
-    const ox = home.x - scrollX, oy = home.y - scrollY          // 原位在视口里的位置
-    const feetY = () => oy + pos.value.y + H * (1 - FEET)
-    const fy0 = feetY()
     vel.y += GRAVITY * dt
-    let nx = pos.value.x + vel.x * dt, ny = pos.value.y + vel.y * dt
-    // 左右撞到屏幕边缘弹回
-    const minX = -ox - W / 2 + half + 4, maxX = innerWidth - ox - W / 2 - half - 4
-    if (nx < minX) { nx = minX; vel.x = Math.abs(vel.x) * 0.5 }
-    if (nx > maxX) { nx = maxX; vel.x = -Math.abs(vel.x) * 0.5 }
-    const fx = ox + nx + W / 2, fy1 = oy + ny + H * (1 - FEET)
-    // 往下落时穿过某个面的上边 → 落在上面
-    let landed: number | null = null
-    if (vel.y >= 0) {
-      for (const r of surfaces()) {
-        if (fx + half * 0.6 < r.left || fx - half * 0.6 > r.right) continue
-        if (fy0 <= r.top + 2 && fy1 >= r.top && (landed == null || r.top < landed)) landed = r.top
-      }
-      const floor = innerHeight - 6
-      if (fy1 >= floor && (landed == null || floor < landed)) landed = floor
+    const hit = moveBy(vel.x * dt, vel.y * dt, colliders())
+    if (hit.x) vel.x = -vel.x * 0.35
+    if (hit.ground) {
+      if (vel.y > 320) { vel.y = -vel.y * 0.36; vel.x *= 0.7; kan?.setMood('land'); restFor = 0 }   // 弹一下
+      else { vel.y = 0; vel.x *= Math.pow(0.02, dt); restFor += dt }                              // 站住，地面摩擦
+    } else {
+      if (hit.y) vel.y = 0   // 头顶撞到东西
+      restFor = 0
+      if (kan?.current !== 'land') kan?.setMood('dangle')
     }
-    if (landed != null) {
-      ny = landed - oy - H * (1 - FEET)
-      if (vel.y > 320) {                   // 弹一下
-        vel.y = -vel.y * 0.36; vel.x *= 0.7
-        kan?.setMood('land')
-        restFor = 0
-      } else {
-        vel.y = 0; vel.x *= Math.pow(0.02, dt)   // 站住，地面摩擦
-        restFor += dt
-      }
-    } else restFor = 0
-    pos.value = { x: nx, y: ny }
     kan?.setSway(vel.x / 1500)
-    if (restFor === 0 && kan?.current !== 'land') kan?.setMood('dangle')
-    if (restFor > 0 && Math.abs(vel.x) < 15) {
-      if (phase === 'fall') { phase = 'rest'; kan?.setMood('land'); setTimeout(callShip, 650); }
+    if (restFor > 0.15 && Math.abs(vel.x) < 15) {
+      phase = 'rest'; kan?.setMood('land'); kan?.setSway(0)
+      setTimeout(callShip, 650)
       return
     }
     raf = requestAnimationFrame(step)
