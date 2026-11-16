@@ -24,6 +24,9 @@ const SUNS = [
   { x: 93, y: 58, s: 26, c: 'var(--sun-d)', z: 0.85, d: 0.6 },
   { x: 7, y: 8, s: 12, c: 'var(--sun-e)', z: 0.4, d: 1.7 },
 ]
+// 矮屏（如笔记本 150% 缩放，视口高不到 760px）：刘看山画布小一号，脚下的星球和环才进得了首屏。
+// 3D 画布按自身尺寸渲染，不能用 CSS 缩放，所以在挂载前按屏高定好尺寸
+const short = innerHeight < 760
 const EXAMPLES = ['程序员35岁危机是真的吗', '年轻人应该买房还是租房', '考公务员和进大厂哪个更值得']
 
 const q = ref('')
@@ -183,8 +186,6 @@ async function submit(question = q.value) {
 <template>
   <section ref="hero" class="hero" :class="{ launching }">
     <div class="inner">
-      <!-- 星球放在 .inner 里：和站在上面的刘看山一起随滚动下移、缩小、淡出，不会分开 -->
-      <HeroPlanet />
       <div class="copy">
         <div class="label rise d1">parallax · /ˈpærəlæks/ · 视差</div>
         <h1 class="title" :aria-label="BRAND">
@@ -217,8 +218,10 @@ async function submit(question = q.value) {
           <button v-for="e in EXAMPLES" :key="e" class="chip" :disabled="busy" @click="submit(e)">{{ e }}</button>
         </div>
       </div>
-      <div class="buddy rise d3">
-        <KanshanBuddy ref="buddy" :width="260" :height="320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" />
+      <div class="buddy rise d3" :class="{ short }">
+        <!-- 星球挂在刘看山脚下：和他一起入场、随滚动移动，永远接住他的脚 -->
+        <HeroPlanet />
+        <KanshanBuddy ref="buddy" :width="short ? 210 : 260" :height="short ? 258 : 320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" />
       </div>
     </div>
     <div class="suns" aria-hidden="true">
@@ -279,12 +282,11 @@ async function submit(question = q.value) {
 /* 往下滚：主视觉慢慢退远、变淡 */
 .inner { transform: translateY(calc(var(--sc) * 120px)) scale(calc(1 - var(--sc) * .06)); opacity: calc(1 - var(--sc) * .9); transform-origin: 30% 60%; }
 .inner { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto;
-  /* 下内边距 --pb 给刘看山脚下的星球留位置：随屏高变，矮屏（笔记本缩放 150%）也能在首屏露出一大块星球。
-     HeroPlanet 按它定位，保证刘看山正好踩在星球顶上 */
-  --pb: clamp(56px, 24svh - 40px, 220px);
-  padding: clamp(28px, 8svh, 132px) 24px var(--pb);
+  /* --pb 是下内边距；HeroPlanet 按它定位，保证刘看山正好踩在星球顶上 */
+  --pb: 56px;
+  padding: clamp(48px, 12vh, 132px) 24px var(--pb);
   display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 24px; }
-.title { font: 280 clamp(56px, min(10vw, 15svh), 136px)/1 var(--sans); font-stretch: 125%; letter-spacing: -.02em; margin: 14px 0 26px;
+.title { font: 280 clamp(60px, 10vw, 136px)/1 var(--sans); font-stretch: 125%; letter-spacing: -.02em; margin: 14px 0 26px;
   transform: translate(calc(var(--px) * -26px), calc(var(--py) * -16px)); transition: transform .5s cubic-bezier(.2, .7, .2, 1); white-space: nowrap; }
 /* 字母逐个从远处飞来，落定后有一道光扫过 */
 .ch { display: inline-block; animation: ch-in 1.1s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(.15s + var(--i) * 55ms);
@@ -363,7 +365,8 @@ async function submit(question = q.value) {
   20%, 60% { border-color: rgba(var(--opp-rgb), .45); box-shadow: 0 0 0 1px rgba(var(--opp-rgb), .1); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; font-size: 13px; }
 .examples .label { margin-right: 4px; }
-.buddy { align-self: end; }
+.buddy { align-self: start; position: relative; margin-top: clamp(24px, 7vh, 96px); }   /* 站在标题旁边的高度，脚下留给星球和环 */
+.buddy.short { margin-top: 8px; --feet: 44px; }
 
 
 .list { margin-top: 88px; }
