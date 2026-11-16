@@ -15,6 +15,30 @@
   --camp-a: #56d4dd;
   --camp-b: #f0883e;
   --line: rgba(240, 246, 252, .1);
+  /* 半透明叠色用的 RGB 三元组：rgba(var(--fg), .1)。亮色主题里整套换掉（规格 05 §3.1） */
+  --fg: 230, 237, 243;          /* 前景（文字、细线、高光） */
+  --hi: 240, 246, 252;          /* 更亮的前景（描边、光晕） */
+  --bg: 10, 12, 16;             /* 底色（玻璃面板、遮罩） */
+  --bg2: 13, 17, 23;            /* 略浅的底色（卡片） */
+  --sup-rgb: 63, 185, 80;
+  --opp-rgb: 248, 81, 73;
+  --camp-a-rgb: 86, 212, 221;
+  --camp-b-rgb: 240, 136, 62;
+  --blue-rgb: 121, 192, 255;
+  --on-accent: #fff;            /* 强调色底上的字 */
+  --glow: 1;                    /* 发光强度系数；亮色下减弱 */
+  --sup-text: #9be9a8;          /* 认同 / 不认同作文字色时用的浅版 */
+  --opp-text: #ffa198;
+  --pick: #d2a8ff;              /* 推荐透镜紫 */
+  --amber: #e3b341;
+  --amber-rgb: 227, 179, 65;
+  --line-strong: #c9d1d9;
+  --panel: #0b0d11;             /* 吸顶条等不透明面板 */
+  --shadow-rgb: 0, 0, 0;
+  /* 首页恒星：深色下发光 */
+  --sun-a: #f0f6fc; --sun-b: #56d4dd; --sun-c: #d2a8ff; --sun-d: #ffd8a8; --sun-e: #9be9a8;
+  --sun-glow: 1;   /* 光晕强度（var() 写在 :root 里无法引用每颗星自己的颜色，所以只放系数） */
+  --sun-spike: .55;
   --shadow: none;
   --sans: "Mona Sans Variable", "Noto Sans SC Variable", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   --serif: var(--sans);   /* 旧组件里的 serif 一律改走无衬线 */
@@ -23,19 +47,61 @@
   --top-h: 57px;   /* 页头高度；沉浸模式下为 0（lib/ui.ts） */
   color-scheme: dark;
 }
+/* 亮色："星图集"——米白纸上的墨色星图（规格 05 §3.1） */
+:root[data-theme="light"] {
+  /* 冷调纯白（参考 GitHub Universe）：白底、近黑字、冷灰细线，不用米黄纸色 */
+  --paper: #ffffff;
+  --paper-2: rgba(31, 35, 40, .14);
+  --card: #ffffff;
+  --ink: #1f2328;
+  --ink-2: #59636e;
+  --ink-3: #818b98;
+  --wash: #8c959f;
+  --sup: #1a7f37;
+  --opp: #cf222e;
+  --sup-soft: #1a7f371c;
+  --opp-soft: #cf222e18;
+  --camp-a: #0a7d86;
+  --camp-b: #bc4c00;
+  --line: rgba(31, 35, 40, .14);
+  --fg: 31, 35, 40;
+  --hi: 13, 17, 23;
+  --bg: 255, 255, 255;
+  --bg2: 246, 248, 250;
+  --sup-rgb: 26, 127, 55;
+  --opp-rgb: 207, 34, 46;
+  --camp-a-rgb: 10, 125, 134;
+  --camp-b-rgb: 188, 76, 0;
+  --blue-rgb: 9, 105, 218;
+  --on-accent: #fff;
+  --glow: .35;
+  --sup-text: #116329;
+  --opp-text: #a40e26;
+  --pick: #8250df;
+  --amber: #9a6700;
+  --amber-rgb: 154, 103, 0;
+  --line-strong: #59636e;
+  --panel: #ffffff;
+  --shadow-rgb: 31, 35, 40;
+  /* 首页恒星：亮色下是饱和的实色星（参考 GitHub Universe 色块），不发光 */
+  --sun-a: #8250df; --sun-b: #2fbf71; --sun-c: #e85aad; --sun-d: #fb8f44; --sun-e: #0969da;
+  --sun-glow: 0;
+  --sun-spike: .8;
+  color-scheme: light;
+}
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 /* 撑满视口的整屏块用了 100vw，竖向滚动条会让它比可视区宽一点；横向一律裁掉，不出横向滚动条 */
 html, body { overflow-x: clip; }
 /* 文字选中：阵营青色的半透明底、白字，不用浏览器默认的深蓝 */
-::selection { background: rgba(86, 212, 221, .26); color: #fff; -webkit-text-fill-color: #fff; text-shadow: 0 0 12px rgba(86, 212, 221, .45); }
+::selection { background: rgba(var(--camp-a-rgb), .26); color: #fff; -webkit-text-fill-color: #fff; text-shadow: 0 0 12px rgba(var(--camp-a-rgb), .45); }
 /* 滚动条：细、暗，贴着深空底色 */
-* { scrollbar-width: thin; scrollbar-color: rgba(230, 237, 243, .16) transparent; }
+* { scrollbar-width: thin; scrollbar-color: rgba(var(--fg), .16) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(230, 237, 243, .14); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-thumb:hover { background: rgba(230, 237, 243, .28); background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: rgba(var(--fg), .14); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(var(--fg), .28); background-clip: padding-box; }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 ::-webkit-scrollbar-corner { background: transparent; }
 body {

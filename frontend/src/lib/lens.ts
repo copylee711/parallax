@@ -1,3 +1,4 @@
+import { tc } from './theme'
 // 问题类型透镜（规格 06）。键与后端 app/pipeline/route.py 的 LENSES 一致。
 // 每个透镜一个英文代号（HUD 用）、一种强调色和刘看山在分析开头说的一句话。
 export type LensKey = 'debate' | 'review' | 'guide' | 'pick' | 'explain' | 'cause' | 'experience'
@@ -13,13 +14,13 @@ export interface RouteInfo {
 }
 
 export const LENS: Record<LensKey, { name: string; code: string; color: string; say: string }> = {
-  debate: { name: '争鸣', code: 'debate', color: '#56d4dd', say: '这是一道有正反两方的题，我把两颗星球都找出来。' },
-  review: { name: '口碑', code: 'review', color: '#f0c06e', say: '这是一道口碑题，看看大家夸什么、骂什么。' },
-  guide: { name: '攻略', code: 'guide', color: '#7ee787', say: '这是一道攻略题，我替你把航线画出来。' },
-  pick: { name: '推荐', code: 'pick', color: '#d2a8ff', say: '这是一道挑选题，看看哪些选项被推荐得最多。' },
-  explain: { name: '解惑', code: 'explain', color: '#79c0ff', say: '这是一道求证或科普题，先找最站得住的解释。' },
-  cause: { name: '成因', code: 'cause', color: '#ffa657', say: '这是一道问原因的题，看看大家把原因归到哪里。' },
-  experience: { name: '经历', code: 'experience', color: '#ff9bce', say: '这是一道问亲身经历的题，听听过来人怎么说。' },
+  debate: { name: '争鸣', code: 'debate', color: tc('#56d4dd'), say: '这是一道有正反两方的题，我把两颗星球都找出来。' },
+  review: { name: '口碑', code: 'review', color: tc('#f0c06e'), say: '这是一道口碑题，看看大家夸什么、骂什么。' },
+  guide: { name: '攻略', code: 'guide', color: tc('#7ee787'), say: '这是一道攻略题，我替你把航线画出来。' },
+  pick: { name: '推荐', code: 'pick', color: tc('#d2a8ff'), say: '这是一道挑选题，看看哪些选项被推荐得最多。' },
+  explain: { name: '解惑', code: 'explain', color: tc('#79c0ff'), say: '这是一道求证或科普题，先找最站得住的解释。' },
+  cause: { name: '成因', code: 'cause', color: tc('#ffa657'), say: '这是一道问原因的题，看看大家把原因归到哪里。' },
+  experience: { name: '经历', code: 'experience', color: tc('#ff9bce'), say: '这是一道问亲身经历的题，听听过来人怎么说。' },
 }
 
 export const lensOf = (r?: RouteInfo | null) => (r && LENS[r.lens] ? LENS[r.lens] : null)

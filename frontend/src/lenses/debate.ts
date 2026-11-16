@@ -1,4 +1,5 @@
 // 争鸣透镜：两颗（或几颗）星球、它们都认的光桥、真正的断层、按年份排开的星光（规格 05 §4）。
+import { tc } from '../lib/theme'
 import type { Topic } from '../api'
 import { CAMP_COLORS, KIND_NAME, KIND_NOTE, campIndex, campVotes, pct, propOf, recentHeavy, topConsensus, year } from './shared'
 import type { LensPlugin, Slide } from './types'
@@ -76,7 +77,7 @@ export const debate: LensPlugin = {
           return {
             ms: 6200, focus: i >= 0 ? { kind: 'camp' as const, i } : { kind: 'fault' as const }, voice: sd.answers[0],
             card: { kind: 'voice' as const, tag: `「${t.camps[i]?.label ?? ''}」的论证`, title: sd.stance === 'support' ? '认同' : '不认同',
-              color: sd.stance === 'support' ? '#3fb950' : '#f85149', lines: sd.argument ? [sd.argument] : [] },
+              color: sd.stance === 'support' ? tc('#3fb950') : tc('#f85149'), lines: sd.argument ? [sd.argument] : [] },
           }
         }),
       ],

@@ -462,11 +462,11 @@ onBeforeUnmount(() => {
 
     <!-- 演示：准星框住焦点，卡片在旁边稍后出现 -->
     <div v-if="reticle" :key="reticle.kind + reticle.i" class="reticle"
-         :style="{ left: reticle.x + 'px', top: reticle.y + 'px', width: reticle.r * 2 + 'px', height: reticle.r * 2 + 'px', '--c': card?.color ?? '#e6edf3' }">
+         :style="{ left: reticle.x + 'px', top: reticle.y + 'px', width: reticle.r * 2 + 'px', height: reticle.r * 2 + 'px', '--c': card?.color ?? 'var(--ink)' }">
       <i class="c tl" /><i class="c tr" /><i class="c bl" /><i class="c br" />
       <span class="rxy mono">x{{ Math.round(reticle.x) }} y{{ Math.round(reticle.y) }}</span>
     </div>
-    <div v-if="card && reticle" :key="`${idx}-${beat}`" class="hud deck" :class="['k-' + (card.kind ?? 'data'), { reading: held && heldOn === 'card' }]" :style="{ ...cardStyle, '--c': card.color ?? '#e6edf3' }" @pointermove="onCardMove($event, 'card')" @pointerleave="onCardLeave">
+    <div v-if="card && reticle" :key="`${idx}-${beat}`" class="hud deck" :class="['k-' + (card.kind ?? 'data'), { reading: held && heldOn === 'card' }]" :style="{ ...cardStyle, '--c': card.color ?? 'var(--ink)' }" @pointermove="onCardMove($event, 'card')" @pointerleave="onCardLeave">
       <div class="kind mono"><i />{{ card.kindLabel ?? KIND_LABEL[card.kind ?? 'data'] }}</div>
       <div class="tag mono">{{ card.tag }}</div>
       <div class="ht"><TypeText :text="card.title" :delay="700" :cps="22" /></div>
@@ -526,7 +526,7 @@ onBeforeUnmount(() => {
       <div class="hint mono">scroll to zoom in → stars</div>
     </div>
     <i v-if="starCard" :key="'sr' + starCard.s.i" class="vring now" :style="{ left: starCard.s.x + 'px', top: starCard.s.y + 'px' }" />
-    <div v-if="starCard" :key="'s' + starCard.s.i" class="hud auto star k-voice" :style="{ ...starCard.style, '--c': starCard.claim ? (starCard.claim.stance === 1 ? '#3fb950' : '#f85149') : '#e6edf3' }">
+    <div v-if="starCard" :key="'s' + starCard.s.i" class="hud auto star k-voice" :style="{ ...starCard.style, '--c': starCard.claim ? (starCard.claim.stance === 1 ? 'var(--sup)' : 'var(--opp)') : 'var(--ink)' }">
       <div class="kind mono"><i />{{ KIND_LABEL.voice }}</div>
       <div class="chips mono">
         <span v-if="starCard.ci >= 0" :style="{ color: colorOf(starCard.ci) }">{{ t.camps[starCard.ci].label }}</span>
@@ -583,11 +583,11 @@ onBeforeUnmount(() => {
         <li v-for="(id, k) in pd.ranking.slice(0, 6)" :key="id" :class="{ cur: beat === k, done: beat > k && k < 3 }"><span class="mono num">{{ String(k + 1).padStart(2, '0') }}</span>{{ optionOf(id)?.name }}<span class="mono dim">{{ optionOf(id)?.support }} 推荐<template v-if="optionOf(id)?.ad_support"> · +{{ optionOf(id)?.ad_support }} 带货</template></span></li>
       </ol>
       <ul v-else-if="slide.body === 'radar' && pd" class="legend">
-        <li><i style="background:#3fb950" />计入的推荐<span class="mono dim">{{ pd.radar.recommend_cells - pd.radar.ad_cells }} 次</span></li>
-        <li><i style="background:#8b949e" />像带货、没计入<span class="mono dim">{{ pd.radar.ad_cells }} 次 · {{ pd.radar.ad_recommenders }} 个回答</span></li>
+        <li><i style="background:var(--sup)" />计入的推荐<span class="mono dim">{{ pd.radar.recommend_cells - pd.radar.ad_cells }} 次</span></li>
+        <li><i style="background:var(--wash)" />像带货、没计入<span class="mono dim">{{ pd.radar.ad_cells }} 次 · {{ pd.radar.ad_recommenders }} 个回答</span></li>
       </ul>
       <ul v-else-if="slide.body === 'conds' && pd" class="legend">
-        <li v-for="(c, k) in pd.conditions.slice(0, 5)" :key="c.label" :class="{ cur: beat === k }"><i style="background:#d2a8ff" />{{ c.label }}<span class="mono dim">{{ c.options.map(id => optionOf(id)?.name).slice(0, 3).join('、') }}</span></li>
+        <li v-for="(c, k) in pd.conditions.slice(0, 5)" :key="c.label" :class="{ cur: beat === k }"><i style="background:var(--pick)" />{{ c.label }}<span class="mono dim">{{ c.options.map(id => optionOf(id)?.name).slice(0, 3).join('、') }}</span></li>
       </ul>
       <ul v-else-if="slide.body === 'kinds' && gd" class="legend">
         <li v-for="[r, n] in roleCounts" :key="r"><i :style="{ background: ROLE_COLOR[r] }" />{{ ROLE_NAME[r] }}<span class="mono dim">{{ n }} 颗</span></li>
@@ -624,7 +624,7 @@ onBeforeUnmount(() => {
     <span v-if="!menuOpen && !reading" class="poke mono" aria-hidden="true">click me</span>
 
     <!-- 刘看山的控制台 -->
-    <div v-if="menuOpen" class="hud menu" style="--c: #3fb950">
+    <div v-if="menuOpen" class="hud menu" style="--c: var(--sup)">
       <div class="tag mono">kanshan › console</div>
       <template v-if="mode === 'explore'">
         <div class="mrow zoomrow">
@@ -690,18 +690,18 @@ onBeforeUnmount(() => {
 /* 悬停阅读时：卡片角上标出"正在读"，翻页条上的播放按钮也写 reading */
 .hud.reading::after { content: "❙❙ reading"; position: absolute; bottom: calc(100% + 6px); right: 0; font: 10px var(--mono);
   color: var(--ink-2); letter-spacing: .04em; animation: in .3s both; }
-.hud.reading { border-color: rgba(230, 237, 243, .3); }
+.hud.reading { border-color: rgba(var(--fg), .3); }
 .read.reading .lbl::after { content: "  ·  ❙❙ reading"; white-space: pre; color: var(--ink-2); animation: in .3s both; }
 .ctrl .play.hold { color: var(--ink); }
 /* 其余页：标题是星图左上角的一块 HUD，不占侧栏 */
-.copy.hudt { bottom: 45%; background: radial-gradient(ellipse 100% 100% at 0 0, rgba(10, 12, 16, .88) 30%, rgba(10, 12, 16, 0) 72%); }
+.copy.hudt { bottom: 45%; background: radial-gradient(ellipse 100% 100% at 0 0, rgba(var(--bg), .88) 30%, rgba(var(--bg), 0) 72%); }
 .hudt .cin { padding: 76px 32px 20px; gap: 14px; }
-.hudt h2 { text-shadow: 0 2px 20px #0a0c10; }
+.hudt h2 { text-shadow: 0 2px 20px var(--paper); }
 .hudt .skip { display: none; }
 .hudt .legend { max-width: 340px; }
 .cin { height: 100%; padding: 84px 32px 28px; display: flex; flex-direction: column; gap: 18px; animation: in .6s ease-out both; }
 /* 结论页：只有文字在变，文字栏展开成整屏，星图压暗在后面 */
-.copy.wide { width: 100%; pointer-events: auto; background: radial-gradient(ellipse 80% 90% at 35% 50%, rgba(10, 12, 16, .9), rgba(10, 12, 16, .55)); }
+.copy.wide { width: 100%; pointer-events: auto; background: radial-gradient(ellipse 80% 90% at 35% 50%, rgba(var(--bg), .9), rgba(var(--bg), .55)); }
 .wide .cin { max-width: 1040px; margin: 0 auto; justify-content: center; padding: 84px 48px 40px; gap: 28px; }
 .wide .meta { grid-template-columns: repeat(4, 1fr); max-width: 760px; }
 .wide .meta b { font-size: clamp(28px, 3vw, 40px); }
@@ -712,7 +712,7 @@ onBeforeUnmount(() => {
 h2 { font-size: clamp(24px, 2.4vw, 36px); line-height: 1.3; font-weight: 420; margin: 0; }
 h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .lede { color: var(--ink-2); font-size: 14px; line-height: 1.8; margin: 0; }
-.legend .ln { width: 14px; height: 1px; border-radius: 0; background: #c9d1d9; align-self: center; }
+.legend .ln { width: 14px; height: 1px; border-radius: 0; background: var(--line-strong); align-self: center; }
 .legend.route { counter-reset: none; padding-left: 0; }
 .legend.route .num { color: var(--ink-3); margin-right: 8px; }
 .legend.route li.done { opacity: .55; }
@@ -721,14 +721,14 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .answer li.hid { opacity: 0; filter: blur(5px); transform: translateY(6px); }
 .answer li:not(.cur):not(.hid) { opacity: .62; }
 .answer li:hover { opacity: 1 !important; }
-.atag { --k: #3fb950; margin-top: 4px; font-size: 11px; letter-spacing: .1em; text-align: center; padding: 3px 0; color: var(--k);
+.atag { --k: var(--sup); margin-top: 4px; font-size: 11px; letter-spacing: .1em; text-align: center; padding: 3px 0; color: var(--k);
   border: 1px solid color-mix(in srgb, var(--k) 45%, transparent); background: color-mix(in srgb, var(--k) 10%, transparent); }
-.k-crux .atag, .k-split .atag { --k: #f0883e; }
-.k-majority .atag { --k: #56d4dd; }
+.k-crux .atag, .k-split .atag { --k: var(--camp-b); }
+.k-majority .atag { --k: var(--camp-a); }
 .abody p { margin: 0; font-size: clamp(17px, 1.7vw, 22px); line-height: 1.6; color: var(--ink); }
 .astat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; font-size: 11px; color: var(--ink-3); }
-.abar { display: inline-flex; width: 72px; height: 3px; background: rgba(230, 237, 243, .1); }
-.abar .s { background: #3fb950; } .abar .o { background: #f85149; }
+.abar { display: inline-flex; width: 72px; height: 3px; background: rgba(var(--fg), .1); }
+.abar .s { background: var(--sup); } .abar .o { background: var(--opp); }
 .src { all: unset; cursor: pointer; pointer-events: auto; color: var(--ink-2); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .src:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); font-weight: 450; }
@@ -758,14 +758,14 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
 .rxy { position: absolute; right: 0; top: calc(100% + 6px); color: var(--ink-3); font-size: 10px; }
 
 /* HUD 卡片：深色玻璃、细线、四角刻痕、左边一条阵营色 */
-.hud { position: absolute; z-index: 4; width: 300px; padding: 12px 16px 14px; background: rgba(13, 17, 23, .82); border: 1px solid rgba(230, 237, 243, .14);
+.hud { position: absolute; z-index: 4; width: 300px; padding: 12px 16px 14px; background: rgba(var(--bg2), .82); border: 1px solid rgba(var(--fg), .14);
   border-left: 2px solid var(--c); border-radius: 3px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 0 40px rgba(0, 0, 0, .4); transition: left .15s linear, top .15s linear; }
+  box-shadow: 0 0 40px rgba(var(--shadow-rgb), .4); transition: left .15s linear, top .15s linear; }
 .hud.deck { animation: card .6s .55s cubic-bezier(.16, 1, .3, 1) both; }
-.hud.voice { pointer-events: auto; width: 270px; --c: rgba(230, 237, 243, .5); padding: 9px 14px 11px; animation: card .5s 1.7s cubic-bezier(.16, 1, .3, 1) both; }
+.hud.voice { pointer-events: auto; width: 270px; --c: rgba(var(--fg), .5); padding: 9px 14px 11px; animation: card .5s 1.7s cubic-bezier(.16, 1, .3, 1) both; }
 .hud.voice p { font-size: 13.5px; margin-top: 4px; color: var(--ink); opacity: .88; }
 .vline { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; animation: in .4s 1.6s both; }
-.vline line { stroke: rgba(230, 237, 243, .35); stroke-width: 1; stroke-dasharray: 3 3; }
+.vline line { stroke: rgba(var(--fg), .35); stroke-width: 1; stroke-dasharray: 3 3; }
 .vring { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 1px solid var(--ink); border-radius: 50%; z-index: 3; pointer-events: none;
   animation: ring 1.6s 1.5s ease-out both; }
 .vring.now { animation-delay: 0s; }
@@ -779,7 +779,7 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
 
 /* 派系：阵营色顶带、整圈阵营色细框、星球图标、三格读数 */
 .hud.k-camp { border: 1px solid color-mix(in srgb, var(--c) 42%, transparent); border-radius: 6px; padding-top: 0;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 18%, rgba(13, 17, 23, .9)) 0, rgba(13, 17, 23, .88) 64px); }
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 18%, rgba(var(--bg2), .9)) 0, rgba(var(--bg2), .88) 64px); }
 .k-camp .kind { margin: 0 -16px 10px; padding: 7px 16px; color: var(--c); border-bottom: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
 .k-camp .kind i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent), 0 0 10px var(--c); }
 .k-camp .ht { font-size: 22px; letter-spacing: .02em; }
@@ -790,13 +790,13 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
 .metrics i { font-style: normal; font-size: 10px; color: var(--ink-3); }
 
 /* 观点：左侧立场色粗线（认同绿 / 不认同红 / 中性白），右上角一个淡淡的大引号，不用阵营色 */
-.hud.k-voice { border-left: 3px solid var(--c); background: rgba(16, 20, 27, .9); }
-.hud.k-voice::before { content: "❞"; position: absolute; right: 10px; top: 2px; font-size: 64px; line-height: 1; color: rgba(230, 237, 243, .06); pointer-events: none; }
+.hud.k-voice { border-left: 3px solid var(--c); background: rgba(var(--bg2), .9); }
+.hud.k-voice::before { content: "❞"; position: absolute; right: 10px; top: 2px; font-size: 64px; line-height: 1; color: rgba(var(--fg), .06); pointer-events: none; }
 .k-voice .kind i::before { content: "❝"; font-style: normal; font-size: 13px; color: var(--ink-2); }
 .k-voice .ht { color: var(--c); font-size: 17px; }
 
 /* 数据：虚线框、等宽读数 */
-.hud.k-data { border: 1px dashed rgba(230, 237, 243, .24); border-left: 1px dashed rgba(230, 237, 243, .24); background: rgba(10, 12, 16, .84); border-radius: 2px; }
+.hud.k-data { border: 1px dashed rgba(var(--fg), .24); border-left: 1px dashed rgba(var(--fg), .24); background: rgba(var(--bg), .84); border-radius: 2px; }
 .k-data .kind i { width: 9px; height: 9px; background: repeating-linear-gradient(0deg, var(--ink-3) 0 1px, transparent 1px 3px); }
 .k-data .ht { font-family: var(--mono); font-weight: 500; color: var(--c); }
 .k-data p { font-family: var(--mono); font-size: 12px; }
@@ -818,14 +818,14 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
 .star { width: 340px; }
 .claim { margin: 8px 0 2px; font-size: 17px; line-height: 1.5; font-weight: 500; color: var(--ink); }
 .claim .st { display: inline-block; font-size: 10.5px; font-weight: 400; padding: 0 6px; margin-right: 8px; border: 1px solid; border-radius: 2px; vertical-align: 2px; line-height: 1.7; }
-.claim .st.sup { color: #9be9a8; border-color: rgba(63, 185, 80, .5); }
-.claim .st.opp { color: #ffa198; border-color: rgba(248, 81, 73, .5); }
+.claim .st.sup { color: var(--sup-text); border-color: rgba(var(--sup-rgb), .5); }
+.claim .st.opp { color: var(--opp-text); border-color: rgba(var(--opp-rgb), .5); }
 .hud.star .ex { font-size: 14px; color: var(--ink); opacity: .86; min-height: 4.5em; }
 .by { margin-top: 8px; font-size: 10px; color: var(--ink-3); opacity: .8; }
 .open { all: unset; cursor: pointer; display: inline-block; margin-top: 10px; font-size: 11px; color: var(--ink); border-bottom: 1px solid var(--ink-3); }
 .open:hover { border-color: var(--ink); }
 .hcard { position: absolute; width: 280px; transform: translateY(-50%); z-index: 4; pointer-events: none;
-  background: rgba(13, 17, 23, .9); border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; backdrop-filter: blur(6px); }
+  background: rgba(var(--bg2), .9); border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; backdrop-filter: blur(6px); }
 .hcard p { font-size: 12.5px; line-height: 1.7; margin: 6px 0; color: var(--ink-2); }
 .no3d { position: absolute; right: 40px; top: 50%; }
 
@@ -837,9 +837,9 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
 .comms .who { color: var(--ink-3); display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .comms .who i { width: 6px; height: 6px; border-radius: 50%; background: var(--sup); box-shadow: 0 0 6px var(--sup); animation: blink 1.4s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .3; } }
-.comms .say { font-size: 15px; color: var(--ink); text-shadow: 0 1px 12px #0a0c10, 0 0 2px #0a0c10; }
+.comms .say { font-size: 15px; color: var(--ink); text-shadow: 0 1px 12px var(--paper), 0 0 2px var(--paper); }
 .buddy-slot { position: absolute; right: 14px; bottom: 60px; z-index: 5; cursor: pointer; }
-.buddy-slot.open { filter: drop-shadow(0 0 14px rgba(63, 185, 80, .35)); }
+.buddy-slot.open { filter: drop-shadow(0 0 14px rgba(var(--sup-rgb), .35)); }
 .poke { position: absolute; right: 44px; bottom: 214px; z-index: 5; font-size: 10px; color: var(--ink-3); pointer-events: none; opacity: .7; }
 .explore .poke { bottom: 168px; }
 /* 控制台卡片：在刘看山左上方展开 */
@@ -863,7 +863,7 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .seg::before { content: ""; position: absolute; left: 0; top: -1px; height: 2px; width: 100%; transform-origin: 0 50%; transform: scaleX(var(--p, 0));
   background: var(--ink); transition: transform .8s cubic-bezier(.2, .7, .2, 1); }
-.seg.past::before { background: rgba(240, 246, 252, .35); }
+.seg.past::before { background: rgba(var(--hi), .35); }
 .seg.on, .seg:hover { color: var(--ink); }
 .seg.go { flex: .7; color: var(--ink-2); }
 .pips { display: flex; gap: 4px; }
@@ -877,7 +877,7 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
 
 /* 探索工具条 */
 .tools { display: none; position: absolute; left: calc(340px + 24px); bottom: 18px; z-index: 5; align-items: center; gap: 14px; padding: 8px 14px;
-  background: rgba(13, 17, 23, .75); border: 1px solid var(--line); border-radius: 6px; backdrop-filter: blur(10px); animation: in .6s .3s both;
+  background: rgba(var(--bg2), .75); border: 1px solid var(--line); border-radius: 6px; backdrop-filter: blur(10px); animation: in .6s .3s both;
   transition: left .45s cubic-bezier(.16, 1, .3, 1); }
 .tools.wide { left: 64px; }
 .tools button { all: unset; cursor: pointer; font: 12px var(--mono); color: var(--ink-2); }
@@ -887,7 +887,7 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
 .tip { font-size: 11px; }
 .tools .back { color: var(--ink); }
 .pickhint { position: absolute; z-index: 6; pointer-events: none; font-size: 11px; color: var(--ink); white-space: nowrap; display: flex; align-items: center; gap: 6px;
-  padding: 4px 9px; background: rgba(13, 17, 23, .85); border: 1px solid rgba(230, 237, 243, .16); border-left: 2px solid var(--c); border-radius: 3px; animation: in .25s both; }
+  padding: 4px 9px; background: rgba(var(--bg2), .85); border: 1px solid rgba(var(--fg), .16); border-left: 2px solid var(--c); border-radius: 3px; animation: in .25s both; }
 .pickhint i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
 
 @media (max-width: 1100px) { .pips, .tip { display: none; } }
@@ -895,7 +895,7 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
   .stage { min-height: 600px; }
   .scene { height: calc(100% - 48px); }
   .copy, .copy.wide { width: 100%; top: auto; bottom: 48px; max-height: 50%; border-right: 0;
-    background: linear-gradient(0deg, rgba(10, 12, 16, .96) 80%, transparent); }
+    background: linear-gradient(0deg, rgba(var(--bg), .96) 80%, transparent); }
   .copy.wide { max-height: none; top: 0; }
   .cin, .wide .cin { padding: 16px; gap: 10px; }
   .wide .cin { padding-top: 70px; }

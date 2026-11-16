@@ -2,6 +2,7 @@
 // 场景只认"幕"（stage），每一幕给出星的位置、颜色、亮度与镜头，帧循环里缓动过去。
 // 幕里还可以再"聚焦"（focus）：镜头推近某颗行星、光桥、断层或某段年份，其余的星暗下去（规格 05 §4）。
 // 探索模式（setExplore）：滚轮朝鼠标所指处缩放，拖动旋转，点星飞过去；peek() 报告镜头已经靠近了哪颗行星、哪颗星。
+import { pal, tc, tcHex } from './theme'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { Answer, Topic } from '../api'
@@ -25,7 +26,7 @@ export type Focus =
   | { kind: 'years'; x: number }
   | null
 
-export const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
+export const CAMP_COLORS = [tc('#56d4dd'), tc('#f0883e'), tc('#a371f7'), tc('#e3b341')]
 /** 透镜视图（lenses/）可以给场景加一个中心天体：口碑透镜里它是被评价的对象，方面像卫星绕着它。
  *  有 hub 时不画光桥和断层；laneProp 给定时，"星光的年份"一幕按回答对这条陈述的立场分上下两行并染色。 */
 export interface SceneHub { color: string; r: number; laneProp?: string }
@@ -35,10 +36,10 @@ export interface SceneConstellation {
   links: { a: number; b: number; w: number; dashed: boolean; route: boolean }[]
   radiusScale?: number
 }
-const SUP = new THREE.Color('#3fb950')
-const OPP = new THREE.Color('#f85149')
-const DUST = new THREE.Color('#8b949e')
-const WHITE = new THREE.Color('#f0f6fc')
+const SUP = new THREE.Color(tc('#3fb950'))
+const OPP = new THREE.Color(tc('#f85149'))
+const DUST = new THREE.Color(tc('#8b949e'))
+const WHITE = new THREE.Color(tc('#f0f6fc'))
 
 export { gauss, rand } from './rng'
 
@@ -203,7 +204,7 @@ export class StarScene {
     this.geo.setAttribute('size', new THREE.BufferAttribute(this.size, 1))
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
-      blending: THREE.AdditiveBlending, uniforms: { uScale: { value: 1 } },
+      blending: pal().blend, uniforms: { uScale: { value: 1 } },
     })
     this.points = new THREE.Points(this.geo, this.mat)
     this.scene.add(this.points)
@@ -240,8 +241,8 @@ export class StarScene {
         const mid = a.clone().add(b).multiplyScalar(0.5).add(new THREE.Vector3(0, l.route ? 0.25 : 0.12, 0))
         const pts = new THREE.QuadraticBezierCurve3(a, mid, b).getPoints(40)
         const mat = l.dashed
-          ? new THREE.LineDashedMaterial({ color: l.route ? 0x56d4dd : 0xc9d1d9, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 })
-          : new THREE.LineBasicMaterial({ color: l.route ? 0x56d4dd : 0xc9d1d9, transparent: true, opacity: 0 })
+          ? new THREE.LineDashedMaterial({ color: l.route ? tcHex(0x56d4dd) : tcHex(0xc9d1d9), dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 })
+          : new THREE.LineBasicMaterial({ color: l.route ? tcHex(0x56d4dd) : tcHex(0xc9d1d9), transparent: true, opacity: 0 })
         const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat)
         if (l.dashed) line.computeLineDistances()
         line.userData = { route: l.route, w: l.w }
@@ -253,9 +254,9 @@ export class StarScene {
       const a = this.centers[0], b = this.centers[1]
       this.bridgeCurve = new THREE.QuadraticBezierCurve3(a, new THREE.Vector3((a.x + b.x) / 2, 2.6, (a.z + b.z) / 2), b)
       this.bridge = new THREE.Line(new THREE.BufferGeometry().setFromPoints(this.bridgeCurve.getPoints(80)),
-        new THREE.LineBasicMaterial({ color: 0xf0f6fc, transparent: true, opacity: 0 }))
+        new THREE.LineBasicMaterial({ color: tcHex(0xf0f6fc), transparent: true, opacity: 0 }))
       this.scene.add(this.bridge)
-      this.bridgeDot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }))
+      this.bridgeDot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: tcHex(0xffffff), transparent: true }))
       this.scene.add(this.bridgeDot)
     }
     // 断层：两颗行星之间一道竖直的折线
@@ -265,7 +266,7 @@ export class StarScene {
       fp.push(new THREE.Vector3((fr() - 0.5) * 0.12, y, 0), new THREE.Vector3((fr() - 0.5) * 0.12, y + 0.22, 0))
     }
     this.fault = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(fp),
-      new THREE.LineBasicMaterial({ color: 0xf0f6fc, transparent: true, opacity: 0 }))
+      new THREE.LineBasicMaterial({ color: tcHex(0xf0f6fc), transparent: true, opacity: 0 }))
     this.scene.add(this.fault)
 
     const s0 = buildSaucer()
@@ -305,7 +306,7 @@ export class StarScene {
     }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(p, 3))
-    this.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8b949e, size: 1.2, sizeAttenuation: false, transparent: true, opacity: 0.5 })))
+    this.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: tcHex(0x8b949e), size: 1.2, sizeAttenuation: false, transparent: true, opacity: 0.5 })))
   }
 
   private baseSize(a: Answer) { return 120 + 40 * Math.log10(1 + a.votes) }
@@ -316,11 +317,13 @@ export class StarScene {
     c.width = c.height = 128
     const g = c.getContext('2d')!
     const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
-    grad.addColorStop(0, color); grad.addColorStop(0.35, color + '66'); grad.addColorStop(1, color + '00')
+    // 亮色下光晕是一层淡色水彩，不是发光
+    const [c0, c1] = pal().light ? ['55', '22'] : ['', '66']
+    grad.addColorStop(0, color + c0); grad.addColorStop(0.35, color + c1); grad.addColorStop(1, color + '00')
     g.fillStyle = grad
     g.fillRect(0, 0, 128, 128)
     const s = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
+      map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: pal().blend,
     }))
     s.scale.setScalar(r * 3)
     return s

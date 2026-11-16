@@ -6,6 +6,12 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { hash01 } from '../lib/geo'
 import { skyPulse, skyState, WARP_MS } from '../lib/sky'
+import { pal } from '../lib/theme'
+
+// 亮色主题（规格 05 §3.1 星图集）：冷调纯白、方格网格、墨点星；火花、轨道、流星都改用墨色
+const P = pal()
+const FG = P.fgRgb, HI = P.hiRgb
+const STAR_SCALE = P.light ? 0.45 : 1   // 纸上墨点比夜里的星更显眼，整体压淡
 
 const canvas = ref<HTMLCanvasElement>()
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -46,6 +52,11 @@ function paintNebula() {
     g.fillStyle = gr; g.fillRect(0, 0, nebula!.width, nebula!.height)
   }
   const w = nebula.width, h = nebula.height
+  if (P.light) {
+    // 冷调纯白：只留一团极淡的冷色晕，不要暖黄
+    blob(w * 0.85, h * 0.15, w * 0.5, '9,105,218', 0.035)
+    return
+  }
   blob(w * 0.12, h * 0.2, w * 0.45, '86,212,221', 0.075)
   blob(w * 0.92, h * 0.55, w * 0.42, '240,136,62', 0.06)
   blob(w * 0.5, h * 0.95, w * 0.5, '120,130,255', 0.04)
@@ -83,6 +94,16 @@ function draw(now: number) {
   const wcx = fe ? fx : W / 2, wcy = fe ? fy : H / 2
 
   g.clearRect(0, 0, W, H)
+  // 亮色：横平竖直的格子（和页头分格是同一种语言），随鼠标与滚动轻微错位
+  if (P.light) {
+    const cell = W < 700 ? 88 : 128
+    const ox = ((-mouse.x * 18) % cell + cell) % cell, oy = ((-sy * 0.12 - mouse.y * 12) % cell + cell) % cell
+    g.strokeStyle = 'rgba(31,35,40,.06)'; g.lineWidth = 1
+    g.beginPath()
+    for (let x = ox - cell; x < W + cell; x += cell) { g.moveTo(Math.round(x) + 0.5, 0); g.lineTo(Math.round(x) + 0.5, H) }
+    for (let y = oy - cell; y < H + cell; y += cell) { g.moveTo(0, Math.round(y) + 0.5); g.lineTo(W, Math.round(y) + 0.5) }
+    g.stroke()
+  }
   // 视口被压到 0 宽或 0 高时星云画布也是 0，drawImage 会抛错
   if (nebula && nebula.width && nebula.height) g.drawImage(nebula, -mouse.x * 30, -mouse.y * 20 - (sy * 0.04) % (H * 0.3), W, H * 1.3)
 
@@ -98,9 +119,9 @@ function draw(now: number) {
     } else { s.ox *= 0.92; s.oy *= 0.92 }
     x += s.ox; y += s.oy
     const tw = reduced ? 1 : 0.7 + 0.3 * Math.sin(now / 1300 + s.tw)
-    let a = (0.22 + 0.6 * s.z) * tw
+    let a = (0.22 + 0.6 * s.z) * tw * STAR_SCALE
     const rad = s.r * (0.6 + s.z * 0.7)
-    const col = s.warm ? '240,170,120' : s.cool ? '150,225,235' : '230,237,243'
+    const col = P.light ? (s.warm ? '130,80,223' : s.cool ? '10,125,134' : FG) : s.warm ? '240,170,120' : s.cool ? '150,225,235' : FG
     let lx = 0, ly = streak * s.z
     if (warp > 0) {
       const dx = x - wcx, dy = y - wcy
@@ -122,12 +143,12 @@ function draw(now: number) {
   if (focusAmt > 0.02 && fw) {
     const rx = fw / 2 + 30, ry = fh / 2 + 26
     g.save()
-    g.strokeStyle = `rgba(230,237,243,${focusAmt * 0.28})`; g.lineWidth = 1
+    g.strokeStyle = `rgba(${FG},${focusAmt * 0.28})`; g.lineWidth = 1
     g.setLineDash([3, 7]); g.lineDashOffset = -now / 40
     g.beginPath(); g.ellipse(fx, fy, rx * (1.15 - focusAmt * 0.15), ry * (1.6 - focusAmt * 0.6), 0, 0, Math.PI * 2); g.stroke()
     g.restore()
     const th = now / 1100
-    g.fillStyle = `rgba(230,237,243,${focusAmt * 0.9})`
+    g.fillStyle = `rgba(${FG},${focusAmt * 0.9})`
     g.beginPath(); g.arc(fx + Math.cos(th) * rx, fy + Math.sin(th) * ry, 2.2, 0, Math.PI * 2); g.fill()
   }
 
@@ -138,12 +159,12 @@ function draw(now: number) {
     if (age >= 1) { skyState.pulses.splice(k, 1); continue }
     const e = 1 - (1 - age) ** 3
     if (p.ring) {
-      g.strokeStyle = `rgba(230,237,243,${(1 - age) * 0.45})`; g.lineWidth = 1
+      g.strokeStyle = `rgba(${FG},${(1 - age) * 0.45})`; g.lineWidth = 1
       g.beginPath(); g.arc(p.x, p.y, 4 + e * 34, 0, Math.PI * 2); g.stroke()
     }
     for (let j = 0; j < p.n; j++) {
       const ang = hash01(String(p.t) + j, 9) * Math.PI * 2, sp = 14 + hash01(String(p.t) + j, 8) * 26
-      g.fillStyle = `rgba(230,237,243,${(1 - age) * 0.9})`
+      g.fillStyle = `rgba(${FG},${(1 - age) * 0.9})`
       g.beginPath(); g.arc(p.x + Math.cos(ang) * sp * e, p.y + Math.sin(ang) * sp * e - age * 8, 1.3 * (1 - age) + 0.3, 0, Math.PI * 2); g.fill()
     }
   }
@@ -159,7 +180,7 @@ function draw(now: number) {
       const d = age * 420, len = 120 * Math.sin(age * Math.PI)
       const hx = meteor.x + Math.cos(meteor.a) * d, hy = meteor.y + Math.sin(meteor.a) * d
       const gr = g.createLinearGradient(hx, hy, hx - Math.cos(meteor.a) * len, hy - Math.sin(meteor.a) * len)
-      gr.addColorStop(0, `rgba(240,246,252,${0.8 * Math.sin(age * Math.PI)})`); gr.addColorStop(1, 'rgba(240,246,252,0)')
+      gr.addColorStop(0, `rgba(${HI},${0.8 * Math.sin(age * Math.PI)})`); gr.addColorStop(1, `rgba(${HI},0)`)
       g.strokeStyle = gr; g.lineWidth = 1.2
       g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx - Math.cos(meteor.a) * len, hy - Math.sin(meteor.a) * len); g.stroke()
     }

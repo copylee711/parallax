@@ -1,15 +1,17 @@
 // 口碑透镜（规格 06 §4.2）：中间一颗天体是被评价的对象，颜色是整体口碑；
 // 每个被评价的方面是绕着它的一颗卫星，大小随提到它的回答的赞同数，颜色从红（槽点多）到绿（受夸）。
 // 演示：口碑温度 → 几个主要方面 → 最受称赞 → 槽点最集中 → 两极的方面 → 口碑这些年怎么变的。
+import { isLight, tc } from '../lib/theme'
 import type { Answer, Camp, ReviewAspect, ReviewData, Topic } from '../api'
 import type { SceneHub } from '../lib/starScene'
 import { pct, recentHeavy, year } from './shared'
 import type { Beat, LensPlugin, Slide } from './types'
 
-const RED = [248, 81, 73], AMBER = [227, 179, 65], GREEN = [63, 185, 80]
+// 亮色主题（星图集）用压暗的三色，保证在米白纸上看得清
+const [RED, AMBER, GREEN] = isLight() ? [[207, 34, 46], [154, 106, 0], [26, 127, 55]] : [[248, 81, 73], [227, 179, 65], [63, 185, 80]]
 /** 好评率 → 颜色：0 红、0.5 琥珀、1 绿；没有好评率时灰 */
 export function rateColor(r: number | null | undefined): string {
-  if (r == null) return '#8b949e'
+  if (r == null) return tc('#8b949e')
   const [a, b, k] = r < 0.5 ? [RED, AMBER, r / 0.5] : [AMBER, GREEN, (r - 0.5) / 0.5]
   const c = a.map((v, i) => Math.round(v + (b[i] - v) * k))
   return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('')
@@ -100,7 +102,7 @@ export const review: LensPlugin = {
       beats: [
         { ms: 4200, focus: { kind: 'camp', i: idx(best.id) }, say: `最受称赞的是「${best.name}」。绿的是夸的，红的是批评的。`, card: aspectCard(best, idx(best.id)) },
         ...best.praise.slice(0, 2).map((id): Beat => ({ ms: 5200, focus: { kind: 'camp', i: idx(best.id) }, voice: id,
-          card: { kind: 'voice', tag: `${best.name} · 夸`, title: '夸', color: '#3fb950', lines: [best.statement] } })),
+          card: { kind: 'voice', tag: `${best.name} · 夸`, title: '夸', color: tc('#3fb950'), lines: [best.statement] } })),
       ],
     })
     if (worst && worst.rate! <= 0.5) out.push({
@@ -108,7 +110,7 @@ export const review: LensPlugin = {
       beats: [
         { ms: 4200, focus: { kind: 'camp', i: idx(worst.id) }, say: `槽点最集中的是「${worst.name}」。`, card: aspectCard(worst, idx(worst.id)) },
         ...worst.criticism.slice(0, 2).map((id): Beat => ({ ms: 5200, focus: { kind: 'camp', i: idx(worst.id) }, voice: id,
-          card: { kind: 'voice', tag: `${worst.name} · 批评`, title: '批评', color: '#f85149', lines: [`不认同"${worst.statement}"`] } })),
+          card: { kind: 'voice', tag: `${worst.name} · 批评`, title: '批评', color: tc('#f85149'), lines: [`不认同"${worst.statement}"`] } })),
       ],
     })
     const split = aspects.find(a => a.polarized && a.id !== best?.id && a.id !== worst?.id)
@@ -119,9 +121,9 @@ export const review: LensPlugin = {
           card: { kind: 'data', tag: 'split · 两极', title: `${split.support} 夸 · ${split.oppose} 批评`, color: rateColor(split.rate),
             meter: split.rate == null ? undefined : pct(split.rate), lines: [split.statement] } },
         { ms: 5000, focus: { kind: 'camp', i: idx(split.id) }, voice: split.praise[0],
-          card: { kind: 'voice', tag: `${split.name} · 夸`, title: '夸', color: '#3fb950', lines: [] } },
+          card: { kind: 'voice', tag: `${split.name} · 夸`, title: '夸', color: tc('#3fb950'), lines: [] } },
         { ms: 5000, focus: { kind: 'camp', i: idx(split.id) }, voice: split.criticism[0],
-          card: { kind: 'voice', tag: `${split.name} · 批评`, title: '批评', color: '#f85149', lines: [] } },
+          card: { kind: 'voice', tag: `${split.name} · 批评`, title: '批评', color: tc('#f85149'), lines: [] } },
       ],
     })
 

@@ -13,6 +13,15 @@ import { LENS, lensOf } from '../lib/lens'
 
 const KanshanBuddy = defineAsyncComponent(() => import('../components/KanshanBuddy.vue'))
 
+// 主视觉里的几颗"恒星"（规格 05 §3.1）：四芒星带细长星芒，各有远近，随鼠标错位、慢慢闪。
+// 亮色下用饱和的绿紫粉橙蓝（参考 GitHub Universe 的色块），深色下是发光的星
+const SUNS = [
+  { x: 62, y: 16, s: 34, c: 'var(--sun-a)', z: 1.0, d: 0 },
+  { x: 88, y: 9, s: 18, c: 'var(--sun-b)', z: 0.5, d: 1.2 },
+  { x: 54, y: 62, s: 14, c: 'var(--sun-c)', z: 0.7, d: 2.1 },
+  { x: 93, y: 58, s: 26, c: 'var(--sun-d)', z: 0.85, d: 0.6 },
+  { x: 7, y: 8, s: 12, c: 'var(--sun-e)', z: 0.4, d: 1.7 },
+]
 const EXAMPLES = ['程序员35岁危机是真的吗', '年轻人应该买房还是租房', '考公务员和进大厂哪个更值得']
 
 const q = ref('')
@@ -189,6 +198,13 @@ async function submit(question = q.value) {
         <KanshanBuddy ref="buddy" :width="260" :height="320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" />
       </div>
     </div>
+    <div class="suns" aria-hidden="true">
+      <svg v-for="(u, i) in SUNS" :key="i" class="sun" viewBox="-50 -50 100 100"
+           :style="{ left: u.x + '%', top: u.y + '%', width: u.s * 3 + 'px', '--c': u.c, '--z': u.z, '--d': u.d + 's' }">
+        <path class="spike" d="M0 -50 L1.2 -1.2 L50 0 L1.2 1.2 L0 50 L-1.2 1.2 L-50 0 L-1.2 -1.2 Z" />
+        <path class="core" d="M0 -16 C2 -3 3 -2 16 0 C3 2 2 3 0 16 C-2 3 -3 2 -16 0 C-3 -2 -2 -3 0 -16 Z" />
+      </svg>
+    </div>
     <div class="cue" aria-hidden="true"><span class="label">scroll</span><i /></div>
   </section>
 
@@ -262,21 +278,34 @@ async function submit(question = q.value) {
 .tag { font-size: clamp(18px, 2vw, 24px); font-weight: 420; margin: 0 0 8px; }
 .sub { color: var(--ink-2); margin: 0 0 30px; max-width: 34em; }
 .ask { display: flex; gap: 10px; max-width: 580px; }
+/* 恒星 */
+.suns { position: absolute; inset: 0; pointer-events: none; z-index: 0; }   /* 颜色与光晕在 style.css 的 --sun-* 变量里，随主题换 */
+.sun { position: absolute; translate: -50% -50%; aspect-ratio: 1; overflow: visible;
+  transform: translate(calc(var(--px) * -60px * var(--z)), calc(var(--py) * -40px * var(--z) + var(--sc) * 160px * var(--z)));
+  transition: transform .6s cubic-bezier(.2, .7, .2, 1); opacity: 0; animation: sun-in 1.4s calc(.6s + var(--d) * .3) cubic-bezier(.16, 1, .3, 1) forwards; }
+.sun path { fill: var(--c); transform-origin: 0 0; }
+.sun .spike { opacity: var(--sun-spike); animation: spike 5s var(--d) ease-in-out infinite; }
+.sun .core { filter: drop-shadow(0 0 calc(6px * var(--sun-glow)) var(--c)) drop-shadow(0 0 calc(16px * var(--sun-glow)) var(--c)); animation: core 5s var(--d) ease-in-out infinite; }
+@keyframes sun-in { from { opacity: 0; scale: .2; rotate: -40deg; } to { opacity: 1; scale: 1; rotate: 0deg; } }
+@keyframes spike { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(.72) rotate(12deg); } }
+@keyframes core { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) { .sun, .sun path { animation: none; opacity: 1; } }
+@media (max-width: 640px) { .sun:nth-child(n+4) { display: none; } }
 /* 快答 / 深研切换：两枚并排的小标签，选中的亮起，副标题说明用时 */
-.modes { display: inline-flex; gap: 2px; margin-bottom: 10px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: rgba(10, 12, 16, .5); }
+.modes { display: inline-flex; gap: 2px; margin-bottom: 10px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: rgba(var(--bg), .5); }
 .modes button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 5px; font-size: 12.5px; color: var(--ink-3); transition: background .2s, color .2s; }
 .modes button small { margin-left: 8px; font-size: 11px; opacity: .7; }
-.modes button.on { background: rgba(230, 237, 243, .1); color: var(--ink); }
+.modes button.on { background: rgba(var(--fg), .1); color: var(--ink); }
 .modes button:focus-visible { outline: 2px solid var(--sup); outline-offset: 1px; }
 @media (max-width: 640px) { .modes button small { display: none; } }
 .field { position: relative; flex: 1; min-width: 0; display: flex; }
 .ask input {
   flex: 1; min-width: 0; font: 16px var(--sans); padding: 12px 14px 12px 40px; border: 1px solid var(--line); border-radius: 4px;
-  background: rgba(10, 12, 16, .7); color: var(--ink); backdrop-filter: blur(4px);
+  background: rgba(var(--bg), .7); color: var(--ink); backdrop-filter: blur(4px);
   transition: border-color .3s, box-shadow .4s, background .3s;
 }
-.ask input:focus { outline: none; border-color: rgba(230, 237, 243, .45); background: rgba(10, 12, 16, .85);
-  box-shadow: 0 0 0 4px rgba(230, 237, 243, .05), 0 0 32px rgba(86, 212, 221, .12); }
+.ask input:focus { outline: none; border-color: rgba(var(--fg), .45); background: rgba(var(--bg), .85);
+  box-shadow: 0 0 0 4px rgba(var(--fg), .05), 0 0 32px rgba(var(--camp-a-rgb), .12); }
 .scope { position: absolute; left: 14px; top: 50%; translate: 0 -50%; fill: none; stroke: var(--ink-3); stroke-width: 1.3; transition: stroke .3s, transform .5s; pointer-events: none; }
 .field:focus-within .scope { stroke: var(--ink); transform: rotate(-20deg) scale(1.08); }
 /* 聚焦时底边有一道扫描光来回走 */
@@ -296,7 +325,7 @@ async function submit(question = q.value) {
 @keyframes launch { 40% { transform: translate(-2px, 2px); } to { transform: translate(60px, -60px) scale(.4); opacity: 0; } }
 .launching .copy > :not(.ask) { transition: opacity .5s, filter .5s; opacity: .25; filter: blur(2px); }
 .examples .chip { transition: border-color .2s, color .2s, box-shadow .3s, transform .2s; }
-.examples .chip:hover:not(:disabled) { box-shadow: 0 0 18px rgba(230, 237, 243, .12); transform: translateY(-1px); }
+.examples .chip:hover:not(:disabled) { box-shadow: 0 0 18px rgba(var(--fg), .12); transform: translateY(-1px); }
 .cue { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 6px;
   opacity: calc(.8 - var(--sc) * 4); animation: rise 1s 1.6s both; }
 .cue i { width: 1px; height: 34px; background: linear-gradient(var(--ink-3), transparent); position: relative; overflow: hidden; }
@@ -309,10 +338,10 @@ async function submit(question = q.value) {
 
 .how { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
 .step { position: relative; padding: 32px 28px 36px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px;
-  background: radial-gradient(400px circle at var(--mx, 50%) var(--my, -50%), rgba(230, 237, 243, .05), transparent 60%); }
+  background: radial-gradient(400px circle at var(--mx, 50%) var(--my, -50%), rgba(var(--fg), .05), transparent 60%); }
 .step::before { content: ""; position: absolute; left: 0; top: -1px; height: 1px; width: 0; background: var(--ink); transition: width .9s .3s cubic-bezier(.16, 1, .3, 1); }
 .step.in::before { width: 42px; }
-.how { background: rgba(10, 12, 16, .55); backdrop-filter: blur(2px); }
+.how { background: rgba(var(--bg), .55); backdrop-filter: blur(2px); }
 .step:last-child { border-right: 0; }
 .step b { font-size: 22px; font-weight: 450; }
 .step p { margin: 0; color: var(--ink-2); font-size: 14px; max-width: 26em; }
@@ -326,12 +355,12 @@ async function submit(question = q.value) {
 .views button, .pager button { all: unset; cursor: pointer; font-size: 12px; padding: 6px 12px; color: var(--ink-3); transition: color .2s, background .2s; }
 .views button + button { border-left: 1px solid var(--line); }
 .views button:hover, .pager button:hover:not(:disabled) { color: var(--ink); }
-.views button.on { color: var(--ink); background: rgba(230, 237, 243, .08); }
+.views button.on { color: var(--ink); background: rgba(var(--fg), .08); }
 .views button:focus-visible, .pager button:focus-visible { outline: 1px solid var(--ink-2); }
 .rows { list-style: none; margin: 22px 0 0; padding: 0; border-top: 1px solid var(--line); }
 .rows a { display: grid; grid-template-columns: 2.4em 4.6em 1fr auto 4.2em; gap: 14px; align-items: center; padding: 11px 14px; text-decoration: none; color: var(--ink);
-  border-bottom: 1px solid var(--line); background: rgba(10, 12, 16, .5); transition: background .2s; }
-.rows a:hover { background: rgba(230, 237, 243, .05); }
+  border-bottom: 1px solid var(--line); background: rgba(var(--bg), .5); transition: background .2s; }
+.rows a:hover { background: rgba(var(--fg), .05); }
 .rows a:hover .rq { color: #fff; }
 .rows .n { color: var(--ink-3); font-size: 12px; }
 .rows .lens { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--lc); white-space: nowrap; }
@@ -341,7 +370,7 @@ async function submit(question = q.value) {
 .pager { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 18px; flex-wrap: wrap; }
 .pager button:disabled { opacity: .35; cursor: default; }
 .pager .pg { min-width: 1.2em; text-align: center; padding: 6px 9px; border-radius: 3px; }
-.pager .pg.on { color: var(--ink); background: rgba(230, 237, 243, .08); }
+.pager .pg.on { color: var(--ink); background: rgba(var(--fg), .08); }
 .pager .dim { margin-left: 10px; font-size: 12px; color: var(--ink-3); }
 .skel { height: 170px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); animation: shimmer 1.4s ease-in-out infinite; }
 @keyframes shimmer { 50% { opacity: .4; } }

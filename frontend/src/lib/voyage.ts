@@ -2,6 +2,7 @@
 // 画面里每个动作都对应真实事件：想怎么搜、检索 → 追尾视角向前巡航（见 cruise.ts），每个时间片迎来一颗行星，
 // 每读到一个回答收下一颗光点；检索结束后减速、镜头拉高退远，变回星云图；读完一个回答的观点 → 那颗星吐出光点；
 // 归纳命题 → 光点汇向命题锚点；判立场 → 星与锚点连线；分阵营 → 星被拉成左右两团，飞船退到远处。
+import { pal, tc, tcHex } from './theme'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Cruise } from './cruise'
@@ -30,7 +31,7 @@ function ringTexture() {
   g.beginPath(); g.arc(32, 32, 22, 0, Math.PI * 2); g.stroke()
   const glow = g.createRadialGradient(32, 32, 0, 32, 32, 12)
   glow.addColorStop(0, 'rgba(255,255,255,1)'); glow.addColorStop(1, 'rgba(255,255,255,0)')
-  g.fillStyle = glow; g.fillRect(0, 0, 64, 64)
+  if (!pal().light) { g.fillStyle = glow; g.fillRect(0, 0, 64, 64) }   // 亮色下中心光晕会糊成墨团
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   return t
@@ -106,7 +107,7 @@ export class Voyage {
 
     const pointsMat = () => new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
-      blending: THREE.AdditiveBlending, uniforms: { uScale: { value: 1 } },
+      blending: pal().blend, uniforms: { uScale: { value: 1 } },
     })
     for (const [geo, pos, col, alpha, size] of [
       [this.starGeo, this.sPos, this.sCol, this.sAlpha, this.sSize],
@@ -131,18 +132,18 @@ export class Voyage {
     }
     const bg = new THREE.BufferGeometry()
     bg.setAttribute('position', new THREE.BufferAttribute(bp, 3))
-    this.scene.add(new THREE.Points(bg, new THREE.PointsMaterial({ color: 0x8b949e, size: 1.2, sizeAttenuation: false, transparent: true, opacity: 0.45 })))
+    this.scene.add(new THREE.Points(bg, new THREE.PointsMaterial({ color: tcHex(0x8b949e), size: 1.2, sizeAttenuation: false, transparent: true, opacity: 0.45 })))
 
     // 锚点
     const ag = new THREE.BufferGeometry()
     ag.setAttribute('position', new THREE.BufferAttribute(new Float32Array(40 * 3), 3))
     ag.setDrawRange(0, 0)
-    this.anchorPts = new THREE.Points(ag, new THREE.PointsMaterial({ color: 0xe6edf3, size: 22, sizeAttenuation: false, map: ringTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }))
+    this.anchorPts = new THREE.Points(ag, new THREE.PointsMaterial({ color: tcHex(0xe6edf3), size: 22, sizeAttenuation: false, map: ringTexture(), transparent: true, opacity: 0, depthWrite: false, blending: pal().blend }))
     this.scene.add(this.anchorPts)
     const lg = new THREE.BufferGeometry()
     lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LINKS * 6), 3))
     lg.setDrawRange(0, 0)
-    this.links = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xe6edf3, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending }))
+    this.links = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: tcHex(0xe6edf3), transparent: true, opacity: 0.12, blending: pal().blend }))
     this.scene.add(this.links)
 
     // 巡航：收下一个回答 → 星图上对应的那颗星亮起
@@ -157,7 +158,7 @@ export class Voyage {
     const tg = new THREE.BufferGeometry()
     tg.setAttribute('position', new THREE.BufferAttribute(this.trailPos, 3))
     tg.setAttribute('color', new THREE.BufferAttribute(this.trailCol, 3))
-    this.trail = new THREE.Line(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending }))
+    this.trail = new THREE.Line(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: pal().blend }))
     this.trail.frustumCulled = false
     this.scene.add(this.trail)
 
@@ -196,7 +197,7 @@ export class Voyage {
     this.ids.push(id); this.index.set(id, i); this.home.push(p)
     this.cluster.push(new THREE.Vector3(...voyageCluster(id)))
     p.toArray(this.sPos, i * 3)
-    new THREE.Color('#e6edf3').toArray(this.sCol, i * 3)
+    new THREE.Color(tc('#e6edf3')).toArray(this.sCol, i * 3)
     this.sAlpha[i] = 0; this.sAlphaT[i] = 0.5
     this.sSize[i] = 0; this.sSizeT[i] = 330
     this.starGeo.setDrawRange(0, this.ids.length)
@@ -289,7 +290,7 @@ export class Voyage {
       const s = this.kN++
       base.toArray(this.kPos, s * 3)
       this.kVel[s].set((r() - 0.5) * 0.5, 0.35 + r() * 0.5, (r() - 0.5) * 0.5)
-      new THREE.Color('#c9d1d9').toArray(this.kCol, s * 3)
+      new THREE.Color(tc('#c9d1d9')).toArray(this.kCol, s * 3)
       this.kAlpha[s] = 0.9; this.kSize[s] = 130
       this.kAnchor[s] = this.anchors.length ? s % this.anchors.length : -1
     }

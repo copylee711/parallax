@@ -3,6 +3,7 @@
 // 推荐榜前三排在最前面一排，其余推荐在第二排，有争议的在中间，劝退的在最远处。
 // 像带货的回答推荐的东西不计入大小，单独记"疑似带货"；推荐都来自两年前的标"可能已过时"。
 // 演示：候选星团 → 多数人的首选（逐个）→ 有争议的 → 劝退榜 → 软广雷达 → 按条件看。
+import { tc } from '../lib/theme'
 import type { Camp, Topic } from '../api'
 import type { SceneConstellation } from '../lib/starScene'
 import { rateColor } from './review'
@@ -130,12 +131,12 @@ export const pick: LensPlugin = {
       label: 'split', body: 'quote', stage: { kind: 'crux', prop: split.id }, title: `有争议：${split.name}`,
       beats: [
         { ms: 4200, focus: { kind: 'camp', i: idx(split.id) }, say: `「${split.name}」推荐的和劝退的差不多一样多。绿的推荐，红的劝退。`,
-          card: { kind: 'data', tag: 'split · 争议', title: `${split.support} 推荐 · ${split.oppose} 劝退`, color: '#f0883e',
+          card: { kind: 'data', tag: 'split · 争议', title: `${split.support} 推荐 · ${split.oppose} 劝退`, color: tc('#f0883e'),
             meter: split.rate == null ? undefined : pct(split.rate), lines: [split.statement] } },
         { ms: 5000, focus: { kind: 'camp', i: idx(split.id) }, voice: split.praise[0],
-          card: { kind: 'voice', tag: `${split.name} · 推荐`, title: '推荐', color: '#3fb950', lines: [] } },
+          card: { kind: 'voice', tag: `${split.name} · 推荐`, title: '推荐', color: tc('#3fb950'), lines: [] } },
         { ms: 5000, focus: { kind: 'camp', i: idx(split.id) }, voice: split.criticism[0],
-          card: { kind: 'voice', tag: `${split.name} · 劝退`, title: '劝退', color: '#f85149', lines: [] } },
+          card: { kind: 'voice', tag: `${split.name} · 劝退`, title: '劝退', color: tc('#f85149'), lines: [] } },
       ],
     })
     if (d.discouraged.length) out.push({
@@ -152,7 +153,7 @@ export const pick: LensPlugin = {
       title: r.ad_recommenders ? `${r.recommenders} 条推荐里 ${r.ad_recommenders} 条像带货` : `${r.recommenders} 条推荐，没有发现像带货的`,
       beats: [
         { ms: 4800, say: r.ad_recommenders ? '两位判官逐个看了每个回答像不像带货、软文。像的那些，推荐我没算进星球大小。' : '两位判官逐个看了每个回答像不像带货，这道题没有发现。',
-          card: { kind: 'data', tag: 'ad radar · 软广雷达', title: `${pct(r.share)}% 的推荐像带货`, color: r.share >= 0.3 ? '#f85149' : r.share >= 0.1 ? '#e3b341' : '#3fb950',
+          card: { kind: 'data', tag: 'ad radar · 软广雷达', title: `${pct(r.share)}% 的推荐像带货`, color: r.share >= 0.3 ? tc('#f85149') : r.share >= 0.1 ? tc('#e3b341') : tc('#3fb950'),
             meter: pct(r.share), lines: [`${r.recommend_cells} 次推荐里 ${r.ad_cells} 次来自像带货的回答`, '只降权不删除，点开原文可以自己判断'] } },
       ],
     })

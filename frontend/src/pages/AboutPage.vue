@@ -5,6 +5,9 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { BRAND } from '../brand'
 import { gauss, rand } from '../lib/rng'
+import { pal } from '../lib/theme'
+
+const { hiRgb: HI, fgRgb: FG, hi: HI_HEX } = pal()   // 亮色主题下画布线条改墨色
 document.title = `关于 · ${BRAND}`
 
 const STEPS = [
@@ -59,22 +62,22 @@ function draw(now: number) {
 
   // 背景装饰：光桥、断层、时间轴
   if (k === 'bridge') {
-    g.strokeStyle = 'rgba(240,246,252,.55)'; g.lineWidth = 1.2
+    g.strokeStyle = `rgba(${HI},.55)`; g.lineWidth = 1.2
     g.beginPath(); g.moveTo(cx - 0.42 * S, cy); g.quadraticCurveTo(cx, cy - 0.9 * S, cx + 0.42 * S, cy); g.stroke()
     const u = (tt * 0.3) % 1, bx = (1 - u) ** 2 * -0.42 + 2 * (1 - u) * u * 0 + u * u * 0.42, by = 2 * (1 - u) * u * -0.9
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(cx + bx * S, cy + by * S / 2 * 2 * 0.5, 3, 0, Math.PI * 2); g.fill()
+    g.fillStyle = HI_HEX; g.beginPath(); g.arc(cx + bx * S, cy + by * S / 2 * 2 * 0.5, 3, 0, Math.PI * 2); g.fill()
   }
   if (k === 'fault') {
     const r = rand('fault-about')
-    g.strokeStyle = `rgba(240,246,252,${0.35 + 0.15 * Math.sin(tt * 3)})`; g.lineWidth = 1
+    g.strokeStyle = `rgba(${HI},${0.35 + 0.15 * Math.sin(tt * 3)})`; g.lineWidth = 1
     g.beginPath(); g.moveTo(cx, cy - 0.75 * S)
     for (let y = -0.75; y < 0.75; y += 0.08) g.lineTo(cx + (r() - 0.5) * 0.05 * S, cy + y * S)
     g.stroke()
   }
   if (k === 'time') {
-    g.strokeStyle = 'rgba(240,246,252,.15)'; g.lineWidth = 1
+    g.strokeStyle = `rgba(${HI},.15)`; g.lineWidth = 1
     g.beginPath(); g.moveTo(cx - 0.9 * S, cy + 0.55 * S); g.lineTo(cx + 0.9 * S, cy + 0.55 * S); g.stroke()
-    g.fillStyle = 'rgba(158,167,179,.8)'; g.font = '11px "JetBrains Mono Variable", monospace'; g.textAlign = 'center'
+    g.fillStyle = `rgba(${FG},.6)`; g.font = '11px "JetBrains Mono Variable", monospace'; g.textAlign = 'center'
     for (let y = 2012; y <= 2026; y += 2) g.fillText(String(y), cx + (-0.9 + ((y - 2012) / 14) * 1.8) * S, cy + 0.62 * S)
   }
   if (k === 'planets' || k === 'bridge' || k === 'fault' || k === 'parallax') {
@@ -122,7 +125,7 @@ function draw(now: number) {
     for (const ph of [0, 2.2]) {
       const x = cx + Math.sin(tt * 0.9 + ph) * 1.05 * S
       const gr = g.createLinearGradient(x - 30, 0, x + 30, 0)
-      gr.addColorStop(0, 'rgba(230,237,243,0)'); gr.addColorStop(0.5, 'rgba(230,237,243,.12)'); gr.addColorStop(1, 'rgba(230,237,243,0)')
+      gr.addColorStop(0, `rgba(${FG},0)`); gr.addColorStop(0.5, `rgba(${FG},.12)`); gr.addColorStop(1, `rgba(${FG},0)`)
       g.fillStyle = gr; g.fillRect(x - 30, cy - 0.8 * S, 60, 1.6 * S)
     }
   }

@@ -217,12 +217,12 @@ h1 { font-size: clamp(26px, 3.4vw, 38px); margin: 10px 0 0; font-weight: 420; }
 .answer b { color: var(--ink); font-weight: 500; }
 /* 生成中：最后一段末尾一颗闪烁的星作光标 */
 .answer.writing > p:last-of-type::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%;
-  background: var(--ink); box-shadow: 0 0 10px 2px rgba(230, 237, 243, .55); animation: blink 1s steps(2) infinite; vertical-align: middle; }
+  background: var(--ink); box-shadow: 0 0 10px 2px rgba(var(--fg), .55); animation: blink 1s steps(2) infinite; vertical-align: middle; }
 @keyframes blink { 50% { opacity: .15; } }
 .cite { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin: 0 2px; border-radius: 9px;
   border: 1px solid var(--line); font-size: 10.5px; color: var(--ink-3); text-decoration: none; vertical-align: 2px; line-height: 1;
   transition: border-color .2s, color .2s, background .2s; }
-.cite:hover, .cite.on { border-color: var(--camp-a); color: var(--ink); background: rgba(86, 212, 221, .12); }
+.cite:hover, .cite.on { border-color: var(--camp-a); color: var(--ink); background: rgba(var(--camp-a-rgb), .12); }
 .probe { display: flex; align-items: center; gap: 12px; color: var(--ink-3); padding: 12px 0 24px; }
 .radar { position: relative; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--ink-3); }
 .radar::after { content: ''; position: absolute; inset: -1px; border-radius: 50%; border: 1px solid var(--camp-a); animation: ping 1.4s ease-out infinite; }
@@ -244,7 +244,7 @@ h1 { font-size: clamp(26px, 3.4vw, 38px); margin: 10px 0 0; font-weight: 420; }
   transition: background .2s, opacity .2s; animation: src-in .5s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes src-in { from { opacity: 0; transform: translateX(8px); } }
 .src.cited { opacity: 1; }
-.src:hover, .src.on { background: rgba(240, 246, 252, .05); opacity: 1; }
+.src:hover, .src.on { background: rgba(var(--hi), .05); opacity: 1; }
 .src.on { box-shadow: inset 2px 0 0 var(--camp-a); }
 .src .n { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line); font-size: 10.5px; color: var(--ink-3); }
 .src.web .n { border-style: dashed; }
@@ -253,7 +253,7 @@ h1 { font-size: clamp(26px, 3.4vw, 38px); margin: 10px 0 0; font-weight: 420; }
 .src .t { font-size: 13.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .src .x { font-size: 12.5px; color: var(--ink-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.55; }
 .skel-list i { display: block; height: 54px; margin-bottom: 10px; border-radius: 8px;
-  background: linear-gradient(90deg, rgba(240, 246, 252, .03), rgba(240, 246, 252, .08), rgba(240, 246, 252, .03)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+  background: linear-gradient(90deg, rgba(var(--hi), .03), rgba(var(--hi), .08), rgba(var(--hi), .03)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @media (max-width: 900px) {
   .cols { grid-template-columns: minmax(0, 1fr); }

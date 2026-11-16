@@ -52,11 +52,11 @@ async function share() {
 <style scoped>
 /* 右上角的视图切换：悬浮在星图上 */
 .viewbar { position: fixed; top: 14px; right: 14px; z-index: 21; display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden;
-  background: rgba(10, 12, 16, .6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  background: rgba(var(--bg), .6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .viewbar button { all: unset; cursor: pointer; padding: 9px 14px; font-size: 12px; color: var(--ink-3); border-right: 1px solid var(--line); transition: color .2s, background .2s; }
 .viewbar button:last-child { border-right: 0; }
 .viewbar button:hover { color: var(--ink); }
-.viewbar button.on { color: var(--ink); background: rgba(240, 246, 252, .07); }
+.viewbar button.on { color: var(--ink); background: rgba(var(--hi), .07); }
 .credit { position: absolute; right: 16px; top: 60px; font-size: 10px; color: var(--ink-3); opacity: .7; pointer-events: none; z-index: 2; }
 .map { position: relative; }
 @media (max-width: 760px) { .credit { display: none; } .viewbar button { padding: 8px 10px; } .viewbar .share { display: none; } }

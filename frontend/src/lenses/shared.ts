@@ -1,8 +1,9 @@
 // 各透镜与星图组件共用的小工具：配色、比例、年份、阵营声量。
+import { tc } from '../lib/theme'
 import type { Topic } from '../api'
 import { shortVotes } from '../lib/rng'
 
-export const CAMP_COLORS = ['#56d4dd', '#f0883e', '#a371f7', '#e3b341']
+export const CAMP_COLORS = [tc('#56d4dd'), tc('#f0883e'), tc('#a371f7'), tc('#e3b341')]
 export const KIND_NAME: Record<string, string> = { fact: '事实之争', value: '取舍不同', definition: '说法不同', prediction: '对未来的判断' }
 export const KIND_NOTE: Record<string, string> = {
   fact: '可以查证：去找数据就能分出对错。',

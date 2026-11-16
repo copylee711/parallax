@@ -98,9 +98,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <style scoped>
 .drawer {
   position: fixed; top: 12px; right: 12px; bottom: 12px; width: min(440px, calc(100vw - 24px)); overflow: auto; z-index: 50;
-  background: rgba(13, 17, 23, .86); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(230, 237, 243, .14); border-radius: 4px; padding: 20px 24px 60px;
-  box-shadow: 0 0 60px rgba(0, 0, 0, .5); animation: open .5s cubic-bezier(.16, 1, .3, 1) both;
+  background: rgba(var(--bg2), .86); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(var(--fg), .14); border-radius: 4px; padding: 20px 24px 60px;
+  box-shadow: 0 0 60px rgba(var(--shadow-rgb), .5); animation: open .5s cubic-bezier(.16, 1, .3, 1) both;
 }
 @keyframes open { from { opacity: 0; clip-path: inset(0 0 0 100%); transform: translateX(16px); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
 .drawer .c { position: absolute; width: 12px; height: 12px; border: 0 solid var(--ink-2); left: -1px; }

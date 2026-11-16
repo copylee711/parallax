@@ -23,8 +23,8 @@ const parts = computed(() => splitVerdict(props.text))
 .ol { display: flex; flex-direction: column; gap: .5em; }
 .row { display: grid; grid-template-columns: auto 1fr; gap: .3em .8em; align-items: baseline; }
 .tag { font-size: 10.5px; letter-spacing: .06em; padding: 1px 6px; border: 1px solid currentColor; border-radius: 2px; white-space: nowrap; line-height: 1.6; }
-.consensus .tag { color: #9be9a8; border-color: rgba(63, 185, 80, .5); }
-.dispute .tag { color: #ffa198; border-color: rgba(248, 81, 73, .5); }
+.consensus .tag { color: var(--sup-text); border-color: rgba(var(--sup-rgb), .5); }
+.dispute .tag { color: var(--opp-text); border-color: rgba(var(--opp-rgb), .5); }
 .note { grid-template-columns: 1fr; }
 .txt { min-width: 0; }
 .sm { font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }

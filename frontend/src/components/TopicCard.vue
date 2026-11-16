@@ -147,10 +147,10 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 
 <style scoped>
 .tc { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 22px 22px 20px; text-decoration: none; color: var(--ink);
-  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transition: background .2s; background: rgba(10, 12, 16, .5); }
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transition: background .2s; background: rgba(var(--bg), .5); }
 .tc > :not(.mini) { position: relative; z-index: 1; transition: opacity .3s, filter .3s; }
 .tc::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s;
-  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(230, 237, 243, .07), transparent 65%); }
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), rgba(var(--fg), .07), transparent 65%); }
 .tc::after { content: ""; position: absolute; left: 0; top: -1px; height: 1px; width: 0; background: linear-gradient(90deg, transparent, var(--ink), transparent);
   transition: width .6s cubic-bezier(.16, 1, .3, 1); }
 .tc:hover::before { opacity: 1; }
@@ -167,16 +167,16 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 .scale { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin-top: 4px; }
 .track { position: relative; height: 1px; background: var(--line); }
 .track i { position: absolute; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); transform: translateX(-3px); transition: box-shadow .3s; }
-.tc:hover .track i { box-shadow: 0 0 0 4px rgba(230, 237, 243, .12), 0 0 10px var(--ink); animation: ping 1.6s ease-out infinite; }
-@keyframes ping { 70% { box-shadow: 0 0 0 9px rgba(230, 237, 243, 0), 0 0 10px var(--ink); } }
+.tc:hover .track i { box-shadow: 0 0 0 4px rgba(var(--fg), .12), 0 0 10px var(--ink); animation: ping 1.6s ease-out infinite; }
+@keyframes ping { 70% { box-shadow: 0 0 0 9px rgba(var(--fg), 0), 0 0 10px var(--ink); } }
 /* 统计行和题型标签同一行：标签靠右、不缩，统计行放不下就省略号 */
 .head { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .head .stat { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tc .lens { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--lc); letter-spacing: .06em; }
 .tc .lens i { width: 5px; height: 5px; border-radius: 50%; background: var(--lc); box-shadow: 0 0 6px var(--lc); }
 .tc .lens.pending { opacity: .75; }
-.track.warm { background: linear-gradient(90deg, rgba(248, 81, 73, .55), rgba(227, 179, 65, .4), rgba(63, 185, 80, .55)); }
-.track.route { background: rgba(86, 212, 221, .45); }
-.track.route i { background: #56d4dd; }
-.track.ad { background: linear-gradient(90deg, rgba(63, 185, 80, .5), rgba(139, 148, 158, .5)); }
+.track.warm { background: linear-gradient(90deg, rgba(var(--opp-rgb), .55), rgba(var(--amber-rgb), .4), rgba(var(--sup-rgb), .55)); }
+.track.route { background: rgba(var(--camp-a-rgb), .45); }
+.track.route i { background: var(--camp-a); }
+.track.ad { background: linear-gradient(90deg, rgba(var(--sup-rgb), .5), rgba(var(--fg), .5)); }
 </style>

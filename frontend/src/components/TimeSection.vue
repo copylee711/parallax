@@ -79,7 +79,7 @@ const tone = (k: number) => `color-mix(in srgb, var(--ink) ${100 - k * 14}%, var
     <svg :viewBox="`0 0 ${W} ${MH}`" class="layers" role="img" aria-label="各时间片回答在两颗星球之间的分布">
       <defs>
         <linearGradient id="ly-grad" x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stop-color="#56d4dd" /><stop offset=".5" stop-color="#8b949e" /><stop offset="1" stop-color="#f0883e" />
+          <stop offset="0" stop-color="var(--camp-a)" /><stop offset=".5" stop-color="var(--wash)" /><stop offset="1" stop-color="var(--camp-b)" />
         </linearGradient>
       </defs>
       <g v-for="l in layers" :key="l.i" class="layer" :style="{ animationDelay: l.i * 140 + 'ms' }">

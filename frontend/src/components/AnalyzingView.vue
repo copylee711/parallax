@@ -227,13 +227,13 @@ const KANSHAN: Record<string, string> = {
 <style scoped>
 /* 铺满一屏：从 .wrap 里撑出去，高度是视口减去页头 */
 .ana { position: relative; width: 100vw; margin-left: calc(50% - 50vw); height: calc(100svh - var(--top-h)); min-height: 520px; overflow: hidden;
-  background: radial-gradient(ellipse at 50% 60%, rgba(86, 212, 221, .05), transparent 60%); }
+  background: radial-gradient(ellipse at 50% 60%, rgba(var(--camp-a-rgb), .05), transparent 60%); }
 .cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; animation: fade 1.2s ease-out both; }
 @keyframes fade { from { opacity: 0; } }
 .lost { position: fixed; top: 0; left: 0; right: 0; text-align: center; padding: 6px; background: var(--opp); color: #fff; font-size: 13px; z-index: 60; }
 
 /* 取景框四角 */
-.corner { position: absolute; width: 18px; height: 18px; border: 0 solid rgba(230, 237, 243, .35); pointer-events: none; }
+.corner { position: absolute; width: 18px; height: 18px; border: 0 solid rgba(var(--fg), .35); pointer-events: none; }
 .tl { display: none; } .tr { right: 20px; top: 20px; border-width: 1px 1px 0 0; }
 .bl { left: 20px; bottom: 20px; border-width: 0 0 1px 1px; } .br { right: 20px; bottom: 20px; border-width: 0 1px 1px 0; }
 
@@ -243,7 +243,7 @@ const KANSHAN: Record<string, string> = {
 .blink { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--sup); margin-right: 8px; vertical-align: 1px;
   box-shadow: 0 0 8px var(--sup); animation: blink 1.4s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .25; } }
-h1 { font-size: clamp(22px, 2.6vw, 34px); font-weight: 430; margin: 8px 0 14px; text-shadow: 0 2px 24px #0a0c10; }
+h1 { font-size: clamp(22px, 2.6vw, 34px); font-weight: 430; margin: 8px 0 14px; text-shadow: 0 2px 24px var(--paper); }
 .count { display: flex; gap: 22px; flex-wrap: wrap; }
 .count span { display: flex; align-items: baseline; gap: 6px; }
 .count b { font: 500 22px var(--mono); font-variant-numeric: tabular-nums; }
@@ -254,13 +254,13 @@ h1 { font-size: clamp(22px, 2.6vw, 34px); font-weight: 430; margin: 8px 0 14px; 
   height: 30px; font-size: 13px; color: var(--ink-3); transition: color .5s; }
 .route li::after { content: ""; position: absolute; right: 6px; top: 19px; height: 22px; width: 1px; background: var(--line); }
 .route li:last-child::after { display: none; }
-.route li.done::after { background: rgba(230, 237, 243, .4); }
+.route li.done::after { background: rgba(var(--fg), .4); }
 .route li.run { color: var(--ink); }
 .route li.done { color: var(--ink-2); }
 .dot { width: 7px; height: 7px; border-radius: 50%; border: 1px solid currentColor; justify-self: center; transition: background .5s; }
-.run .dot { background: var(--ink); box-shadow: 0 0 0 4px rgba(230, 237, 243, .12), 0 0 12px var(--ink); animation: pulse 1.2s ease-in-out infinite; }
+.run .dot { background: var(--ink); box-shadow: 0 0 0 4px rgba(var(--fg), .12), 0 0 12px var(--ink); animation: pulse 1.2s ease-in-out infinite; }
 .done .dot { background: var(--ink-2); border-color: var(--ink-2); }
-@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(230, 237, 243, 0), 0 0 12px var(--ink); } }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(var(--fg), 0), 0 0 12px var(--ink); } }
 .tm { font: 11px var(--mono); color: var(--ink-3); }
 
 .lens { display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 11px; letter-spacing: .04em; color: var(--lc);
@@ -271,22 +271,22 @@ h1 { font-size: clamp(22px, 2.6vw, 34px); font-weight: 430; margin: 8px 0 14px; 
 @keyframes lensin { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
 .say {
   position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 10px)); pointer-events: none; white-space: nowrap;
-  background: #f0f6fc; color: #0a0c10; font-size: 12px; padding: 5px 10px; border-radius: 8px; transition: left .2s linear, top .2s linear;
+  background: rgb(var(--hi)); color: var(--paper); font-size: 12px; padding: 5px 10px; border-radius: 8px; transition: left .2s linear, top .2s linear;
 }
 /* 巡航时年份行星旁的标签：一根竖线挑出一个读数 */
 .planet { position: absolute; z-index: 2; transform: translate(-50%, -100%); pointer-events: none; display: flex; flex-direction: column;
   align-items: center; gap: 2px; padding-bottom: 26px; white-space: nowrap; }
-.planet::after { content: ""; position: absolute; bottom: 0; left: 50%; width: 1px; height: 22px; background: linear-gradient(rgba(230, 237, 243, .6), transparent); }
-.planet b { font: 500 22px var(--mono); letter-spacing: .02em; text-shadow: 0 0 18px rgba(10, 12, 16, .9); }
+.planet::after { content: ""; position: absolute; bottom: 0; left: 50%; width: 1px; height: 22px; background: linear-gradient(rgba(var(--fg), .6), transparent); }
+.planet b { font: 500 22px var(--mono); letter-spacing: .02em; text-shadow: 0 0 18px rgba(var(--bg), .9); }
 .plabel {
   position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 14px)); max-width: 280px; pointer-events: none;
-  font-size: 13px; color: var(--ink); background: rgba(10, 12, 16, .82); border: 1px solid rgba(230, 237, 243, .22); padding: 4px 10px; border-radius: 3px;
+  font-size: 13px; color: var(--ink); background: rgba(var(--bg), .82); border: 1px solid rgba(var(--fg), .22); padding: 4px 10px; border-radius: 3px;
   backdrop-filter: blur(4px); animation: write .5s ease-out both;
 }
 @keyframes write { from { opacity: 0; transform: translate(-50%, calc(-100% - 6px)); } }
 
 .bottom { left: 0; right: 0; bottom: 0; padding: 80px 44px 26px; text-align: center;
-  background: linear-gradient(0deg, rgba(10, 12, 16, .92) 30%, rgba(10, 12, 16, 0)); }
+  background: linear-gradient(0deg, rgba(var(--bg), .92) 30%, rgba(var(--bg), 0)); }
 .capline { min-height: 30px; }
 .caption { margin: 0; font-size: clamp(16px, 1.6vw, 20px); font-weight: 430; color: var(--ink); }
 .cap-enter-active, .quote-enter-active { transition: opacity .6s ease-out, transform .6s cubic-bezier(.16, 1, .3, 1), filter .6s; }
@@ -304,7 +304,7 @@ h1 { font-size: clamp(22px, 2.6vw, 34px); font-weight: 430; margin: 8px 0 14px; 
 .axis span.lit { color: var(--ink-2); }
 .axis span.lit i { background: var(--ink-2); border-color: var(--ink-2); }
 .axis span.on { color: var(--ink); }
-.axis span.on i { background: var(--ink); border-color: var(--ink); box-shadow: 0 0 0 5px rgba(230, 237, 243, .12), 0 0 12px var(--ink); }
+.axis span.on i { background: var(--ink); border-color: var(--ink); box-shadow: 0 0 0 5px rgba(var(--fg), .12), 0 0 12px var(--ink); }
 .axis b { font-weight: 400; margin-left: 6px; color: var(--ink); }
 .hint { margin: 14px 0 0; font-size: 11px; }
 

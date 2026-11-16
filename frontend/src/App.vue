@@ -8,6 +8,7 @@ import QuickPage from './pages/QuickPage.vue'
 import TopicPage from './pages/TopicPage.vue'
 import { linkClick, route } from './router'
 import { ui } from './lib/ui'
+import { setTheme, theme } from './lib/theme'
 
 // 页头底边的航迹：滚动进度画成一条亮线，线头一颗小星
 const progress = ref(0)
@@ -30,6 +31,11 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
         {{ BRAND }}
       </a>
       <span class="cell grow label">zhihu, mapped as stars · zhihu hackathon s3</span>
+      <button class="cell theme" type="button" :aria-label="theme === 'dark' ? '切换到亮色（星图集）' : '切换到深色（夜空）'"
+              :title="theme === 'dark' ? '亮色：星图集' : '深色：夜空'" @click="setTheme(theme === 'dark' ? 'light' : 'dark')">
+        <svg v-if="theme === 'dark'" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" /><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3" /></svg>
+        <svg v-else width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3z" /></svg>
+      </button>
       <nav class="cell"><a href="/about" @click="linkClick($event, '/about')">about</a></nav>
     </div>
     <div v-if="!ui.immersive" class="trail" :class="{ on: scrollable }" aria-hidden="true">
@@ -55,10 +61,10 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
 </template>
 
 <style scoped>
-.top { position: sticky; top: 0; z-index: 20; background: rgba(10, 12, 16, .72); backdrop-filter: blur(12px) saturate(1.2);
+.top { position: sticky; top: 0; z-index: 20; background: rgba(var(--bg), .72); backdrop-filter: blur(12px) saturate(1.2);
   -webkit-backdrop-filter: blur(12px) saturate(1.2); border-bottom: 1px solid var(--line); }
 /* 沉浸模式：页头收成左上角一枚悬浮小标，不占版面 */
-.top.float { position: fixed; top: 14px; left: 14px; border: 1px solid var(--line); border-radius: 6px; background: rgba(10, 12, 16, .6); }
+.top.float { position: fixed; top: 14px; left: 14px; border: 1px solid var(--line); border-radius: 6px; background: rgba(var(--bg), .6); }
 .float .bar { height: 38px; }
 .float .grow { display: none; }
 .float .cell { padding: 0 14px; }
@@ -66,9 +72,9 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
 .float .brand svg { width: 15px; height: 15px; }
 .trail { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; opacity: 0; transition: opacity .4s; pointer-events: none; }
 .trail.on { opacity: 1; }
-.trail i { position: absolute; inset: 0; transform-origin: 0 50%; background: linear-gradient(90deg, transparent, rgba(230, 237, 243, .55)); }
+.trail i { position: absolute; inset: 0; transform-origin: 0 50%; background: linear-gradient(90deg, transparent, rgba(var(--fg), .55)); }
 .trail b { position: absolute; top: -2px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink);
-  box-shadow: 0 0 8px 2px rgba(230, 237, 243, .6); }
+  box-shadow: 0 0 8px 2px rgba(var(--fg), .6); }
 /* 品牌小图标：悬停时小星绕着大星转一圈 */
 .brand svg circle:last-of-type { transform-origin: 6px 9px; transition: transform .2s; }
 .brand:hover svg circle:last-of-type { animation: orbit 1.6s linear infinite; }
@@ -86,6 +92,12 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
 .brand svg { fill: none; stroke: var(--ink); stroke-width: 1.2; }
 .brand svg circle:first-child { fill: var(--ink); }
 nav a { text-decoration: none; font: 12px var(--mono); color: var(--ink-2); }
+.theme { all: unset; cursor: pointer; display: flex; align-items: center; padding: 0 18px; border-right: 1px solid var(--line); color: var(--ink-2); }
+.theme:hover { color: var(--ink); }
+.theme:focus-visible { outline: 2px solid var(--sup); outline-offset: -2px; }
+.theme svg { fill: none; stroke: currentColor; stroke-width: 1.3; transition: transform .4s cubic-bezier(.2, .7, .2, 1); }
+.theme:hover svg { transform: rotate(30deg); }
+.float .theme { display: none; }
 nav a:hover { color: var(--ink); }
 .missing { padding: 18vh 24px; }
 .missing h1 { font-size: 36px; margin: 10px 0 24px; }

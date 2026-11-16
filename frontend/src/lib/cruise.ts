@@ -3,6 +3,10 @@
 // 一颗光点从前方飞来被飞船收下。检索结束后速度降到零、全部淡出，镜头回到星云图。
 import * as THREE from 'three'
 import { rand } from './rng'
+import { pal } from './theme'
+
+// 亮色（星图集）：发光的东西在米白纸上看不见。星流改用相乘混合、颜色取反（越亮的线越暗），光点改墨色普通混合
+const LIGHT = pal().light
 import { FRAG, VERT } from './starScene'
 
 const STREAKS = 420
@@ -101,7 +105,8 @@ export class Cruise {
     const sg = new THREE.BufferGeometry()
     sg.setAttribute('position', new THREE.BufferAttribute(this.streakPos, 3))
     sg.setAttribute('color', new THREE.BufferAttribute(this.streakCol, 3))
-    this.streaks = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+    this.streaks = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
+      blending: LIGHT ? THREE.MultiplyBlending : THREE.AdditiveBlending, premultipliedAlpha: LIGHT }))
     this.streaks.frustumCulled = false
     this.group.add(this.streaks)
 
@@ -111,7 +116,7 @@ export class Cruise {
     this.moteGeo.setAttribute('alpha', new THREE.BufferAttribute(this.mAlpha, 1))
     this.moteGeo.setAttribute('size', new THREE.BufferAttribute(this.mSize, 1))
     this.moteMat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
-      blending: THREE.AdditiveBlending, uniforms: { uScale: { value: 1 } } })
+      blending: pal().blend, uniforms: { uScale: { value: 1 } } })
     const mp = new THREE.Points(this.moteGeo, this.moteMat)
     mp.frustumCulled = false
     this.group.add(mp)
@@ -192,7 +197,8 @@ export class Cruise {
       p.g.position.z += dz * 0.85
       p.g.rotation.y += p.spin * dt
       const born = Math.max(0, Math.min(1, (p.g.position.z - FAR) / 30))
-      for (const m of p.mats) m.uniforms.fade.value = born * vis
+      // 亮色下行星淡一些：纸上一大块灰盘会压住标题
+      for (const m of p.mats) m.uniforms.fade.value = born * vis * (LIGHT ? 0.55 : 1)
       if (p.g.position.z - p.r > NEAR + 10 || vis < 0.02) {
         this.group.remove(p.g)
         p.g.traverse(o => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose() })
@@ -210,8 +216,13 @@ export class Cruise {
       const k = i * 6, a = s.b * vis * Math.min(1, (s.z - FAR) / 40) * Math.min(1, 0.25 + this.speed / 40)
       this.streakPos[k] = s.x; this.streakPos[k + 1] = s.y; this.streakPos[k + 2] = s.z
       this.streakPos[k + 3] = s.x; this.streakPos[k + 4] = s.y; this.streakPos[k + 5] = s.z - len * s.b
-      this.streakCol[k] = a * 0.85; this.streakCol[k + 1] = a * 0.92; this.streakCol[k + 2] = a
-      this.streakCol[k + 3] = 0; this.streakCol[k + 4] = 0; this.streakCol[k + 5] = 0
+      if (LIGHT) {
+        this.streakCol[k] = 1 - a * 0.8; this.streakCol[k + 1] = 1 - a * 0.75; this.streakCol[k + 2] = 1 - a * 0.7
+        this.streakCol[k + 3] = 1; this.streakCol[k + 4] = 1; this.streakCol[k + 5] = 1
+      } else {
+        this.streakCol[k] = a * 0.85; this.streakCol[k + 1] = a * 0.92; this.streakCol[k + 2] = a
+        this.streakCol[k + 3] = 0; this.streakCol[k + 4] = 0; this.streakCol[k + 5] = 0
+      }
     }
     this.streaks.geometry.getAttribute('position').needsUpdate = true
     this.streaks.geometry.getAttribute('color').needsUpdate = true
@@ -246,7 +257,8 @@ export class Cruise {
         this.onCollect(m.id)
       }
       m.p.toArray(this.mPos, i * 3)
-      this.mCol[i * 3] = 0.85; this.mCol[i * 3 + 1] = 0.97; this.mCol[i * 3 + 2] = 1
+      if (LIGHT) { this.mCol[i * 3] = 0.11; this.mCol[i * 3 + 1] = 0.16; this.mCol[i * 3 + 2] = 0.24 }
+      else { this.mCol[i * 3] = 0.85; this.mCol[i * 3 + 1] = 0.97; this.mCol[i * 3 + 2] = 1 }
       this.mAlpha[i] = Math.min(1, m.age * 2) * vis
       this.mSize[i] = 300 + Math.sin(t * 9 + i) * 40
     }

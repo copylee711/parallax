@@ -53,8 +53,8 @@ function poke() { say('我是刘看山，这趟星际巡航的领航员。', 'wa
 .kc { pointer-events: auto; cursor: pointer; display: block; }
 .bubble {
   pointer-events: auto; max-width: 250px; margin-bottom: 64%; padding: 10px 14px 11px; position: relative; z-index: 1; font-size: 13px; line-height: 1.7; color: var(--ink);
-  background: rgba(13, 17, 23, .78); border: 1px solid rgba(230, 237, 243, .16); border-radius: 4px; margin-right: -10px;
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 0 24px rgba(86, 212, 221, .06);
+  background: rgba(var(--bg2), .78); border: 1px solid rgba(var(--fg), .16); border-radius: 4px; margin-right: -10px;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 0 24px rgba(var(--camp-a-rgb), .06);
 }
 /* 气泡贴近刘看山的头：往画布里压进去一截（画布左右两侧本来就是空的） */
 .buddy:not(.right) .bubble { margin-right: calc(var(--w) * -0.3); }
@@ -62,8 +62,8 @@ function poke() { say('我是刘看山，这趟星际巡航的领航员。', 'wa
 /* 通讯样式：等宽小标题 + 一个指向刘看山的小折角 */
 .bubble::before { content: "kanshan ›"; display: block; font: 11px var(--mono); color: var(--ink-3); margin-bottom: 2px; }
 .bubble::after { content: ""; position: absolute; right: -24px; top: calc(50% - 3px); width: 24px; height: 6px;
-  background: radial-gradient(circle at calc(100% - 3px) 50%, rgba(230, 237, 243, .75) 0 2px, transparent 2.6px),
-    linear-gradient(rgba(230, 237, 243, .3), rgba(230, 237, 243, .3)) no-repeat 0 50% / calc(100% - 5px) 1px; }
+  background: radial-gradient(circle at calc(100% - 3px) 50%, rgba(var(--fg), .75) 0 2px, transparent 2.6px),
+    linear-gradient(rgba(var(--fg), .3), rgba(var(--fg), .3)) no-repeat 0 50% / calc(100% - 5px) 1px; }
 .right .bubble::after { right: auto; left: -24px; transform: scaleX(-1); }
 .bub-enter-active, .bub-leave-active { transition: opacity .3s, transform .3s; }
 .bub-enter-from, .bub-leave-to { opacity: 0; transform: translateY(6px); }

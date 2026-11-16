@@ -2,6 +2,7 @@
 // 回答里反复出现的步骤、资源、坑是星；回答里说出的"先 A 后 B""A 需要 B"是线（粗细 = 说出它的回答数，只有一两个回答说过的画虚线）。
 // 多数人认可的步骤按先后排成主航道，横贯星图中央；支线在上方，补给站（资源）在下方，暗礁（坑）在最远处。
 // 演示：星座全貌 → 沿主航道一站站飞 → 补给站 → 暗礁 → 有分歧的做法。
+import { tc } from '../lib/theme'
 import type { Camp, Topic } from '../api'
 import type { SceneConstellation } from '../lib/starScene'
 import { pct } from './shared'
@@ -19,7 +20,7 @@ export interface GuideData {
 }
 
 export const ROLE_COLOR: Record<GuideNode['role'], string> = {
-  route: '#56d4dd', branch: '#3f8f96', supply: '#e3b341', reef: '#f85149', minor: '#8b949e',
+  route: tc('#56d4dd'), branch: tc('#3f8f96'), supply: tc('#e3b341'), reef: tc('#f85149'), minor: tc('#8b949e'),
 }
 export const ROLE_NAME: Record<GuideNode['role'], string> = { route: '主航道', branch: '支线', supply: '补给站', reef: '暗礁', minor: '其他' }
 
@@ -135,12 +136,12 @@ export const guide: LensPlugin = {
       label: 'split', body: 'quote', stage: { kind: 'crux', prop: split.id }, title: `有分歧的做法：${split.name}`,
       beats: [
         { ms: 4200, focus: { kind: 'camp', i: idx(split.id) }, say: `「${split.name}」上，推荐和反对的都不少。绿的推荐，红的反对。`,
-          card: { kind: 'data', tag: 'split · 分歧', title: `${split.support} 推荐 · ${split.oppose} 反对`, color: '#f0883e',
+          card: { kind: 'data', tag: 'split · 分歧', title: `${split.support} 推荐 · ${split.oppose} 反对`, color: tc('#f0883e'),
             meter: split.rate == null ? undefined : pct(split.rate), lines: [split.statement] } },
         { ms: 5000, focus: { kind: 'camp', i: idx(split.id) }, voice: split.praise[0],
-          card: { kind: 'voice', tag: `${split.name} · 推荐`, title: '推荐', color: '#3fb950', lines: [] } },
+          card: { kind: 'voice', tag: `${split.name} · 推荐`, title: '推荐', color: tc('#3fb950'), lines: [] } },
         { ms: 5000, focus: { kind: 'camp', i: idx(split.id) }, voice: split.criticism[0],
-          card: { kind: 'voice', tag: `${split.name} · 反对`, title: '反对', color: '#f85149', lines: [] } },
+          card: { kind: 'voice', tag: `${split.name} · 反对`, title: '反对', color: tc('#f85149'), lines: [] } },
       ],
     })
     return out
