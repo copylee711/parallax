@@ -278,9 +278,13 @@ async function submit(question = q.value) {
 .hero { --px: 0; --py: 0; --sc: 0; position: relative; min-height: min(calc(100svh - 57px), 820px); }   /* 不裁切：星球要沉到下一栏后面（横向溢出由 html 的 overflow-x: clip 兜住） */
 /* 往下滚：主视觉慢慢退远、变淡 */
 .inner { transform: translateY(calc(var(--sc) * 120px)) scale(calc(1 - var(--sc) * .06)); opacity: calc(1 - var(--sc) * .9); transform-origin: 30% 60%; }
-.inner { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: clamp(48px, 12vh, 132px) 24px 56px;
+.inner { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto;
+  /* 下内边距 --pb 给刘看山脚下的星球留位置：随屏高变，矮屏（笔记本缩放 150%）也能在首屏露出一大块星球。
+     HeroPlanet 按它定位，保证刘看山正好踩在星球顶上 */
+  --pb: clamp(56px, 24svh - 40px, 220px);
+  padding: clamp(28px, 8svh, 132px) 24px var(--pb);
   display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 24px; }
-.title { font: 280 clamp(60px, 10vw, 136px)/1 var(--sans); font-stretch: 125%; letter-spacing: -.02em; margin: 14px 0 26px;
+.title { font: 280 clamp(56px, min(10vw, 15svh), 136px)/1 var(--sans); font-stretch: 125%; letter-spacing: -.02em; margin: 14px 0 26px;
   transform: translate(calc(var(--px) * -26px), calc(var(--py) * -16px)); transition: transform .5s cubic-bezier(.2, .7, .2, 1); white-space: nowrap; }
 /* 字母逐个从远处飞来，落定后有一道光扫过 */
 .ch { display: inline-block; animation: ch-in 1.1s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(.15s + var(--i) * 55ms);
@@ -391,7 +395,7 @@ async function submit(question = q.value) {
 .skel { height: 170px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); animation: shimmer 1.4s ease-in-out infinite; }
 @keyframes shimmer { 50% { opacity: .4; } }
 @media (max-width: 760px) {
-  .inner { grid-template-columns: 1fr; }
+  .inner { grid-template-columns: 1fr; --pb: 48px; }   /* 手机不显示刘看山，星球只在右下露一角 */
   .buddy { display: none; }
   .title { white-space: normal; }
   .ask { flex-direction: column; }
