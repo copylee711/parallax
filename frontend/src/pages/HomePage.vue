@@ -143,6 +143,11 @@ function openRow(e: MouseEvent, id: string) {
 }
 const hotDateNote = computed(() => (hot.value?.date && hot.value.date !== today ? `${hot.value.date} 的热榜` : ''))
 
+// 标题字体到了再让字母飞入：否则先用系统字体飞入、字体到达后突然换形（FOUT）。最多等 1.2 秒，网慢就用后备字体照常播
+const fontReady = ref(false)
+Promise.race([document.fonts?.load('280 100px "Mona Sans Variable"', BRAND), new Promise(r => setTimeout(r, 1200))])
+  .catch(() => {}).finally(() => { fontReady.value = true })
+
 onMounted(async () => {
   addEventListener('pointermove', onPointer, { passive: true })
   addEventListener('scroll', onScroll, { passive: true })
@@ -188,7 +193,7 @@ async function submit(question = q.value) {
     <div class="inner">
       <div class="copy">
         <div class="label rise d1">parallax · /ˈpærəlæks/ · 视差</div>
-        <h1 class="title" :aria-label="BRAND">
+        <h1 class="title" :class="{ ready: fontReady }" :aria-label="BRAND">
           <span v-for="(ch, i) in letters" :key="i" class="ch" :style="{ '--i': i }" aria-hidden="true">{{ ch }}</span>
         </h1>
         <p class="tag rise d2">{{ TAGLINE }}</p>
@@ -292,6 +297,7 @@ async function submit(question = q.value) {
 .ch { display: inline-block; animation: ch-in 1.1s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(.15s + var(--i) * 55ms);
   background: linear-gradient(100deg, var(--ink) 40%, #fff 50%, var(--ink) 60%) 100% 0 / 300% 100% no-repeat; -webkit-background-clip: text; background-clip: text; }
 .ch { -webkit-text-fill-color: transparent; }
+.title:not(.ready) .ch { animation-play-state: paused; }   /* 停在第一帧（透明），等字体 */
 .title:hover .ch { animation: ch-in 1.1s both, sweep 1.2s ease-in-out; animation-delay: 0s, calc(var(--i) * 30ms); }
 @keyframes ch-in { from { opacity: 0; transform: translate3d(0, .25em, 0) scale(.6); filter: blur(10px); letter-spacing: .2em; } }
 @keyframes sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }

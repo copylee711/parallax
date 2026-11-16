@@ -1,8 +1,13 @@
 import { createApp } from 'vue'
 import './style.css'
+// 标题字体 Mona Sans 的拉丁分片随首屏同步加载并预取（其余字体仍在 fonts.ts 里异步加载）
+import '@fontsource-variable/mona-sans/standard.css'
+import monaLatin from '@fontsource-variable/mona-sans/files/mona-sans-latin-standard-normal.woff2?url'
 import './lib/theme'   // 最先设好 data-theme，避免首屏闪一下深色
 import App from './App.vue'
 import { reveal } from './lib/reveal'
+const pre = Object.assign(document.createElement('link'), { rel: 'preload', as: 'font', type: 'font/woff2', href: monaLatin, crossOrigin: 'anonymous' })
+document.head.appendChild(pre)
 
 // 刷新或进入页面一律从顶部开始：浏览器默认会把刷新前的滚动位置还原回来，
 // 首页主视觉（星球、刘看山）只在顶部看着完整

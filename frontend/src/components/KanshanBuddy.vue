@@ -41,24 +41,24 @@ function poke() { say('我是刘看山，这趟星际巡航的领航员。', 'wa
 </script>
 
 <template>
-  <div v-if="ok" class="buddy" :class="side" :style="{ '--w': width + 'px' }">
+  <div v-if="ok" class="buddy" :class="side" :style="{ '--w': width + 'px', '--h': height + 'px' }">
     <transition name="bub"><div v-if="bubble && showBubble" class="bubble" aria-live="polite">{{ bubble }}</div></transition>
     <canvas ref="canvas" class="kc" :style="{ width: width + 'px', height: height + 'px' }" title="刘看山" @click="poke" />
   </div>
 </template>
 
 <style scoped>
-.buddy { display: flex; align-items: flex-end; gap: 0; pointer-events: none; }
-.buddy.right { flex-direction: row-reverse; }
+.buddy { position: relative; width: var(--w); pointer-events: none; }
+/* 气泡绝对定位、不占位：容器始终只有画布大小。气泡在文档流里时，每换一句话容器宽高就变，挂在容器上的首页星球会跟着跳 */
 .kc { pointer-events: auto; cursor: pointer; display: block; }
 .bubble {
-  pointer-events: auto; max-width: 250px; margin-bottom: 64%; padding: 10px 14px 11px; position: relative; z-index: 1; font-size: 13px; line-height: 1.7; color: var(--ink);
-  background: rgba(var(--bg2), .78); border: 1px solid rgba(var(--fg), .16); border-radius: 4px; margin-right: -10px;
+  pointer-events: auto; position: absolute; bottom: calc(var(--h) * .74); width: max-content; max-width: 250px; padding: 10px 14px 11px; z-index: 1; font-size: 13px; line-height: 1.7; color: var(--ink);
+  background: rgba(var(--bg2), .78); border: 1px solid rgba(var(--fg), .16); border-radius: 4px;
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 0 24px rgba(var(--camp-a-rgb), .06);
 }
-/* 气泡贴近刘看山的头：往画布里压进去一截（画布左右两侧本来就是空的） */
-.buddy:not(.right) .bubble { margin-right: calc(var(--w) * -0.3); }
-.right .bubble { margin-left: calc(var(--w) * -0.3); }
+/* 气泡贴近刘看山的头：右边缘压进画布 30%（画布左右两侧本来就是空的），底边在头顶附近，长句往上长 */
+.buddy:not(.right) .bubble { right: calc(var(--w) * .7); }
+.right .bubble { left: calc(var(--w) * .7); }
 /* 通讯样式：等宽小标题 + 一个指向刘看山的小折角 */
 .bubble::before { content: "kanshan ›"; display: block; font: 11px var(--mono); color: var(--ink-3); margin-bottom: 2px; }
 .bubble::after { content: ""; position: absolute; right: -24px; top: calc(50% - 3px); width: 24px; height: 6px;
