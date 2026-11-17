@@ -60,6 +60,8 @@ class Settings:
     zhihu_base: str = "https://developer.zhihu.com"
     judge_concurrency: int = 6
     llm_concurrency: int = 16  # 02 §L：8 时抽主张与大模型判官排队明显
+    stance_model: Path | None = None   # 02 §D0：自训小模型目录；不设则不预筛
+    stance_none_min: float = 0.97
     extra: dict = field(default_factory=dict)
 
 
@@ -124,4 +126,6 @@ def load_settings() -> Settings:
         judges=tuple(judges),
         db_path=db_path,
         user_agent=_env(env, "USER_AGENT") or "parallax/0.1",
+        stance_model=Path(_env(env, "STANCE_MODEL")) if _env(env, "STANCE_MODEL") else None,
+        stance_none_min=float(_env(env, "STANCE_NONE_MIN") or 0.97),
     )

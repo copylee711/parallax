@@ -332,6 +332,28 @@ assert os.path.exists('runs/bge-v1/calibration.json'), '训练没有完成，去
 ### 8.8 用 Colab 也行
 Colab（<https://colab.research.google.com>）：菜单 **代码执行程序 → 更改运行时类型 → T4 GPU**。把 8.1 那个文件夹传到 Google Drive，挂载后 `%cd` 进去，命令和上面一样，只是路径不同。注意 Colab 免费版可能中途断开，长时间训练优先用 Kaggle。
 
+### 8.9 导出 ONNX、上传 Hugging Face、接入线上（2026-11-17，v3）
+
+```bash
+# 1) 只下权重相关文件（约 2.1GB）
+kaggle kernels output copy101/parallax -p training/outputs/bge-v3-weights --file-pattern 'runs/bge-v3/'
+# 2) 导出 ONNX + int8 量化，并在 debate5_eval 前 200 条上对比 PyTorch 与 ONNX
+training/.venv/Scripts/python training/export_onnx.py training/outputs/bge-v3-weights/runs/bge-v3     --out training/outputs/stance-v3-onnx --check training/data/debate5_eval.jsonl
+# 3) 上传 Hugging Face（私有库，12.05 作品公开时一起公开）：根目录放 PyTorch 权重，onnx/ 放量化模型
+# 4) 拷到服务器，在 /opt/parallax/.env 里加 PARALLAX_STANCE_MODEL=/data/models/stance-v3，重建容器
+scp training/outputs/stance-v3-onnx/{model.int8.onnx,tokenizer.json,calibration.json} xa:/opt/parallax/data/models/stance-v3/
+```
+
+- 导出需要训练环境里装 `onnx onnxruntime onnxscript`（只在本机用）。服务器只装 `onnxruntime` 和 `tokenizers`，不装 PyTorch。
+- 线上用法见规格 02 §D0：只接走先验校正后 `P(none) ≥ 0.97` 的格子，支持、反对仍交判官。`/api/status` 的 `stance_model` 显示是否加载成功。
+- 实际接走比例看 `call_log` 里 `service='stance_model'` 的 `status`（"接走 k/n"）。
+
+**v3 实测结果（2026-11-17）**：
+- 量化 ONNX 与 PyTorch 在 debate5_eval 前 200 条上预测一致 98.0%（196/200）；量化模型 570MB。本机 CPU 单条约 356 毫秒。
+- 服务器（xa，Xeon 8173M 2.0GHz，无 VNNI）容器内：单条 512 token 约 2.6–3.2 秒，256 token 约 1 秒，加载约 15 秒。一个议题约 1000 个格子要 17–40 分钟。
+- 结论：线上不启用（第 4 步不做），理由见规格 02 §D0。模型已传到私有库 `Copy101/parallax-stance-v3`，服务器 `/opt/parallax/data/models/stance-v3` 也留着一份，以后换机器只需设环境变量。
+- 注意：fp32 ONNX 超过 2GB 时权重会拆成几百个外部文件，脚本量化完会删掉，只留三个文件。数据文件按 `\n` 分行，不要用 `splitlines()`（回答里有 U+2028）。
+
 ---
 
 ## 9. 评测（训练负责人，本机，1 分钟）

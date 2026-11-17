@@ -143,3 +143,49 @@ async def test_llm_judge_steps_in_when_decider_unavailable(settings, db, fake_sl
     assert panel.available() == ["pplx", "llm"]
     assert second["p1"].label == "support" and second["p1"].raw == {"pplx": ["support", 0.9], "llm": ["support", 0.95]}
     await panel.aclose()
+
+
+class _FakePrefilter:
+    """02 §D0：模拟小模型，接走给定命题的"未涉及"格子"""
+    name = "stance-v3"
+
+    def __init__(self, take):
+        self.take = take
+
+    async def prefilter(self, state, props, topic_id=None):
+        from app.clients.judges import Cell
+        return {pid: Cell("none", 0.99, False, {self.name: ["none", 0.99]}) for pid in props if pid in self.take}
+
+
+async def test_prefilter_takes_confident_none_and_judges_the_rest(settings, db, fake_sleep):
+    seen = []
+    transport = _decider_transport({
+        "jev.test": {"p2": ("support", 0.95)},
+        "or.test": {"p2": ("support", 0.9)},
+    }, seen)
+    panel = JudgePanel.from_settings(settings, db, transport=transport, sleep=fake_sleep)
+    panel.prefilter = _FakePrefilter({"p1"})
+    cells = await panel.judge("回答正文", {"p1": "命题一", "p2": "命题二"})
+    assert list(cells) == ["p1", "p2"]
+    assert cells["p1"].label == "none" and cells["p1"].raw == {"stance-v3": ["none", 0.99]}
+    assert cells["p2"].label == "support"
+    # 判官只收到没被接走的命题
+    assert all(set(body["questions"]) == {"p2"} for _, body, _ in seen)
+    await panel.aclose()
+
+
+async def test_prefilter_taking_everything_skips_judges(settings, db, fake_sleep):
+    seen = []
+    transport = _decider_transport({"jev.test": {}, "or.test": {}}, seen)
+    panel = JudgePanel.from_settings(settings, db, transport=transport, sleep=fake_sleep)
+    panel.prefilter = _FakePrefilter({"p1", "p2"})
+    cells = await panel.judge("回答正文", {"p1": "命题一", "p2": "命题二"})
+    assert {c.label for c in cells.values()} == {"none"}
+    assert seen == []
+    await panel.aclose()
+
+
+def test_model_only_cells_never_become_training_samples():
+    """小模型单独判出的格子只有一个来源，导出训练集时必须被排除（不自己教自己）"""
+    from app.training_export import agreed
+    assert agreed(json.dumps({"raw": {"stance-v3": ["none", 0.99]}, "low": False})) is None

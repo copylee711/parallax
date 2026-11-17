@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from .clients.judges import JudgePanel
 from .clients.llm import LLMClient
+from .clients.stance_model import StanceModel
 from .clients.zhihu import ZhihuClient
 from .config import Settings
 from .db import Database
@@ -24,12 +25,15 @@ class Services:
     def create(cls, settings: Settings) -> "Services":
         db = Database(settings.db_path)
         llm = LLMClient(settings, db) if settings.providers else None
+        judges = JudgePanel.from_settings(settings, db, llm=llm) if (settings.judges or llm) else None
+        if judges is not None:
+            judges.prefilter = StanceModel.load(settings.stance_model, db, none_min=settings.stance_none_min)
         return cls(
             settings=settings,
             db=db,
             zhihu=ZhihuClient(settings, db) if settings.zhihu_secrets else None,
             llm=llm,
-            judges=JudgePanel.from_settings(settings, db, llm=llm) if (settings.judges or llm) else None,
+            judges=judges,
         )
 
     async def aclose(self) -> None:
@@ -54,5 +58,6 @@ class Services:
             "zhihu": {"search_remaining": search_remaining, "keys": keys_ok},
             "llm": {"provider": provider},
             "judges": judges,
+            "stance_model": self.judges.prefilter.name if self.judges and self.judges.prefilter else None,
             "accepting": bool(keys_ok and search_remaining > SEARCH_RESERVE and provider and judges),
         }

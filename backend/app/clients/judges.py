@@ -264,10 +264,12 @@ class LLMJudge:
 
 
 class JudgePanel:
-    def __init__(self, judges: list):
+    def __init__(self, judges: list, prefilter=None):
         if not judges:
             raise ValueError("no judge configured")
         self.judges = judges
+        # 02 §D0：自训小模型（clients/stance_model.StanceModel），先接走有把握的"未涉及"格子
+        self.prefilter = prefilter
 
     @classmethod
     def from_settings(cls, settings: Settings, db: Database, *, llm: LLMClient | None = None, **kw) -> "JudgePanel":
@@ -303,6 +305,12 @@ class JudgePanel:
         return [j.name for j in self.judges if not j.disabled][:2]
 
     async def judge(self, state: str, props: dict[str, str], topic_id: str | None = None) -> dict[str, Cell]:
+        taken = await self.prefilter.prefilter(state, props, topic_id) if self.prefilter else {}
+        rest = {pid: t for pid, t in props.items() if pid not in taken}
+        judged = await self._judge(state, rest, topic_id) if rest else {}
+        return {pid: taken[pid] if pid in taken else judged[pid] for pid in props}
+
+    async def _judge(self, state: str, props: dict[str, str], topic_id: str | None = None) -> dict[str, Cell]:
         active = [j for j in self.judges if not j.disabled][:2]
         results = list(await asyncio.gather(*(j.judge(state, props, topic_id) for j in active)))
         # 某个判官在这次请求里失效（如 451 后被停用）：立刻换下一个可用判官补判这个回答，不退化成单判官。
