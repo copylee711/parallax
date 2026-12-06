@@ -1,0 +1,1580 @@
+[
+ {
+  "topic_id": "t_3a218be4e4",
+  "question": "斯坦福学者与 AI 提出引力理论与量子力学统一的新理论，如何理解该事件？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "explain",
+  "confidence": 0.85,
+  "low": false,
+  "by": {
+   "llm": [
+    "explain",
+    0.85
+   ],
+   "judge": [
+    "explain",
+    0.627
+   ]
+  }
+ },
+ {
+  "topic_id": "t_64066c3b5e",
+  "question": "A股重要调整30日起实施，融资保证金比例下限从100%降低至80%，调整落地后将为市场带来哪些变量？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [
+   "explain",
+   "debate"
+  ],
+  "predicted": "debate",
+  "confidence": 0.442,
+  "low": true,
+  "by": {
+   "judge": [
+    "debate",
+    0.442
+   ]
+  }
+ },
+ {
+  "topic_id": "t_fa0d45cf54",
+  "question": "如何看待蔡磊进入渐冻症终末期，其妻子称上次与蔡磊见面全程没有说话而是一直在哭？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.892,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.6
+   ],
+   "judge": [
+    "debate",
+    0.892
+   ]
+  }
+ },
+ {
+  "topic_id": "t_990c44958a",
+  "question": "多家机器人公司进入破产清算，两年近30家机器人公司倒闭，机器人赛道融资火热，为什么还会出现企业倒闭潮？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [],
+  "predicted": "cause",
+  "confidence": 0.965,
+  "low": false,
+  "by": {
+   "judge": [
+    "cause",
+    0.965
+   ]
+  }
+ },
+ {
+  "topic_id": "t_7436a471b0",
+  "question": "现在读法学还有前途吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [
+   "experience"
+  ],
+  "predicted": "debate",
+  "confidence": 0.9,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.9
+   ],
+   "judge": [
+    "debate",
+    0.9
+   ]
+  }
+ },
+ {
+  "topic_id": "t_1ac21314ac",
+  "question": "日本拟调整「老人」定义，将老年人年龄标准从65岁调整为70岁或75岁，背后出于哪些考量？将带来啥影响？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [],
+  "predicted": "cause",
+  "confidence": 0.929,
+  "low": false,
+  "by": {
+   "llm": [
+    "cause",
+    0.9
+   ],
+   "judge": [
+    "cause",
+    0.929
+   ]
+  }
+ },
+ {
+  "topic_id": "t_859bf4cb47",
+  "question": "如何看待韩国高考中国史题正确率不足一成？这道题难度究竟如何？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "explain",
+  "confidence": 0.5,
+  "low": true,
+  "by": {
+   "llm": [
+    "explain",
+    0.72
+   ],
+   "judge": [
+    "debate",
+    0.864
+   ]
+  }
+ },
+ {
+  "topic_id": "t_000934a660",
+  "question": "大学生性价比高的笔记本电脑推荐",
+  "source": "user",
+  "gold": "pick",
+  "also_ok": [],
+  "predicted": "pick",
+  "confidence": 0.993,
+  "low": false,
+  "by": {
+   "llm": [
+    "pick",
+    0.97
+   ],
+   "judge": [
+    "pick",
+    0.993
+   ]
+  }
+ },
+ {
+  "topic_id": "t_8f3b3385e9",
+  "question": "长期早睡是一种怎样的体验？",
+  "source": "hot",
+  "gold": "experience",
+  "also_ok": [],
+  "predicted": "experience",
+  "confidence": 0.994,
+  "low": false,
+  "by": {
+   "judge": [
+    "experience",
+    0.994
+   ]
+  }
+ },
+ {
+  "topic_id": "t_678bda8830",
+  "question": "程序员应该转管理吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [
+   "experience"
+  ],
+  "predicted": "debate",
+  "confidence": 0.968,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.95
+   ],
+   "judge": [
+    "debate",
+    0.968
+   ]
+  }
+ },
+ {
+  "topic_id": "t_c7543eb710",
+  "question": "华为给鸿蒙 6 万员工加工资，并授予鸿蒙团队集体大功连，对此你怎么看？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [
+   "review"
+  ],
+  "predicted": "debate",
+  "confidence": 0.871,
+  "low": false,
+  "by": {
+   "judge": [
+    "debate",
+    0.871
+   ]
+  }
+ },
+ {
+  "topic_id": "t_368c117395",
+  "question": "如果寄生虫长成蟑螂大小，那是不是也意味着失去寄生能力了？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [],
+  "predicted": "explain",
+  "confidence": 0.902,
+  "low": false,
+  "by": {
+   "judge": [
+    "explain",
+    0.902
+   ]
+  }
+ },
+ {
+  "topic_id": "t_87b83a89ad",
+  "question": "如何看待马斯克离开深圳，突访上海？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [
+   "cause"
+  ],
+  "predicted": "debate",
+  "confidence": 0.947,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.75
+   ],
+   "judge": [
+    "debate",
+    0.947
+   ]
+  }
+ },
+ {
+  "topic_id": "t_dfab4aeafa",
+  "question": "为什么好多动物都长尾巴，而我们人类却不长尾巴，长尾巴多好呀，长尾巴没事做的时候就可以摇来摇去？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [
+   "cause"
+  ],
+  "predicted": "explain",
+  "confidence": 0.9,
+  "low": false,
+  "by": {
+   "llm": [
+    "explain",
+    0.9
+   ],
+   "judge": [
+    "explain",
+    0.784
+   ]
+  }
+ },
+ {
+  "topic_id": "t_d47a966689",
+  "question": "小林制药保健品致数百人死亡、上千人肾损伤，暴露出哪些问题？跨境消费者被排除出赔偿名单，还能成功维权吗？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "cause",
+  "confidence": 0.765,
+  "low": false,
+  "by": {
+   "llm": [
+    "cause",
+    0.72
+   ],
+   "judge": [
+    "cause",
+    0.765
+   ]
+  }
+ },
+ {
+  "topic_id": "t_885e5ad682",
+  "question": "12 月多地出现 31℃反常高温，这一气候信号背后有哪些值得警惕的风险？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [
+   "cause"
+  ],
+  "predicted": "cause",
+  "confidence": 0.85,
+  "low": false,
+  "by": {
+   "llm": [
+    "cause",
+    0.85
+   ],
+   "judge": [
+    "cause",
+    0.594
+   ]
+  }
+ },
+ {
+  "topic_id": "t_afac8731d0",
+  "question": "黄仁勋结束 12 小时闭门质询、否认泄密，特朗普说没问题就让他回去工作，这场调查本质是在争什么？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "cause",
+  "confidence": 0.645,
+  "low": false,
+  "by": {
+   "judge": [
+    "cause",
+    0.645
+   ]
+  }
+ },
+ {
+  "topic_id": "t_00e42e8530",
+  "question": "马拉松热是好事吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.984,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.95
+   ],
+   "judge": [
+    "debate",
+    0.984
+   ]
+  }
+ },
+ {
+  "topic_id": "t_8d5a9b3703",
+  "question": "吃素对身体更好吗",
+  "source": "user",
+  "gold": "explain",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "debate",
+  "confidence": 0.95,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.95
+   ],
+   "judge": [
+    "debate",
+    0.439
+   ]
+  }
+ },
+ {
+  "topic_id": "t_b765f7bdbf",
+  "question": "明星代言翻车应该承担连带责任吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.986,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.97
+   ],
+   "judge": [
+    "debate",
+    0.986
+   ]
+  }
+ },
+ {
+  "topic_id": "t_38a7d9f621",
+  "question": "酒店的浴室为什么大多是透明的？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [
+   "explain"
+  ],
+  "predicted": "cause",
+  "confidence": 0.95,
+  "low": false,
+  "by": {
+   "llm": [
+    "cause",
+    0.95
+   ],
+   "judge": [
+    "cause",
+    0.764
+   ]
+  }
+ },
+ {
+  "topic_id": "t_dfd8e0a965",
+  "question": "男篮世预赛，中国男篮加时 100-101 黎巴嫩男篮，李弘权30分，周琦21+15，如何评价本场比赛？",
+  "source": "hot",
+  "gold": "review",
+  "also_ok": [],
+  "predicted": "review",
+  "confidence": 0.97,
+  "low": false,
+  "by": {
+   "llm": [
+    "review",
+    0.97
+   ],
+   "judge": [
+    "review",
+    0.969
+   ]
+  }
+ },
+ {
+  "topic_id": "t_077b23386f",
+  "question": "如何看待女子称因年龄超 40 岁被酒店拒绝入住？预订平台没有醒目提示，这种规定合法吗？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [
+   "explain"
+  ],
+  "predicted": "debate",
+  "confidence": 0.95,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.85
+   ],
+   "judge": [
+    "debate",
+    0.95
+   ]
+  }
+ },
+ {
+  "topic_id": "t_39ad494b6f",
+  "question": "最近四川严查 3C 认证、税务、假冒、社保等，据说很多商家都关门了，为什么会突然严查了？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [],
+  "predicted": "cause",
+  "confidence": 0.967,
+  "low": false,
+  "by": {
+   "llm": [
+    "cause",
+    0.95
+   ],
+   "judge": [
+    "cause",
+    0.967
+   ]
+  }
+ },
+ {
+  "topic_id": "t_8a32fc08fe",
+  "question": "腾讯披露WorkBuddy近七天年化收入超5亿美元，有用户月付4万元买服务，数据背后有多大「含金量」？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "explain",
+  "confidence": 0.5,
+  "low": true,
+  "by": {
+   "llm": [
+    "explain",
+    0.72
+   ],
+   "judge": [
+    "review",
+    0.417
+   ]
+  }
+ },
+ {
+  "topic_id": "t_e49b630acc",
+  "question": "有闲钱应该提前还房贷吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.969,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.95
+   ],
+   "judge": [
+    "debate",
+    0.969
+   ]
+  }
+ },
+ {
+  "topic_id": "t_dabc6de64e",
+  "question": "男子失业后断供房贷靠跑外卖维生，法院判决非恶意断供，涉案房系唯一住所暂不拍卖房产，如何从法律角度解读？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [],
+  "predicted": "explain",
+  "confidence": 0.85,
+  "low": false,
+  "by": {
+   "llm": [
+    "explain",
+    0.85
+   ],
+   "judge": [
+    "explain",
+    0.629
+   ]
+  }
+ },
+ {
+  "topic_id": "t_feec8430ff",
+  "question": "婚前应该同居吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.98,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.98
+   ],
+   "judge": [
+    "debate",
+    0.952
+   ]
+  }
+ },
+ {
+  "topic_id": "t_ff8d6a0e22",
+  "question": "神秘模型 Gestalt 横空出世，设计基准上大幅超越 Claude、GPT，这款模型到底是啥来历？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [],
+  "predicted": "explain",
+  "confidence": 0.85,
+  "low": false,
+  "by": {
+   "llm": [
+    "explain",
+    0.85
+   ],
+   "judge": [
+    "explain",
+    0.797
+   ]
+  }
+ },
+ {
+  "topic_id": "t_fdb7d324ac",
+  "question": "某些动物灭绝一定要怪人类吗？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [
+   "explain"
+  ],
+  "predicted": "debate",
+  "confidence": 0.9,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.9
+   ],
+   "judge": [
+    "debate",
+    0.628
+   ]
+  }
+ },
+ {
+  "topic_id": "t_134f87fbb4",
+  "question": "R星劝玩家别用任务清单和攻略玩《GTA6》，说放慢才能感受到手工打磨的细节，如何评价？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [
+   "review"
+  ],
+  "predicted": "review",
+  "confidence": 0.5,
+  "low": true,
+  "by": {
+   "llm": [
+    "review",
+    0.9
+   ],
+   "judge": [
+    "debate",
+    0.538
+   ]
+  }
+ },
+ {
+  "topic_id": "t_33387beac2",
+  "question": "名校光环真的重要吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.902,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.9
+   ],
+   "judge": [
+    "debate",
+    0.902
+   ]
+  }
+ },
+ {
+  "topic_id": "t_cf4b998a88",
+  "question": "旅游应该跟团还是自由行",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [
+   "guide"
+  ],
+  "predicted": "debate",
+  "confidence": 0.97,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.97
+   ],
+   "judge": [
+    "debate",
+    0.916
+   ]
+  }
+ },
+ {
+  "topic_id": "t_47cd5aab13",
+  "question": "孩子应该富养还是穷养",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.987,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.98
+   ],
+   "judge": [
+    "debate",
+    0.987
+   ]
+  }
+ },
+ {
+  "topic_id": "t_8cbd9523b7",
+  "question": "信用卡近一年减少 3400 万张，信用卡为何逐渐失去吸引力？背后反映出消费者支付习惯发生了哪些变化？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [],
+  "predicted": "cause",
+  "confidence": 0.978,
+  "low": false,
+  "by": {
+   "llm": [
+    "cause",
+    0.95
+   ],
+   "judge": [
+    "cause",
+    0.978
+   ]
+  }
+ },
+ {
+  "topic_id": "t_a61b029db4",
+  "question": "广电部署微短剧专项治理，2026年内近50万部微短剧下架，为何着重强调降低重生、甜宠、穿越短剧比例？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [],
+  "predicted": "cause",
+  "confidence": 0.974,
+  "low": false,
+  "by": {
+   "judge": [
+    "cause",
+    0.974
+   ]
+  }
+ },
+ {
+  "topic_id": "t_872bdb726e",
+  "question": "大学生应该做兼职吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.98,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.97
+   ],
+   "judge": [
+    "debate",
+    0.98
+   ]
+  }
+ },
+ {
+  "topic_id": "t_8494a04212",
+  "question": "如何评价冯骥在《后 AI 时代最重要的问题》一文中的思考和想法？",
+  "source": "hot",
+  "gold": "review",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "review",
+  "confidence": 0.526,
+  "low": true,
+  "by": {
+   "judge": [
+    "review",
+    0.526
+   ]
+  }
+ },
+ {
+  "topic_id": "t_53cd3be6f3",
+  "question": "学区房还值得买吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.926,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.9
+   ],
+   "judge": [
+    "debate",
+    0.926
+   ]
+  }
+ },
+ {
+  "topic_id": "t_78e7ed135c",
+  "question": "如何看待11月21日三维ns方程有限时间爆破的形式化证明疑似已经完成？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "debate",
+  "confidence": 0.85,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.85
+   ],
+   "judge": [
+    "debate",
+    0.818
+   ]
+  }
+ },
+ {
+  "topic_id": "t_2dbe79f712",
+  "question": "煮茶叶蛋时为什么不剥皮？剥皮后泡一晚不是更入味吗？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [],
+  "predicted": "explain",
+  "confidence": 0.9,
+  "low": false,
+  "by": {
+   "llm": [
+    "explain",
+    0.9
+   ],
+   "judge": [
+    "explain",
+    0.539
+   ]
+  }
+ },
+ {
+  "topic_id": "t_5445965b4b",
+  "question": "情侣求婚关键时刻，服务员闯入询问「能否拿走纸箱」，餐厅提出抹零49元，服务员闯入合理吗？餐厅该补偿吗？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.9,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.9
+   ]
+  }
+ },
+ {
+  "topic_id": "t_02efb6dbca",
+  "question": "如何评价刚播出的俄剧《斯大林》？",
+  "source": "hot",
+  "gold": "review",
+  "also_ok": [],
+  "predicted": "review",
+  "confidence": 0.971,
+  "low": false,
+  "by": {
+   "judge": [
+    "review",
+    0.971
+   ]
+  }
+ },
+ {
+  "topic_id": "t_02dab052ff",
+  "question": "高铁会取代国内航班吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.95,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.95
+   ],
+   "judge": [
+    "debate",
+    0.828
+   ]
+  }
+ },
+ {
+  "topic_id": "t_7ba1c478c7",
+  "question": "为什么现在高铁、火车不能开窗，以前火车却可以？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [
+   "cause"
+  ],
+  "predicted": "cause",
+  "confidence": 0.532,
+  "low": true,
+  "by": {
+   "judge": [
+    "cause",
+    0.532
+   ]
+  }
+ },
+ {
+  "topic_id": "t_7d191be24f",
+  "question": "你觉得BLG 的冠军皮肤会怎么选？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [
+   "pick"
+  ],
+  "predicted": "pick",
+  "confidence": 0.5,
+  "low": true,
+  "by": {
+   "llm": [
+    "pick",
+    0.85
+   ],
+   "judge": [
+    "debate",
+    0.461
+   ]
+  }
+ },
+ {
+  "topic_id": "t_da7914e69a",
+  "question": "DeepSeek 宣称开源生产级昇腾推理代码，官方放出对比图中的「某竞品」可能是谁？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "explain",
+  "confidence": 0.456,
+  "low": true,
+  "by": {
+   "judge": [
+    "explain",
+    0.456
+   ]
+  }
+ },
+ {
+  "topic_id": "t_821b60415e",
+  "question": "特朗普称黄仁勋是「国家瑰宝」，若在美遇不公可去中国，黄仁勋未来若来华可能有哪些选择？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [
+   "cause"
+  ],
+  "predicted": "debate",
+  "confidence": 0.0,
+  "low": true,
+  "by": {}
+ },
+ {
+  "topic_id": "t_48a07899a4",
+  "question": "人形机器兵首次亮相中国航展，这是什么？与机器狼协同执行任务，展现了哪些作战能力？背后涉及哪些突破？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [],
+  "predicted": "explain",
+  "confidence": 0.944,
+  "low": false,
+  "by": {
+   "llm": [
+    "explain",
+    0.72
+   ],
+   "judge": [
+    "explain",
+    0.944
+   ]
+  }
+ },
+ {
+  "topic_id": "t_36db5b6b4f",
+  "question": "年轻人应该早点结婚吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.971,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.97
+   ],
+   "judge": [
+    "debate",
+    0.971
+   ]
+  }
+ },
+ {
+  "topic_id": "t_2056718013",
+  "question": "中韩自贸协定谈判里，中方首次同意给予韩国电影、游戏等领域最惠国待遇，将给两国影视行业带来哪些机遇？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [
+   "explain",
+   "debate"
+  ],
+  "predicted": "cause",
+  "confidence": 0.55,
+  "low": false,
+  "by": {
+   "llm": [
+    "cause",
+    0.55
+   ]
+  }
+ },
+ {
+  "topic_id": "t_3f95daef6e",
+  "question": "毕业应该去国企还是私企",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.986,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.98
+   ],
+   "judge": [
+    "debate",
+    0.986
+   ]
+  }
+ },
+ {
+  "topic_id": "t_acf7a99bbb",
+  "question": "直播带货值得信任吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [
+   "review"
+  ],
+  "predicted": "debate",
+  "confidence": 0.9,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.9
+   ],
+   "judge": [
+    "debate",
+    0.571
+   ]
+  }
+ },
+ {
+  "topic_id": "t_41b04d14b2",
+  "question": "媒体称中国 AI 人才不再迷恋美国成群回国，这一趋势背后的核心动因是什么？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [],
+  "predicted": "cause",
+  "confidence": 0.977,
+  "low": false,
+  "by": {
+   "llm": [
+    "cause",
+    0.95
+   ],
+   "judge": [
+    "cause",
+    0.977
+   ]
+  }
+ },
+ {
+  "topic_id": "t_d62d4c42a2",
+  "question": "车企 11 月交付成绩单出炉，小鹏单月首次突破 6 万台，小米交付超 5 万台，如何评价各家车企表现？",
+  "source": "hot",
+  "gold": "review",
+  "also_ok": [],
+  "predicted": "review",
+  "confidence": 0.841,
+  "low": false,
+  "by": {
+   "judge": [
+    "review",
+    0.841
+   ]
+  }
+ },
+ {
+  "topic_id": "t_87ed7c9953",
+  "question": "AI解决了黎曼猜想，为什么室温超导还没被AI解决？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [
+   "cause"
+  ],
+  "predicted": "cause",
+  "confidence": 0.526,
+  "low": true,
+  "by": {
+   "judge": [
+    "cause",
+    0.526
+   ]
+  }
+ },
+ {
+  "topic_id": "t_1867655960",
+  "question": "中国标准化研究院发布十大最宜居城市，北京、济南、青岛排前三，怎样看待这份榜单？你心中的宜居城市是哪些？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [
+   "pick"
+  ],
+  "predicted": "debate",
+  "confidence": 0.688,
+  "low": false,
+  "by": {
+   "judge": [
+    "debate",
+    0.688
+   ]
+  }
+ },
+ {
+  "topic_id": "t_55533aa209",
+  "question": "数学家称与 AI 合作证明了黎曼猜想，证明稿超 25 万页，黎曼猜想真的被解决了吗？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [],
+  "predicted": "explain",
+  "confidence": 0.9,
+  "low": false,
+  "by": {
+   "llm": [
+    "explain",
+    0.9
+   ],
+   "judge": [
+    "explain",
+    0.804
+   ]
+  }
+ },
+ {
+  "topic_id": "t_adaaa2664d",
+  "question": "体制内工作值得待一辈子吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [
+   "experience"
+  ],
+  "predicted": "debate",
+  "confidence": 0.939,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.9
+   ],
+   "judge": [
+    "debate",
+    0.939
+   ]
+  }
+ },
+ {
+  "topic_id": "t_7befd5d395",
+  "question": "大众汽车与工会薪资谈判仅持续2小时就宣告失败的根本原因是什么？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [],
+  "predicted": "cause",
+  "confidence": 0.986,
+  "low": false,
+  "by": {
+   "llm": [
+    "cause",
+    0.95
+   ],
+   "judge": [
+    "cause",
+    0.986
+   ]
+  }
+ },
+ {
+  "topic_id": "t_9934990f78",
+  "question": "婆婆在明知泡面过期的情况下给了我一箱泡面，我表面开心收下但是心里不太舒服，可以被理解吗？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.841,
+  "low": false,
+  "by": {
+   "judge": [
+    "debate",
+    0.841
+   ]
+  }
+ },
+ {
+  "topic_id": "t_cc37cd1198",
+  "question": "AI绘画算不算艺术",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.973,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.97
+   ],
+   "judge": [
+    "debate",
+    0.973
+   ]
+  }
+ },
+ {
+  "topic_id": "t_4dace03dc7",
+  "question": "有哪些值得一读的科幻小说",
+  "source": "user",
+  "gold": "pick",
+  "also_ok": [],
+  "predicted": "pick",
+  "confidence": 0.995,
+  "low": false,
+  "by": {
+   "llm": [
+    "pick",
+    0.95
+   ],
+   "judge": [
+    "pick",
+    0.995
+   ]
+  }
+ },
+ {
+  "topic_id": "t_d3fa3b0303",
+  "question": "BLG 单刷 LCK 赛区四支战队夺冠，这是不是迄今为止最具含金量的冠军？",
+  "source": "hot",
+  "gold": "review",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "debate",
+  "confidence": 0.9,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.9
+   ],
+   "judge": [
+    "debate",
+    0.633
+   ]
+  }
+ },
+ {
+  "topic_id": "t_9ec9fa5859",
+  "question": "应该让孩子玩电子游戏吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.991,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.97
+   ],
+   "judge": [
+    "debate",
+    0.991
+   ]
+  }
+ },
+ {
+  "topic_id": "t_f1391f4e04",
+  "question": "伴侣出轨应该原谅吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.97,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.97
+   ],
+   "judge": [
+    "debate",
+    0.949
+   ]
+  }
+ },
+ {
+  "topic_id": "t_d565b867be",
+  "question": "贵州「猪屎坪」改名为「珠饰坪」，四川「杀人坳、屙屎梁」等多地也将改名，这背后有哪些考量？你支持改名吗？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "debate",
+  "confidence": 0.817,
+  "low": false,
+  "by": {
+   "judge": [
+    "debate",
+    0.817
+   ]
+  }
+ },
+ {
+  "topic_id": "t_e7746a325b",
+  "question": "特朗普称将与伊朗达成一项永久性协议，为何会在这一时间放出这一消息？永久性协议内可能包含哪些内容？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [],
+  "predicted": "cause",
+  "confidence": 0.9,
+  "low": false,
+  "by": {
+   "llm": [
+    "cause",
+    0.9
+   ],
+   "judge": [
+    "cause",
+    0.814
+   ]
+  }
+ },
+ {
+  "topic_id": "t_0417cf5abb",
+  "question": "裸辞是一种怎样的体验",
+  "source": "user",
+  "gold": "experience",
+  "also_ok": [],
+  "predicted": "experience",
+  "confidence": 0.993,
+  "low": false,
+  "by": {
+   "llm": [
+    "experience",
+    0.97
+   ],
+   "judge": [
+    "experience",
+    0.993
+   ]
+  }
+ },
+ {
+  "topic_id": "t_99fa009413",
+  "question": "京东烧钱 500 亿做外卖订单份额仅 5%，其花钱效率和美团阿里差在哪？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "cause",
+  "confidence": 0.765,
+  "low": false,
+  "by": {
+   "judge": [
+    "cause",
+    0.765
+   ]
+  }
+ },
+ {
+  "topic_id": "t_e444f3d699",
+  "question": "电竞算不算体育",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.98,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.98
+   ],
+   "judge": [
+    "debate",
+    0.962
+   ]
+  }
+ },
+ {
+  "topic_id": "t_665c408a83",
+  "question": "骑手一句「treetree的」带火披萨店炸鸡，老板直言爆单做不过来，为啥此类视频能迅速调起大众购买欲？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [],
+  "predicted": "cause",
+  "confidence": 0.938,
+  "low": false,
+  "by": {
+   "judge": [
+    "cause",
+    0.938
+   ]
+  }
+ },
+ {
+  "topic_id": "t_337562b09f",
+  "question": "电子书能取代纸质书吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.97,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.97
+   ],
+   "judge": [
+    "debate",
+    0.954
+   ]
+  }
+ },
+ {
+  "topic_id": "t_40ceb4e977",
+  "question": "中国新能源企业在芬建厂涉人口贩运调查，出海中企该如何规避海外用工合规风险？",
+  "source": "hot",
+  "gold": "guide",
+  "also_ok": [],
+  "predicted": "guide",
+  "confidence": 0.876,
+  "low": false,
+  "by": {
+   "llm": [
+    "guide",
+    0.85
+   ],
+   "judge": [
+    "guide",
+    0.876
+   ]
+  }
+ },
+ {
+  "topic_id": "t_2a15b61ebb",
+  "question": "江苏人民医院一台人形仿真机器人被指吓人，网友称引发「恐怖谷效应」，你怎么看？机器人有必要这么仿真吗？",
+  "source": "hot",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.925,
+  "low": false,
+  "by": {
+   "judge": [
+    "debate",
+    0.925
+   ]
+  }
+ },
+ {
+  "topic_id": "t_5b7c58f996",
+  "question": "读博后悔吗",
+  "source": "user",
+  "gold": "experience",
+  "also_ok": [],
+  "predicted": "experience",
+  "confidence": 0.95,
+  "low": false,
+  "by": {
+   "llm": [
+    "experience",
+    0.95
+   ],
+   "judge": [
+    "experience",
+    0.92
+   ]
+  }
+ },
+ {
+  "topic_id": "t_6ad112d81e",
+  "question": "跳槽是涨薪的最好方式吗",
+  "source": "user",
+  "gold": "debate",
+  "also_ok": [],
+  "predicted": "debate",
+  "confidence": 0.902,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.9
+   ],
+   "judge": [
+    "debate",
+    0.902
+   ]
+  }
+ },
+ {
+  "topic_id": "t_b207b687ef",
+  "question": "Lean与 Mathlib 社区联合声明，正式确认 Alpöge 对黎曼猜想的证明正确，这意味着什么？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [],
+  "predicted": "cause",
+  "confidence": 0.5,
+  "low": true,
+  "by": {
+   "llm": [
+    "cause",
+    0.72
+   ],
+   "judge": [
+    "explain",
+    0.418
+   ]
+  }
+ },
+ {
+  "topic_id": "t_37010369e4",
+  "question": "「不要公开宣布你的个人目标」有没有道理？",
+  "source": "hot",
+  "gold": "explain",
+  "also_ok": [
+   "debate"
+  ],
+  "predicted": "debate",
+  "confidence": 0.9,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.9
+   ],
+   "judge": [
+    "debate",
+    0.696
+   ]
+  }
+ },
+ {
+  "topic_id": "t_6e147f7dbb",
+  "question": "VOGUE 编辑搭优衣库被网友嘲精致土，时尚编辑为什么也会被嘲土？你觉得这样搭好看吗？",
+  "source": "hot",
+  "gold": "cause",
+  "also_ok": [
+   "debate",
+   "review"
+  ],
+  "predicted": "debate",
+  "confidence": 0.85,
+  "low": false,
+  "by": {
+   "llm": [
+    "debate",
+    0.85
+   ],
+   "judge": [
+    "debate",
+    0.622
+   ]
+  }
+ }
+]

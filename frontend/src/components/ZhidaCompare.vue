@@ -30,7 +30,7 @@ interface Line { kind: 'h' | 'li' | 'p'; segs: Seg[] }
 const lines = computed<Line[]>(() => content.value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
   let kind: Line['kind'] = 'p'
   if (/^#{1,6}\s/.test(l)) { kind = 'h'; l = l.replace(/^#{1,6}\s+/, '') }
-  else if (/^([-*•]|\d+[.、)])\s*/.test(l)) { kind = 'li'; l = l.replace(/^[-*•]\s*/, '') }
+  else if (/^([-*•]\s|\d+[.、)]\s?)/.test(l)) { kind = 'li'; l = l.replace(/^[-*•]\s+/, '') }
   const segs: Seg[] = []
   let last = 0
   for (const m of l.matchAll(/\*\*(.+?)\*\*/g)) {
