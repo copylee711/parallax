@@ -5,11 +5,13 @@ import { computed, ref } from 'vue'
 import type { Topic } from '../api'
 import { hasCamps, orderedCamps } from '../lib/geo'
 import { recentHeavy } from '../lenses/shared'
+import PredictionCard from './PredictionCard.vue'
 
 const props = defineProps<{ topic: Topic }>()
 const emit = defineEmits<{ select: [id: string] }>()
 
 const bands = computed(() => props.topic.timeline?.bands ?? [])
+const preds = computed(() => props.topic.timeline?.predictions ?? [])
 // 近期的事：早年的回答多半说的是别的事件，不画年份对比
 const recent = computed(() => recentHeavy(props.topic))
 const split = computed(() => hasCamps(props.topic))
@@ -108,7 +110,12 @@ const tone = (k: number) => `color-mix(in srgb, var(--ink) ${100 - k * 14}%, var
         <text v-if="l.last" :x="TX1 + 12" :y="labelY[l.id] + 4" class="lab">{{ shortText(text(l.id)) }}</text>
       </g>
     </svg>
-    <p class="sans small faint">某个时间片里表态的回答少于 {{ MIN_N }} 个时，线在那里断开。预测的回头检验正在接入。</p>
+    <p class="sans small faint">某个时间片里表态的回答少于 {{ MIN_N }} 个时，线在那里断开。</p>
+    <template v-if="preds.length">
+      <h3 class="sub">星光到站 <small class="sans faint">几年前回答里的预测，用之后发布的公开报道回头核对；点开看结果</small></h3>
+      <div class="preds"><PredictionCard v-for="p in preds" :key="p.id" :p="p" :topic="topic" /></div>
+    </template>
+    <p v-else class="sans small faint">这张图还没做预测的回头检验：星光还没走完回头的路。</p>
   </section>
   <section v-else class="time">
     <h2 class="section-title" data-label="light-years">星光的年份</h2>
@@ -138,4 +145,5 @@ const tone = (k: number) => `color-mix(in srgb, var(--ink) ${100 - k * 14}%, var
 .line.off { opacity: .18; }
 .lab { font-size: 13px; fill: var(--ink); }
 .small { font-size: 12px; }
+.preds { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-bottom: 12px; }
 </style>

@@ -9,6 +9,7 @@ import SideDrawer from './SideDrawer.vue'
 import { saveView, savedView, ui } from '../lib/ui'
 
 const StarStage = defineAsyncComponent(() => import('./StarStage.vue'))
+const AskDrawer = defineAsyncComponent(() => import('./AskDrawer.vue'))
 
 const props = defineProps<{ topic: Topic; arrive?: boolean }>()
 
@@ -17,6 +18,10 @@ const selectedAnswer = ref<string | null>(null)
 function selectProp(id: string) { selectedAnswer.value = null; selected.value = selected.value === id ? null : id }
 function selectAnswer(id: string) { selected.value = null; selectedAnswer.value = id }
 function closeDrawer() { selected.value = null; selectedAnswer.value = null }
+// 追问抽屉（03 §5.7）：与命题抽屉占同一个位置，打开一个就收起另一个
+const asking = ref(false)
+function toggleAsk() { asking.value = !asking.value; if (asking.value) closeDrawer() }
+watch([selected, selectedAnswer], ([a, b]) => { if (a || b) asking.value = false })
 
 const view = ref(savedView())
 watch(view, v => saveView(v))
@@ -38,6 +43,7 @@ async function share() {
   <div class="viewbar">
     <button class="mono" :class="{ on: view === 'map' }" @click="view = 'map'">star map</button>
     <button class="mono" :class="{ on: view === 'read' }" @click="view = 'read'">reading</button>
+    <button class="ask-btn" :class="{ on: asking }" :aria-expanded="asking" @click="toggleAsk">追问</button>
     <button class="mono share" @click="share">{{ copied ? 'copied ✓' : 'share' }}</button>
   </div>
 
@@ -46,6 +52,7 @@ async function share() {
     <p v-if="view === 'map'" class="credit mono">数据来自知乎开放平台 · 内容由 AI 分析，可能有误</p>
     <SideDrawer v-if="selected || selectedAnswer" :topic="t" :prop="selected" :answer="selectedAnswer"
                 @close="closeDrawer" @select="selectProp" @answer="selectAnswer" />
+    <AskDrawer v-if="asking" :topic="t" @close="asking = false" />
   </div>
 </template>
 
@@ -56,6 +63,8 @@ async function share() {
 .viewbar button { all: unset; cursor: pointer; padding: 9px 14px; font-size: 12px; color: var(--ink-3); border-right: 1px solid var(--line); transition: color .2s, background .2s; }
 .viewbar button:last-child { border-right: 0; }
 .viewbar button:hover { color: var(--ink); }
+.viewbar .ask-btn { font-size: 12.5px; color: var(--ink); background: rgba(var(--camp-a-rgb), .14); }
+.viewbar .ask-btn:hover, .viewbar .ask-btn.on { background: rgba(var(--camp-a-rgb), .28); }
 .viewbar button.on { color: var(--ink); background: rgba(var(--hi), .07); }
 .credit { position: absolute; right: 16px; top: 60px; font-size: 10px; color: var(--ink-3); opacity: .7; pointer-events: none; z-index: 2; }
 .map { position: relative; }

@@ -81,7 +81,7 @@ const year = (ts: number) => (ts ? new Date(ts * 1000).getFullYear() : '')
   <figure class="qw" :class="'k-' + w.kind">
     <figcaption class="head mono">
       <span>{{ TITLE[w.kind] ?? w.kind }}</span>
-      <span v-if="w.kind === 'stance_bar'" class="dim">{{ w.pending ? '统计中…' : `大模型初判 · ${stance?.total ?? 0} 条回答` }}</span>
+      <span v-if="w.kind === 'stance_bar'" class="dim">{{ w.pending ? '统计中…' : `${w.judged_by === 'judges' ? '双判官合议' : '大模型初判'} · ${stance?.total ?? 0} 条回答` }}</span>
       <span v-if="w.schematic" class="dim">示意，不含数据</span>
     </figcaption>
 

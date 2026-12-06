@@ -12,6 +12,7 @@ import CoverageCurve from './CoverageCurve.vue'
 import CruxCard from './CruxCard.vue'
 import ListView from './ListView.vue'
 import TimeSection from './TimeSection.vue'
+import PredictionCard from './PredictionCard.vue'
 import type { Stage } from '../lib/starScene'
 import { shortVotes } from '../lib/rng'
 import OneLiner from './OneLiner.vue'
@@ -314,12 +315,7 @@ function pick(key: string, s: Stage) {
           </div>
           <template v-if="preds.length">
             <div class="label sub">starlight arrives · 几年前的判断，应验了吗</div>
-            <div v-for="p in preds" :key="p.id" class="item static">
-              <span class="mono dim">{{ p.made_in }} · {{ p.backers }} 人这么说</span>
-              <span class="txt">{{ p.claim }}</span>
-              <span class="verdict mono">{{ p.verdict }}</span>
-              <span v-if="p.note" class="sig">{{ p.note }}</span>
-            </div>
+            <PredictionCard v-for="p in preds" :key="p.id" class="pred" :p="p" :topic="t" compact />
           </template>
         </template>
 
@@ -398,7 +394,7 @@ h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
 .doms { grid-column: 1 / -1; display: flex; gap: 10px; font-size: 12px; }
 .doms i { font-style: normal; }
 .sub { margin: 18px 10px 8px; }
-.verdict { font-size: 11px; color: var(--ink); }
+.pred { margin-bottom: 8px; }
 .note { font-size: 12.5px; color: var(--ink-2); line-height: 1.7; margin: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px; }
 .chips .chip { font-size: 12px; }

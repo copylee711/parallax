@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from . import hot as hotmod
 from .config import REPO_DIR, load_settings
 from .orchestrator import Orchestrator
+from .pipeline import followup
 from .pipeline.quick import QuickRunner
 from .pipeline.route import LENSES
 from .sensitive import check as sensitive_check
@@ -34,6 +35,7 @@ PLACEHOLDER = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 QUESTION_MIN, QUESTION_MAX = 2, 60
 QUICK_MAX = 100
 QUICK_PER_DAY, QUICK_PER_MINUTE = 30, 6
+ASK_PER_DAY, ASK_PER_MINUTE = 40, 6
 PER_IP_DAY, PER_IP_MINUTE = 5, 1
 PAGE = 20
 STATUS_CODE = {"bad_request": 400, "not_found": 404, "rate_limited": 429, "quota_exhausted": 503,
@@ -80,6 +82,7 @@ async def lifespan(app: FastAPI):
     app.state.limiter = RateLimiter()
     app.state.quick = QuickRunner(services)
     app.state.quick_limiter = RateLimiter(QUICK_PER_DAY, QUICK_PER_MINUTE)
+    app.state.ask_limiter = RateLimiter(ASK_PER_DAY, ASK_PER_MINUTE)
     bg = None
     hours = (os.environ.get("PARALLAX_HOT_HOURS") or os.environ.get("CHENGLING_HOT_HOURS") or "").strip()  # 例如 "8,20"：北京时间这些整点预计算热榜
     if hours:
@@ -268,6 +271,41 @@ async def topic_answers(topic_id: str, request: Request, proposition: str | None
     return ok({"items": items, "total": len(answers)})
 
 
+@app.post("/api/topics/{topic_id}/ask")
+async def ask_topic(topic_id: str, request: Request):
+    """追问（02 §I）：直接返回 SSE，只依据该议题的结果作答。每 IP 每天 40 次、每 10 秒 1 次。"""
+    app_ = request.app
+    row = _topic_row(app_.state.orch, topic_id)
+    if row["status"] != "done" or not row["result_json"]:
+        raise ApiError("not_found", "这个议题还没有分析完。")
+    try:
+        body = await request.json()
+    except (ValueError, json.JSONDecodeError):
+        raise ApiError("bad_request", "请求格式不对。")
+    message = " ".join(str((body or {}).get("message") or "").split())
+    if not QUESTION_MIN <= len(message) <= followup.MESSAGE_MAX:
+        raise ApiError("bad_request", f"追问长度要在 {QUESTION_MIN} 到 {followup.MESSAGE_MAX} 个字之间。")
+    if keyword_hit(message):
+        raise ApiError("bad_request", BLOCKED)
+    if not app_.state.services.llm:
+        raise ApiError("upstream_failed", "模型暂时不可用，稍后再试。")
+    ip = request.client.host if request.client else "unknown"
+    limited = app_.state.ask_limiter.check(ip)
+    if limited:
+        raise ApiError("rate_limited", limited.replace("分析", "追问"))
+    app_.state.ask_limiter.record(ip)
+    result = json.loads(row["result_json"])
+
+    async def gen():
+        seq = 0
+        async for kind, data in followup.ask(app_.state.services, topic_id, result, message, body.get("history")):
+            seq += 1
+            yield f"id: {seq}\nevent: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @app.get("/api/hot")
 async def hot(request: Request):
     return ok(hotmod.hot_topics(request.app.state.orch))
@@ -280,10 +318,12 @@ async def curated(request: Request):
     for r in orch.db.query("SELECT id, question, result_json FROM topics WHERE source='curated' AND status='done'"
                            " ORDER BY created_at DESC"):
         result = json.loads(r["result_json"])
-        tl = result.get("timeline") or {}
+        preds = (result.get("timeline") or {}).get("predictions") or []
+        # 卡片上露出一条翻牌结果：优先已有定论的
+        head = next((p for p in preds if p.get("verdict") in ("came_true", "failed", "partly")), None)
         items.append({"topic_id": r["id"], "question": r["question"], "summary": result.get("summary"),
-                      "route": result.get("route"),
-                      "thumbnail": "", "has_timeline": bool(tl.get("predictions"))})
+                      "route": result.get("route"), "thumbnail": "", "has_timeline": bool(preds),
+                      "headline": {k: head.get(k) for k in ("made_in", "claim", "verdict", "backers")} if head else None})
     return ok({"items": items})
 
 

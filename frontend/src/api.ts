@@ -173,7 +173,7 @@ export interface TopicStub {
   partial?: undefined
 }
 
-export interface TopicItem { topic_id: string; question: string; summary: Summary; has_timeline?: boolean; route?: RouteInfo; day?: string }
+export interface TopicItem { topic_id: string; question: string; summary: Summary; has_timeline?: boolean; headline?: { made_in: string; claim: string; verdict: string; backers: number } | null; route?: RouteInfo; day?: string }
 
 export class ApiError extends Error {
   code: string
@@ -276,12 +276,23 @@ export const quickApi = {
 }
 
 /** POST /api/quick 直接返回事件流；EventSource 只支持 GET，这里用 fetch 读流自己切事件。 */
-export async function quickStream(question: string, onEvent: (type: string, data: any) => void,
-                                  signal?: AbortSignal): Promise<void> {
+export function quickStream(question: string, onEvent: (type: string, data: any) => void,
+                            signal?: AbortSignal): Promise<void> {
+  return postStream('/api/quick', { question }, onEvent, signal)
+}
+
+/** 追问（01 §3、02 §I）：事件 sources / delta / widget / done / error，组件与引用写法同快答。 */
+export function askStream(topicId: string, message: string, history: { role: 'user' | 'assistant'; content: string }[],
+                          onEvent: (type: string, data: any) => void, signal?: AbortSignal): Promise<void> {
+  return postStream(`/api/topics/${encodeURIComponent(topicId)}/ask`, { message, history }, onEvent, signal)
+}
+
+async function postStream(url: string, body: unknown, onEvent: (type: string, data: any) => void,
+                          signal?: AbortSignal): Promise<void> {
   let res: Response
   try {
-    res = await fetch('/api/quick', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                      body: JSON.stringify({ question }), signal })
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                             body: JSON.stringify(body), signal })
   } catch (e) {
     if ((e as Error).name === 'AbortError') return
     throw new ApiError('network', '连不上服务器，检查一下网络再试。')

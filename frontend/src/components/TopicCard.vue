@@ -16,6 +16,7 @@ import { LENS, lensOf } from '../lib/lens'
 const applied = computed(() => props.item.route?.applied ?? 'debate')
 const detected = computed(() => lensOf(props.item.route))
 const pending = computed(() => !!detected.value && props.item.route!.lens !== applied.value)
+const FLIP: Record<string, string> = { came_true: '后来应验了', failed: '后来落空了', partly: '只应验了一半' }
 const temp = computed(() => props.item.summary?.temperature ?? null)
 
 const props = defineProps<{ item: TopicItem }>()
@@ -118,10 +119,14 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
     <span class="head">
       <span class="label stat">{{ !item.summary ? item.topic_id : applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects` : applied === 'guide' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} stars` : applied === 'pick' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} options` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} faults` }}</span>
       <span v-if="detected" class="lens mono" :class="{ pending }" :style="{ '--lc': detected.color }"
-            :title="pending ? `题型是${detected.name}，这种画法还在造，先按正反两方画（争鸣）` : '题型'"><i />{{ detected.name }}<template v-if="pending"> → {{ LENS.debate.name }}</template></span>
+            :title="pending ? `分类是${detected.name}，这种画法还在造，先按正反两方画（争鸣）` : '分类'"><i />{{ detected.name }}<template v-if="pending"> → {{ LENS.debate.name }}</template></span>
     </span>
     <span class="q">{{ item.question }}</span>
-    <OneLiner v-if="item.summary?.one_liner" class="one" :text="item.summary.one_liner" />
+    <span v-if="item.headline" class="flip" :class="item.headline.verdict">
+      <span class="mono">{{ item.headline.made_in }} · {{ item.headline.backers }} 个回答认为</span>
+      {{ item.headline.claim }}——<b>{{ FLIP[item.headline.verdict] }}</b>
+    </span>
+    <OneLiner v-else-if="item.summary?.one_liner" class="one" :text="item.summary.one_liner" />
     <span v-if="applied === 'pick'" class="scale" :aria-label="`推荐里像带货的 ${Math.round((item.summary?.ad_share ?? 0) * 100)}%`">
       <span class="label">真心</span>
       <span class="track ad"><i :style="{ left: (item.summary?.ad_share ?? 0) * 100 + '%' }" /></span>
@@ -146,6 +151,10 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
 </template>
 
 <style scoped>
+.flip { position: relative; display: flex; flex-direction: column; gap: 3px; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.flip .mono { font-size: 11px; color: var(--ink-3); }
+.flip b { font-weight: 500; color: var(--ink); }
+.flip.came_true b { color: var(--sup); } .flip.failed b { color: var(--opp); } .flip.partly b { color: #e8c26a; }
 .tc { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 22px 22px 20px; text-decoration: none; color: var(--ink);
   border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transition: background .2s; background: rgba(var(--bg), .5); }
 .tc > :not(.mini) { position: relative; z-index: 1; transition: opacity .3s, filter .3s; }

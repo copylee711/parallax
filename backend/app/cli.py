@@ -151,6 +151,23 @@ async def _judge_smoke(s: Services) -> None:
     print("llm:", res.provider, res.model, repr(res.text), f"{res.latency_ms}ms")
 
 
+async def _timecheck(s: Services, topic_id: str, out: str | None) -> None:
+    from .pipeline.timecheck import store_draft, time_check
+    res = await time_check(s.db, s.zhihu, s.llm, topic_id)
+    if "skipped" in res:
+        print("跳过：", res["skipped"])
+        return
+    store_draft(s.db, topic_id, res["predictions"])
+    path = Path(out) if out else Path(s.settings.db_path).parent / f"timecheck-{topic_id}.json"
+    path.write_text(json.dumps({"topic_id": topic_id, **res}, ensure_ascii=False, indent=2), encoding="utf-8")
+    for p in res["predictions"]:
+        print(f"{p['id']} [{p['verdict']}] {p['made_in']} · {p['backers']} 个回答 · {p['claim']}")
+        print("    ", p["note"])
+        for e in p["evidence"]:
+            print("     ", e["host"], e["title"][:40], e["url"])
+    print("草稿 →", path, "（核对、修改后用 timecheck-publish 发布）")
+
+
 def main(argv: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="parallax")
@@ -183,6 +200,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", default=None, help="默认 training/data/negations.jsonl")
     p = sub.add_parser("sensitive")
     p.add_argument("text")
+    p = sub.add_parser("timecheck", help="时间检验（02 §H）：生成草稿 JSON 供人工核对，不改结果")
+    p.add_argument("topic_id")
+    p.add_argument("--out", default=None, help="默认 <数据库目录>/timecheck-<topic_id>.json")
+    p = sub.add_parser("timecheck-publish", help="把人工核对过的时间检验草稿写进结果，议题标为精选")
+    p.add_argument("draft", help="timecheck 生成并核对过的 JSON 文件")
     args = ap.parse_args(argv)
 
     async def run() -> None:
@@ -223,6 +245,12 @@ def main(argv: list[str] | None = None) -> None:
                 await _negate(s, args.inputs, args.out)
             elif args.cmd == "sensitive":
                 await _sensitive(s, args.text)
+            elif args.cmd == "timecheck":
+                await _timecheck(s, args.topic_id, args.out)
+            elif args.cmd == "timecheck-publish":
+                from .pipeline.timecheck import publish
+                draft = json.loads(Path(args.draft).read_text(encoding="utf-8"))
+                print("已发布", publish(s.db, draft["topic_id"], draft["predictions"]), "条预测 →", draft["topic_id"])
         finally:
             await s.aclose()
 
