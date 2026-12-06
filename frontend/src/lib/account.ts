@@ -35,6 +35,11 @@ export function loginZhihu(next = location.pathname + location.search) {
   location.href = '/auth/login?provider=zhihu&next=' + encodeURIComponent(next)
 }
 
+/** 已登录账户绑定知乎（01 §7.5）；原先知乎登录自动建的账户会并进来。 */
+export function linkZhihu(next = location.pathname + location.search) {
+  location.href = '/auth/link?next=' + encodeURIComponent(next)
+}
+
 export async function loginPassword(email: string, password: string, otp: string) {
   await post('/api/auth/password', { email, password, otp })
   await refreshMe()

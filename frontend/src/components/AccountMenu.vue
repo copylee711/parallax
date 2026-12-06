@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 页头右侧的登录 / 账户菜单（03 §3 顶栏、01 §7）。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { account, activate, day, logout, refreshMe } from '../lib/account'
+import { account, activate, day, linkZhihu, logout, refreshMe } from '../lib/account'
 import LoginForm from './LoginForm.vue'
 
 const root = ref<HTMLElement>()
@@ -70,6 +70,10 @@ async function out() { await logout(); close() }
             <input v-model="code" placeholder="激活码 PX-XXXX-XXXX" autocomplete="off" spellcheck="false" aria-label="激活码">
             <button class="btn ghost" type="submit" :disabled="busy || !code.trim()">激活</button>
           </form>
+          <div v-if="!user.zhihu" class="link">
+            <button type="button" class="zhihu" @click="linkZhihu()"><span class="zh" aria-hidden="true">知</span>绑定知乎</button>
+            <span>绑好后用知乎登录也进这个账户；之前用知乎登录建的账户会并进来。</span>
+          </div>
           <button type="button" class="logout mono" @click="out">退出登录</button>
         </template>
         <template v-else>
@@ -118,6 +122,12 @@ async function out() { await logout(); close() }
 .code .btn { padding: 6px 12px; }
 .err { margin: 0; font-size: 12.5px; color: var(--opp-text); }
 .ok { margin: 0; font-size: 12.5px; color: var(--sup-text); }
+.link { display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; line-height: 1.6; color: var(--ink-3); }
+.link .zhihu { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+  height: 34px; border-radius: 6px; font-size: 13px; font-weight: 500; color: #fff; background: #1772f6; transition: filter .2s; }
+.link .zhihu:hover { filter: brightness(1.1); }
+.link .zhihu:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.link .zh { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 3px; background: #fff; color: #1772f6; font-size: 11px; font-weight: 700; }
 .logout { all: unset; cursor: pointer; align-self: flex-start; font-size: 11.5px; color: var(--ink-3); }
 .logout:hover { color: var(--ink); }
 @media (max-width: 640px) { .nm { display: none; } .panel { position: fixed; top: 64px; left: 8px; right: 8px; width: auto; } }

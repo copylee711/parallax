@@ -113,6 +113,30 @@ class Accounts:
                           " WHERE s.token_hash=? AND s.expires_at>?", (digest(token), int(time.time())))
         return dict(row) if row else None
 
+    def merge(self, old_id: str, into_id: str) -> None:
+        """把旧账户并进 into_id（01 §7.5）：特权取较晚到期，激活记录改名下，旧账户与会话删掉。"""
+        if not old_id or old_id == into_id:
+            return
+        with self.db.lock:
+            c = self.db.conn
+            old = c.execute("SELECT privileged_until, privilege_note FROM users WHERE id=?", (old_id,)).fetchone()
+            cur = c.execute("SELECT privileged_until FROM users WHERE id=?", (into_id,)).fetchone()
+            if not cur:
+                return
+            c.execute("BEGIN IMMEDIATE")
+            try:
+                if old and (old["privileged_until"] or 0) > (cur["privileged_until"] or 0):
+                    c.execute("UPDATE users SET privileged_until=?, privilege_note=? WHERE id=?",
+                              (old["privileged_until"], old["privilege_note"], into_id))
+                c.execute("UPDATE OR IGNORE redemptions SET user_id=? WHERE user_id=?", (into_id, old_id))
+                c.execute("DELETE FROM redemptions WHERE user_id=?", (old_id,))
+                c.execute("DELETE FROM sessions WHERE user_id=?", (old_id,))
+                c.execute("DELETE FROM users WHERE id=?", (old_id,))
+                c.execute("COMMIT")
+            except Exception:
+                c.execute("ROLLBACK")
+                raise
+
     def logout(self, token: str | None) -> None:
         if token:
             self.db.execute("DELETE FROM sessions WHERE token_hash=?", (digest(token),))

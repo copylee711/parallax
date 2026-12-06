@@ -405,6 +405,25 @@ async def auth_login(request: Request, provider: str = "zhihu", next: str = "/")
     return r
 
 
+@app.get("/auth/link", include_in_schema=False)
+async def auth_link(request: Request, next: str = "/"):
+    """已登录的账户绑定知乎（01 §7.5）：取绑定票据后跳去知乎授权，回来走 /auth/callback。"""
+    sso: CopyleeSSO | None = getattr(request.app.state, "sso", None)
+    dest = safe_next(next)
+    user = current_user(request)
+    if not sso or not user:
+        return RedirectResponse(with_error(dest, "请先登录再绑定知乎。" if sso else "登录暂时不可用。"), status_code=302)
+    state, challenge = request.app.state.accounts.start_flow(dest)
+    try:
+        url = await sso.link(user["id"], state, challenge)
+    except SSOError as e:
+        return RedirectResponse(with_error(dest, e.message), status_code=302)
+    r = RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+    r.set_cookie(FLOW_COOKIE, state, max_age=FLOW_TTL, httponly=True, secure=secure_cookies(),
+                 samesite="lax", path="/auth")
+    return r
+
+
 SSO_ERRORS = {"login_required": "登录没有完成，请再试一次。", "zhihu_unavailable": "知乎登录暂时不可用。"}
 
 
@@ -423,7 +442,10 @@ async def auth_callback(request: Request, state: str = "", code: str = "", error
         r = RedirectResponse(with_error(dest, msg), status_code=302)
     else:
         try:
-            user = accts.upsert_user(await getattr(request.app.state, "sso").exchange(code, flow["verifier"]))
+            got = await getattr(request.app.state, "sso").exchange(code, flow["verifier"])
+            user = accts.upsert_user(got["user"])
+            if got.get("merged_from"):
+                accts.merge(str(got["merged_from"]), user["id"])
         except SSOError as e:
             r = RedirectResponse(with_error(dest, e.message), status_code=302)
         else:

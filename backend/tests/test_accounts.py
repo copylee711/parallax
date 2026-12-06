@@ -13,6 +13,8 @@ from app.main import RateLimiter, app
 class FakeSSO:
     def __init__(self):
         self.exchanged = []
+        self.merged_from = None
+        self.linked = []
         self.user = {"id": "u-zhihu", "name": "知乎答主", "avatar": "https://picx.zhimg.com/a.jpg", "zhihu": True}
 
     def authorize_url(self, state, challenge, provider="zhihu"):
@@ -22,7 +24,11 @@ class FakeSSO:
         self.exchanged.append((code, verifier))
         if code == "bad":
             raise SSOError(400, "授权码已失效")
-        return dict(self.user)
+        return {"user": dict(self.user), "merged_from": self.merged_from}
+
+    async def link(self, user_id, state, challenge):
+        self.linked.append(user_id)
+        return f"https://copylee.test/api/account/zhihu/start?link=t&s={state}"
 
     async def password(self, email, password, otp, ip):
         if password != "right-password":
@@ -170,9 +176,39 @@ async def test_sso_client_maps_errors(db):
         return httpx.Response(429, json={"detail": "登录失败次数过多，请 15 分钟后再试"})
 
     sso = CopyleeSSO("https://copylee.test", "s" * 32, db, transport=httpx.MockTransport(handler))
-    assert (await sso.exchange("c" * 20, "v" * 43))["id"] == "u"
+    assert (await sso.exchange("c" * 20, "v" * 43))["user"]["id"] == "u"
     with pytest.raises(SSOError) as e:
         await sso.password("a@b.c", "p", "", "1.1.1.1")
     assert e.value.status == 429 and "15 分钟" in e.value.message
     assert db.one("SELECT COUNT(*) n FROM call_log WHERE service='copylee'")["n"] == 2
     await sso.aclose()
+
+
+async def test_link_zhihu_merges_old_account(web):
+    c, sso, accts = web
+    # 先用知乎登录过一次（自动建的账户），兑换过激活码
+    await zhihu_login(c)
+    code = accts.create_invite("评委", 5, 30, 14)
+    assert (await c.post("/api/activate", json={"code": code})).status_code == 200
+    await c.post("/api/auth/logout")
+    # 用邮箱登录原账户，再绑定知乎
+    r = await c.post("/api/auth/password", json={"email": "a@b.c", "password": "right-password"})
+    assert r.json()["data"]["user"]["id"] == "u-mail"
+    r = await c.get("/auth/link", params={"next": "/about"})
+    assert r.status_code == 302 and r.headers["location"].startswith("https://copylee.test/") and sso.linked == ["u-mail"]
+    state = parse_qs(urlsplit(r.headers["location"]).query)["s"][0]
+    sso.user = {"id": "u-mail", "name": "邮箱用户", "avatar": "", "zhihu": True}
+    sso.merged_from = "u-zhihu"
+    r = await c.get("/auth/callback", params={"state": state, "code": "good-code-" + "y" * 20})
+    assert r.headers["location"] == "/about"
+    me = (await c.get("/api/me")).json()["data"]
+    assert me["user"]["id"] == "u-mail" and me["user"]["zhihu"] is True and me["tier"] == "privileged"
+    assert accts.get_user("u-zhihu") is None
+    # 激活记录跟过来了：同一个码不能再用
+    assert (await c.post("/api/activate", json={"code": code})).json()["error"]["message"] == "你已经用过这个激活码了。"
+
+
+async def test_link_needs_login(web):
+    c, sso, _ = web
+    r = await c.get("/auth/link")
+    assert "login_error" in r.headers["location"] and sso.linked == []
