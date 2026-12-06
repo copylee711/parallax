@@ -184,3 +184,24 @@ async def test_draft_is_served_while_running(client_factory):
     await orch.wait(tid)
     done = (await c.get(f"/api/topics/{tid}")).json()["data"]
     assert done["status"] == "done" and "partial" not in done
+
+
+async def test_quiz_scores_and_records_without_identity(client_factory, db):
+    async def runner(tid, question, *, source, services, emit, created_at):
+        r = fake_result(tid, question)
+        r["camps"] = [{"id": "A", "label": "甲"}, {"id": "B", "label": "乙"}]
+        r["propositions"] = [{"id": "p1", "text": "x", "support": 1, "oppose": 1}, {"id": "p2", "text": "y", "support": 1}]
+        r["answers"][0].update(camp="A", excerpt="e1")
+        r["answers"][1].update(camp="B", excerpt="e2")
+        return r
+
+    c, orch = client_factory(runner)
+    tid = (await c.post("/api/topics", json={"question": "议题测验"})).json()["data"]["topic_id"]
+    await orch.wait(tid)
+    bad = await c.post(f"/api/topics/{tid}/quiz", json={"answers": {"p1": "unsure", "p2": "unsure"}})
+    assert bad.status_code == 400
+    r = (await c.post(f"/api/topics/{tid}/quiz", json={"answers": {"p1": "support", "p2": "oppose", "p9": "support"}})).json()
+    assert r["ok"] and r["data"]["camp"] == "A" and r["data"]["agreeing"] == ["a1"]
+    assert [a["id"] for a in r["data"]["read_next"]] == ["a2"]
+    row = db.one("SELECT session, answers_json, camp FROM quiz_results WHERE topic_id=?", (tid,))
+    assert row["session"] is None and row["camp"] == "A" and "p9" not in row["answers_json"]

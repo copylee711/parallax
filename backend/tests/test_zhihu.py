@@ -108,3 +108,26 @@ async def test_rate_limit_backs_off_when_quota_remains(settings, db, fake_sleep)
 def test_cache_key_is_order_independent():
     assert cache_key("s", {"a": 1, "b": 2}) == cache_key("s", {"b": 2, "a": 1})
     assert cache_key("s", {"a": 1}) != cache_key("t", {"a": 1})
+
+
+async def test_zhida_posts_chat_completion_and_counts_quota(settings, db, fake_sleep):
+    up = Upstream([httpx.Response(429, json={"error": {"code": "rate_limit", "message": "x"}}),
+                   httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": " 直答的回答 "}}]})])
+    c = client(settings, db, up, fake_sleep)
+    assert await c.zhida("咖啡伤胃吗") == "直答的回答"
+    req = up.requests[-1]
+    assert req.method == "POST" and req.url.path == "/v1/chat/completions"
+    import json as _json
+    body = _json.loads(req.content)
+    assert body["model"] == "zhida-fast-1p5" and body["messages"] == [{"role": "user", "content": "咖啡伤胃吗"}]
+    # 第一个密钥 429 后当天停用，换第二个；只有成功的那次计数
+    assert up.requests[0].headers["authorization"] != req.headers["authorization"]
+    assert c.zhida_used_today() == 1
+
+
+async def test_zhida_daily_cap(settings, db, fake_sleep, monkeypatch):
+    import app.clients.zhihu as z
+    monkeypatch.setattr(z, "ZHIDA_DAILY_CAP", 0)
+    c = client(settings, db, Upstream([]), fake_sleep)
+    with pytest.raises(QuotaExhausted):
+        await c.zhida("x")

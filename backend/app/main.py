@@ -17,9 +17,11 @@ from . import hot as hotmod
 from .accounts import FLOW_COOKIE, FLOW_TTL, SESSION_COOKIE, SESSION_DAYS, TIERS, Accounts, InviteError, tier_of
 from .accounts import safe_next
 from .clients.copylee import CopyleeSSO, SSOError
+from .clients.zhihu import ZHIDA_DAILY_CAP, QuotaExhausted, ZhihuError
 from .config import REPO_DIR, load_settings
 from .orchestrator import Orchestrator
 from .pipeline import followup
+from .pipeline import quiz as quizmod
 from .pipeline.quick import QuickRunner
 from .pipeline.route import LENSES
 from .sensitive import check as sensitive_check
@@ -292,6 +294,35 @@ async def ask_quick(qid: str, request: Request):
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+@app.post("/api/quick/{qid}/zhida")
+async def quick_zhida(qid: str, request: Request):
+    """对照直答（规格 07 §6）：知乎直答对同一问题的原样回答。结果存 30 天，再看不计次数。"""
+    app_ = request.app
+    saved = app_.state.quick.load(qid)
+    if not saved:
+        raise ApiError("not_found", "没有找到这次快答，或者它还没写完。")
+    db = app_.state.orch.db
+    ck = "zhida:" + qid
+    cached = db.cache_get(ck)
+    if cached:
+        return ok({**cached, "cached": True})
+    zhihu = app_.state.services.zhihu
+    if not zhihu:
+        raise ApiError("upstream_failed", "知乎直答暂时不可用。")
+    if zhihu.zhida_used_today() >= ZHIDA_DAILY_CAP:
+        raise ApiError("quota_exhausted", "今天的直答对照次数用完了，明天再来。")
+    take_quota(request, "ask", app_.state.ask_limiter, "直答对照")
+    try:
+        content = await zhihu.zhida(saved["question"], topic_id=qid)
+    except QuotaExhausted:
+        raise ApiError("quota_exhausted", "今天的直答对照次数用完了，明天再来。")
+    except ZhihuError:
+        raise ApiError("upstream_failed", "知乎直答暂时没有响应，稍后再试。")
+    data = {"content": content, "model": "zhida-fast-1p5"}
+    db.cache_put(ck, data, 30 * 86400)
+    return ok({**data, "cached": False})
+
+
 def _topic_row(orch: Orchestrator, topic_id: str):
     row = orch.db.one("SELECT id, question, status, source, created_at, result_json, error FROM topics WHERE id=?",
                       (topic_id,))
@@ -396,6 +427,28 @@ async def ask_topic(topic_id: str, request: Request):
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/topics/{topic_id}/quiz")
+async def quiz_topic(topic_id: str, request: Request):
+    """你站哪边（03 §6）：只用已算好的结果比对，不调模型。只记题目、作答和落点，不记账号与 IP。"""
+    orch: Orchestrator = request.app.state.orch
+    row = _topic_row(orch, topic_id)
+    if row["status"] != "done" or not row["result_json"]:
+        raise ApiError("not_found", "这个议题还没有分析完。")
+    try:
+        body = await request.json()
+    except (ValueError, json.JSONDecodeError):
+        raise ApiError("bad_request", "请求格式不对。")
+    result = json.loads(row["result_json"])
+    known = {p["id"] for p in result.get("propositions") or []}
+    picks = {k: v for k, v in quizmod.clean((body or {}).get("answers")).items() if k in known}
+    if not quizmod.MIN_ITEMS <= len(picks) <= quizmod.MAX_ITEMS or all(v == "unsure" for v in picks.values()):
+        raise ApiError("bad_request", "至少对两条说法作答，并且至少表一次态。")
+    out = quizmod.score(result, picks)
+    orch.db.execute("INSERT INTO quiz_results(topic_id, session, answers_json, camp, created_at) VALUES (?,?,?,?,?)",
+                    (topic_id, None, json.dumps(picks, ensure_ascii=False), out["camp"], int(time.time())))
+    return ok(out)
 
 
 @app.get("/api/hot")

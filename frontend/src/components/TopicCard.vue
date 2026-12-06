@@ -3,9 +3,8 @@
 // 悬停时取回这个议题的真实数据，在卡片右侧画一张缓缓转动的迷你星图（每颗星是一个真实回答，按阵营上色）；
 // 点击时镜头冲进这张星图、全屏跃迁，再换页（规格 05 §7）。
 import { computed, onBeforeUnmount, ref } from 'vue'
-import type { Topic, TopicItem } from '../api'
-import { api, isFull } from '../api'
-import { gauss, planetRadii, rand } from '../lib/rng'
+import type { TopicItem } from '../api'
+import { drawStars, layoutStars, loadTopic, type MiniStar } from '../lib/miniStars'
 import { skyFocus, skyWarp } from '../lib/sky'
 import { go } from '../router'
 import OneLiner from './OneLiner.vue'
@@ -20,40 +19,14 @@ const FLIP: Record<string, string> = { came_true: '后来应验了', failed: '�
 const temp = computed(() => props.item.summary?.temperature ?? null)
 
 const props = defineProps<{ item: TopicItem }>()
-const CAMP_RGB = ['86,212,221', '240,136,62', '163,113,247', '227,179,65']
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const el = ref<HTMLElement>()
 const canvas = ref<HTMLCanvasElement>()
 const shown = ref(false)
 const diving = ref(false)
-let stars: { x: number; y: number; z: number; c: string; r: number }[] | null = null
+let stars: MiniStar[] | null = null
 let raf = 0, timer = 0, hovering = false, angle = 0.4
-
-// 同一页面里取过的议题不再取第二次
-const cache = (globalThis as unknown as { __pxCache?: Map<string, Promise<Topic | null>> }).__pxCache ??= new Map()
-function load(id: string) {
-  if (!cache.has(id)) cache.set(id, api.topic(id).then(t => (isFull(t) ? t : null)).catch(() => null))
-  return cache.get(id)!
-}
-
-/** 和结果页星图同一套摆法：阵营是左右两团，没归队的散在中间一圈 */
-function layout(t: Topic) {
-  const k = t.camps.length
-  const idx = new Map(t.camps.map((c, i) => [c.id, i]))
-  const centers = t.camps.map((_, i) => (k <= 2 ? [k === 1 ? 0 : i === 0 ? -2.8 : 2.8, 0, 0] : [Math.cos((i / k) * Math.PI * 2) * 3.6, 0, Math.sin((i / k) * Math.PI * 2) * 3.6]))
-  const radius = planetRadii(t.camps, t.answers)
-  return t.answers.map(a => {
-    const r = rand(a.id)
-    const ci = a.camp != null ? idx.get(a.camp) : undefined
-    if (ci !== undefined) {
-      const [cx, cy, cz] = centers[ci], R = radius[ci] * 0.4
-      return { x: cx + gauss(r) * R, y: cy + gauss(r) * R * 0.8, z: cz + gauss(r) * R, c: CAMP_RGB[ci % 4], r: 1.1 + Math.log10(1 + a.votes) * 0.35 }
-    }
-    const ang = r() * Math.PI * 2, rad = 1.5 + r() * 5
-    return { x: Math.cos(ang) * rad, y: gauss(r) * 0.5, z: Math.sin(ang) * rad * 0.6, c: '139,148,158', r: 0.9 }
-  })
-}
 
 function draw() {
   const c = canvas.value
@@ -63,14 +36,7 @@ function draw() {
   const g = c.getContext('2d')!
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
   g.clearRect(0, 0, w, h)
-  const unit = w / 11, cx = w * 0.66, cy = h * 0.5
-  const cos = Math.cos(angle), sin = Math.sin(angle)
-  for (const s of stars) {
-    const x = s.x * cos + s.z * sin, z = -s.x * sin + s.z * cos
-    const p = 1 / (1 + z * 0.06)
-    g.fillStyle = `rgba(${s.c},${0.55 + 0.35 * p})`
-    g.beginPath(); g.arc(cx + x * unit * p, cy + (s.y - z * 0.25) * unit * p, s.r * p * 1.7, 0, Math.PI * 2); g.fill()
-  }
+  drawStars(g, stars, { cx: w * 0.66, cy: h * 0.5, unit: w / 11, angle })
 }
 function loop() {
   raf = requestAnimationFrame(loop)
@@ -83,9 +49,9 @@ function enter() {
   hovering = true
   clearTimeout(timer)
   timer = window.setTimeout(async () => {
-    const t = await load(props.item.topic_id)
+    const t = await loadTopic(props.item.topic_id)
     if (!t || !hovering) return
-    stars ??= layout(t)
+    stars ??= layoutStars(t)
     shown.value = true
     cancelAnimationFrame(raf)
     loop()

@@ -22,6 +22,8 @@ from ..db import Database, beijing_day
 API_SEARCH = "zhihu_search"
 API_GLOBAL = "global_search"
 API_HOT = "hot_list"
+API_ZHIDA = "zhida_openai"
+ZHIDA_DAILY_CAP = 150   # 全站每天新调用直答的上限（规格 07 §6）
 
 
 class ZhihuError(Exception):
@@ -195,6 +197,47 @@ class ZhihuClient:
         items = data.get("Items") or []
         self.db.cache_put(ck, items, ttl if items else min(ttl, 3600))
         return items
+
+    def zhida_used_today(self) -> int:
+        return sum(self.db.quota_used(k.id, API_ZHIDA) for k in self.keys)
+
+    async def zhida(self, question: str, *, model: str = "zhida-fast-1p5", topic_id: str | None = None) -> str:
+        """知乎直答（规格 07 §6 对照直答）：非流式，返回回答正文。不排进搜索队列，直答与搜索是两种额度。"""
+        if self.zhida_used_today() >= ZHIDA_DAILY_CAP:
+            raise QuotaExhausted(30001, "今天的直答对照次数用完了")
+        tried: set[str] = set()
+        while True:
+            key = self._pick(API_ZHIDA, tried)
+            if key is None:
+                raise QuotaExhausted(30001, "今天的直答对照次数用完了")
+            t0 = time.monotonic()
+            try:
+                resp = await self._http.post("/v1/chat/completions", headers=self._headers(key), timeout=90,
+                                             json={"model": model, "stream": False,
+                                                   "messages": [{"role": "user", "content": question}]})
+                body = resp.json()
+            except (httpx.HTTPError, ValueError) as e:
+                self.db.log_call(service="zhihu", purpose=API_ZHIDA, model=key.id, ok=False, status="net",
+                                 latency_ms=int((time.monotonic() - t0) * 1000), topic_id=topic_id)
+                raise ZhihuError("net", f"直答请求失败：{type(e).__name__}") from e
+            latency = int((time.monotonic() - t0) * 1000)
+            err = body.get("error") if isinstance(body, dict) else None
+            content = ""
+            if not err and resp.status_code == 200:
+                choices = body.get("choices") or []
+                content = ((choices[0] if choices else {}).get("message") or {}).get("content") or ""
+            ok = bool(content)
+            self.db.log_call(service="zhihu", purpose=API_ZHIDA, model=key.id, ok=ok,
+                             status=str(resp.status_code if not err else err.get("code")), latency_ms=latency,
+                             topic_id=topic_id)
+            if ok:
+                self.db.quota_add(key.id, API_ZHIDA)
+                return content.strip()
+            if resp.status_code in (401, 403, 429) or (err and "quota" in str(err.get("code", ""))):
+                key.dead_day[API_ZHIDA] = beijing_day()
+                tried.add(key.id)
+                continue
+            raise ZhihuError(str(resp.status_code), str((err or {}).get("message") or "直答没有返回内容"))
 
     async def hot_list(self, limit: int = 30) -> list[dict]:
         params = {"Limit": limit}

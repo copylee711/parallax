@@ -6,8 +6,10 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { QuickDeep, QuickSource, QuickWidget as QW } from '../api'
 import { api, ApiError, quickApi, quickStream } from '../api'
 import { BRAND } from '../brand'
+import MiniMap from '../components/MiniMap.vue'
 import QuickAsk from '../components/QuickAsk.vue'
 import QuickWidget from '../components/QuickWidget.vue'
+import ZhidaCompare from '../components/ZhidaCompare.vue'
 import { LENS } from '../lib/lens'
 import { skyWarp } from '../lib/sky'
 import { go } from '../router'
@@ -171,19 +173,22 @@ onBeforeUnmount(() => abort?.abort())
 
         <p v-if="st.phase === 'error'" class="err" role="alert">{{ st.error }}</p>
 
-        <section v-if="st.phase === 'done' && st.deep?.suggest" class="deep" :style="{ '--lc': lens?.color ?? 'var(--camp-a)' }">
-          <div>
+        <section v-if="st.phase === 'done' && st.deep?.suggest" class="deep" :class="{ has: st.deep.topic_id }" :style="{ '--lc': lens?.color ?? 'var(--camp-a)' }"
+                 @click="st.deep.topic_id && goDeep()">
+          <div v-if="st.deep.topic_id" class="cst"><MiniMap :topic-id="st.deep.topic_id" /></div>
+          <div class="dtxt">
             <span class="label">deep research · 深研</span>
             <b>{{ st.deep.topic_id ? '这道题已经画好了星图' : `画成${DEEP_LABEL[st.deep.lens] ?? '星图'}` }}</b>
             <p>{{ st.deep.topic_id ? '直接去看每条回答站在哪、两边都认什么、真正吵的是什么。' : st.deep.reason + '。约一到两分钟。' }}</p>
             <p v-if="deepErr" class="err">{{ deepErr }}</p>
           </div>
-          <button class="btn go" :disabled="deepBusy" @click="goDeep">
+          <button class="btn go" :disabled="deepBusy" @click.stop="goDeep">
             {{ deepBusy ? '正在起航' : (st.deep.topic_id ? '打开星图' : '展开星图深研') }}
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M6 3h7v7" /></svg>
           </button>
         </section>
         <p v-if="st.phase === 'done'" class="note mono">内容由 AI 依据下列来源整理，可能有误；每条论断都可点开原文核对。</p>
+        <ZhidaCompare v-if="st.phase === 'done' && st.qid" :qid="st.qid" />
         <QuickAsk v-if="st.phase === 'done' && st.qid" :qid="st.qid" :lens="st.route?.lens" :sources="byId" :hovered="hovered" @hover="hovered = $event" />
       </article>
 
@@ -234,6 +239,11 @@ h1 { font-size: clamp(26px, 3.4vw, 38px); margin: 10px 0 0; font-weight: 420; }
   border: 1px solid var(--line); border-left: 2px solid var(--lc); border-radius: 10px;
   background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--lc) 12%, transparent), transparent 60%); animation: deep-in .7s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes deep-in { from { opacity: 0; transform: translateY(12px); } }
+.deep.has { cursor: pointer; transition: border-color .25s, transform .25s; }
+.deep.has:hover { transform: translateY(-2px); }
+.deep .cst { flex: none; width: 170px; height: 104px; margin: -8px 0 -8px -8px; border-radius: 8px;
+  background: radial-gradient(closest-side, rgba(var(--hi), .05), transparent); }
+.deep .dtxt { flex: 1; min-width: 0; }
 .deep b { display: block; font-size: 18px; font-weight: 450; margin: 4px 0 2px; color: var(--ink); }
 .deep p { margin: 0; font-size: 14px; }
 .deep .btn { flex: none; }

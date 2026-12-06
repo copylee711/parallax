@@ -6,10 +6,12 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import type { Topic } from '../api'
 import SideDrawer from './SideDrawer.vue'
+import { quizQuestions } from '../lib/quiz'
 import { saveView, savedView, ui } from '../lib/ui'
 
 const StarStage = defineAsyncComponent(() => import('./StarStage.vue'))
 const AskDrawer = defineAsyncComponent(() => import('./AskDrawer.vue'))
+const QuizOverlay = defineAsyncComponent(() => import('./QuizOverlay.vue'))
 
 const props = defineProps<{ topic: Topic; arrive?: boolean }>()
 
@@ -29,6 +31,9 @@ ui.immersive = true
 onBeforeUnmount(() => { ui.immersive = false })
 
 const t = computed(() => props.topic)
+// 你站哪边（03 §6）：有可答的分歧命题才出现
+const canQuiz = computed(() => quizQuestions(t.value).length > 0)
+const quizzing = ref(false)
 const copied = ref(false)
 async function share() {
   try {
@@ -43,6 +48,7 @@ async function share() {
   <div class="viewbar">
     <button class="mono" :class="{ on: view === 'map' }" @click="view = 'map'">star map</button>
     <button class="mono" :class="{ on: view === 'read' }" @click="view = 'read'">reading</button>
+    <button v-if="canQuiz" class="mono" :class="{ on: quizzing }" @click="quizzing = true; asking = false">你站哪边</button>
     <button class="ask-btn" :class="{ on: asking }" :aria-expanded="asking" @click="toggleAsk">追问</button>
     <button class="mono share" @click="share">{{ copied ? 'copied ✓' : 'share' }}</button>
   </div>
@@ -53,6 +59,7 @@ async function share() {
     <SideDrawer v-if="selected || selectedAnswer" :topic="t" :prop="selected" :answer="selectedAnswer"
                 @close="closeDrawer" @select="selectProp" @answer="selectAnswer" />
     <AskDrawer v-if="asking" :topic="t" @close="asking = false" />
+    <QuizOverlay v-if="quizzing" :topic="t" @close="quizzing = false" @answer="selectAnswer" />
   </div>
 </template>
 

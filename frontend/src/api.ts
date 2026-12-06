@@ -205,6 +205,20 @@ export const api = {
   submit: (question: string) => call<{ topic_id: string; status: Status; cached: boolean }>('/api/topics', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }),
   }),
+  /** 你站哪边（03 §6）：只比对已算好的结果，不调模型 */
+  quiz: (id: string, answers: Record<string, QuizPick>) => call<QuizResult>(`/api/topics/${encodeURIComponent(id)}/quiz`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers }),
+  }),
+}
+
+export type QuizPick = 'support' | 'oppose' | 'unsure'
+export interface QuizResult {
+  camp: string | null
+  camps: { id: string; label: string; closeness: number | null }[]
+  compared: number
+  agree_with: number | null
+  agreeing: string[]
+  read_next: Pick<Answer, 'id' | 'author' | 'badge' | 'url' | 'title' | 'excerpt' | 'votes' | 'camp' | 'created_at'>[]
 }
 
 export const isFull = (t: Topic | TopicStub | null): t is Topic => !!t && 'propositions' in t
@@ -273,6 +287,8 @@ export interface QuickSaved {
 
 export const quickApi = {
   get: (id: string) => call<QuickSaved>(`/api/quick/${encodeURIComponent(id)}`),
+  /** 对照直答（07 §6）：知乎直答对同一问题的原样回答 */
+  zhida: (id: string) => call<{ content: string; model: string; cached: boolean }>(`/api/quick/${encodeURIComponent(id)}/zhida`, { method: 'POST' }),
 }
 
 /** POST /api/quick 直接返回事件流；EventSource 只支持 GET，这里用 fetch 读流自己切事件。 */
