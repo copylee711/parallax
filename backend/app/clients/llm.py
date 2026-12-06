@@ -23,6 +23,8 @@ from ..db import Database
 
 FALLBACK_STATUS = {401, 402, 403, 404, 408, 409, 429, 500, 502, 503, 504, 529}
 COOLDOWN_STATUS = {401, 402, 403}
+# 限流：短暂冷却，期间直接走下一个供应商，不必每次先撞一次 429
+RATE_LIMIT_COOLDOWN = 120
 
 
 class LLMError(Exception):
@@ -134,6 +136,8 @@ class LLMClient:
                         status = f"HTTP{resp.status_code}"
                         if resp.status_code in COOLDOWN_STATUS:
                             self._cooldown[p.name] = time.monotonic() + 600
+                        elif resp.status_code == 429:
+                            self._cooldown[p.name] = time.monotonic() + RATE_LIMIT_COOLDOWN
                         self.db.log_call(service="llm", purpose=purpose, model=f"{p.name}/{p.model}", ok=False,
                                          status=status, latency_ms=latency, topic_id=topic_id)
                         errors.append(f"{p.name}: {status} {resp.text[:120]}")
@@ -194,6 +198,8 @@ class LLMClient:
                             await resp.aread()
                             if resp.status_code in COOLDOWN_STATUS:
                                 self._cooldown[p.name] = time.monotonic() + 600
+                            elif resp.status_code == 429:
+                                self._cooldown[p.name] = time.monotonic() + RATE_LIMIT_COOLDOWN
                             errors.append(f"{p.name}: {status}")
                             if resp.status_code in FALLBACK_STATUS:
                                 continue

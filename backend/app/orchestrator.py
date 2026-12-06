@@ -103,6 +103,8 @@ class Orchestrator:
                             (int(time.time()), dumps(result), tid))
             await self.emit(tid, "done", {"topic_id": tid})
         except PipelineError as e:
+            # 界面只给友好文案，底层原因（哪个供应商、什么状态码）写进日志，方便排查
+            log.warning("analysis %s failed: %s: %s", tid, e.code, e.__cause__ or e.message)
             await self._fail(tid, e.code, e.message)
         except asyncio.CancelledError:
             self.db.execute("UPDATE topics SET status='failed', error='分析被中断' WHERE id=?", (tid,))

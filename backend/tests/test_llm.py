@@ -37,8 +37,12 @@ async def test_falls_back_on_rate_limit_and_cools_down_on_payment(settings, db):
         "ds.test": [reply("备用一"), reply("备用二"), reply("备用三")],
     }, seen))
     assert (await c.chat("a", purpose="t", cache=False)).provider == "deepseek"
+    # 429 之后主供应商短暂冷却，第二次直接走备用
+    assert c.active_provider() == "deepseek"
     assert (await c.chat("b", purpose="t", cache=False)).provider == "deepseek"
-    # 402 之后主供应商冷却，第三次直接走备用
+    assert [h for h, _, _ in seen].count("oc.test") == 1
+    # 短冷却过去后再试主供应商；402 则长冷却，第三次直接走备用
+    c._cooldown["opencode-go"] = 0
     assert (await c.chat("c", purpose="t", cache=False)).provider == "deepseek"
     assert [h for h, _, _ in seen].count("oc.test") == 2
     assert "x-opencode-session" not in seen[-1][2]
