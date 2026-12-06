@@ -17,8 +17,8 @@ function initial(): Theme {
   try {
     const saved = localStorage.getItem(KEY)
     if (saved === 'dark' || saved === 'light') return saved
-  } catch { /* 读不到就跟随系统 */ }
-  return matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+  } catch { /* 读不到就用默认 */ }
+  return 'dark'   // 默认深色，不跟随系统
 }
 
 export const theme = ref<Theme>(initial())

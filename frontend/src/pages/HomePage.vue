@@ -202,7 +202,6 @@ async function submit(question = q.value) {
   <section ref="hero" class="hero" :class="{ launching }">
     <div class="inner">
       <div class="copy">
-        <div class="label rise d1">parallax · /ˈpærəlæks/ · 视差</div>
         <h1 class="title" :class="{ ready: fontReady }" :aria-label="BRAND">
           <span v-for="(ch, i) in letters" :key="i" class="ch" data-glyph :style="{ '--i': i }" aria-hidden="true">{{ ch }}</span>
         </h1>
@@ -236,7 +235,7 @@ async function submit(question = q.value) {
       <div class="buddy rise d3" :class="{ short }">
         <!-- 星球挂在刘看山脚下：和他一起入场、随滚动移动，永远接住他的脚 -->
         <HeroPlanet />
-        <KanshanBuddy ref="buddy" playful platforms=".hero .label, .hero .title .ch, .hero .tag, .hero .sub, .hero .modes, .hero .ask, .hero .examples .chip" :style="gameOn ? { visibility: 'hidden' } : undefined" :width="short ? 210 : 260" :height="short ? 258 : 320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" @game="gameOn = true" />
+        <KanshanBuddy ref="buddy" playful platforms=".hero .title .ch, .hero .tag, .hero .sub, .hero .modes, .hero .ask, .hero .examples .chip" :style="gameOn ? { visibility: 'hidden' } : undefined" :width="short ? 210 : 260" :height="short ? 258 : 320" greet="嗨，我是刘看山。给我一个问题，我把知乎上的回答画成星图。" @game="gameOn = true" />
         <StarCatch v-if="gameOn" @close="gameOn = false" />
       </div>
     </div>
@@ -312,7 +311,6 @@ async function submit(question = q.value) {
 .title:hover .ch { animation: ch-in 1.1s both, sweep 1.2s ease-in-out; animation-delay: 0s, calc(var(--i) * 30ms); }
 @keyframes ch-in { from { opacity: 0; transform: translate3d(0, .25em, 0) scale(.6); filter: blur(10px); letter-spacing: .2em; } }
 @keyframes sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
-.label.rise { transform: translate(calc(var(--px) * -10px), calc(var(--py) * -6px)); }
 .tag { transform: translate(calc(var(--px) * -16px), calc(var(--py) * -10px)); }
 .rise { animation: rise .9s cubic-bezier(.16, 1, .3, 1) both; transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
 .d1 { animation-delay: .05s; } .d2 { animation-delay: .55s; } .d3 { animation-delay: .7s; } .d4 { animation-delay: .85s; } .d5 { animation-delay: 1s; }
