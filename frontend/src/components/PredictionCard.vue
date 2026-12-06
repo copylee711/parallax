@@ -27,7 +27,7 @@ const day = (ts?: number) => (ts ? new Date(ts * 1000).toLocaleDateString('zh-CN
       <span class="tag mono"><i />{{ flipped ? v.text : '翻开看结果' }}</span>
     </button>
     <div v-if="flipped" class="back">
-      <p class="note">{{ p.note.replace(/[ed+]/g, '') }}</p>
+      <p class="note">{{ p.note.replace(/\[e\d+\]/g, '') }}</p>
       <div v-if="p.evidence.length" class="ev">
         <span class="mono lab">事后证据</span>
         <a v-for="e in p.evidence" :key="e.url" :href="e.url" target="_blank" rel="noopener">
