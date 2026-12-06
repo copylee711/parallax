@@ -165,7 +165,7 @@ const KANSHAN: Record<string, string> = {
       <div class="label"><span class="blink" />voyage · {{ phase }}</div>
       <h1>{{ question }}</h1>
       <div v-if="lens && live.route" class="lens mono" :class="{ low: live.route.low }" :style="{ '--lc': lens.color }"
-        :title="live.route.low ? '两路判断不一致，可能不准' : '题型判断'">
+        :title="live.route.low ? '两路判断不一致，可能不准' : '分类判断'">
         <i />lens · {{ lens.code }} · {{ lens.name }}<span v-if="live.route.low"> ?</span>
         <span v-if="live.route.applied && live.route.applied !== live.route.lens" class="dim">→ 暂按争鸣</span>
       </div>

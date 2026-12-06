@@ -69,6 +69,35 @@ const buddy = ref<{ say: (t: string, m?: Mood, ms?: number) => void; mood: (m: M
 // 彩蛋游戏"接星星"（规格 05 §5.1）：连戳刘看山 5 下打开，按需加载
 const StarCatch = defineAsyncComponent(() => import('../components/StarCatch.vue'))
 const gameOn = ref(false)
+// 新手教程（规格 05 §5.2）：本机第一次来自动开始，看完或跳过后记住；示例下方的按钮随时重看
+const KanshanTour = defineAsyncComponent(() => import('../components/KanshanTour.vue'))
+const TOUR_KEY = 'parallax.tour'
+const KAN = ['.hero .kc', '.hero .title']   // 手机上刘看山不显示，退到大标题
+const TOUR = [
+  { sel: KAN, top: true, mood: 'wave' as Mood, text: '嗨，我是刘看山，这趟星际巡航的领航员。第一次来？我花半分钟带你认认路。' },
+  { sel: ['.hero .modes'], top: true, mood: 'point' as Mood, text: '先选回答方式。快答：十几秒出一段带图的回答；深研：一两分钟，把知乎上的整场讨论画成一张星图。' },
+  { sel: ['.hero .ask'], top: true, mood: 'look' as Mood, text: '在这儿输入问题，回车就出发。答案里的每句话、每个数字，都能点回知乎原文。' },
+  { sel: ['.hero .examples'], top: true, mood: 'point' as Mood, text: '不知道问什么？点一个示例问题，直接起航。' },
+  { sel: ['.how'], mood: 'scan' as Mood, text: '星图是这样画的：每个回答是一颗星，看法相近的聚成星球；双方都认的是光桥，真正吵的是断层。' },
+  { sel: ['.list .list-head'], mood: 'lookaround' as Mood, text: '这是今日热榜：每天挑知乎上的热门题提前画好，点开就能看，不用等。' },
+  { sel: ['.list .lens'], mood: 'point' as Mood, text: '卡片上这个彩色小标签是分类。我先判断问题是哪一类，再换画法：争鸣画成两颗对立的星球，口碑是绕着作品转的卫星，攻略是一条航线，推荐是一片候选星团。' },
+  { sel: KAN, top: true, mood: 'cheer' as Mood, text: '认路就到这儿！可以把我拎起来满页拖，连戳我 5 下还有彩蛋。想再看一遍，点下面的「新手教程」。' },
+]
+const touring = ref(false)
+let tourTimer = 0
+let touched = false   // 用户已经开始操作（点了输入框、打了字），就不自动打扰
+function startTour() {
+  clearTimeout(tourTimer)
+  if (gameOn.value) return
+  input.value?.blur()
+  buddy.value?.say('', 'idle', 0)   // 教程期间不出普通气泡，话写在教程卡片上
+  touring.value = true
+}
+function endTour() {
+  touring.value = false
+  try { localStorage.setItem(TOUR_KEY, 'done') } catch { /* 存不了下次还会出现 */ }
+  buddy.value?.mood('idle')
+}
 const launching = ref(false)
 const letters = BRAND.split('')
 let greetedFocus = false
@@ -90,6 +119,7 @@ function onScroll() {
   if (scrollY < 900) buddy.value?.balance(Math.max(-1, Math.min(1, v / 3)))
 }
 function onFocus() {
+  touched = true
   skyFocus(form.value ?? null)
   buddy.value?.mood('look')
   if (!greetedFocus) { greetedFocus = true; buddy.value?.say('在找哪片星空？我举着望远镜等你。', 'look', 3600) }
@@ -165,10 +195,14 @@ onMounted(async () => {
   api.status().then(s => { accepting.value = s.accepting }).catch(() => {})
   api.hot().then(h => { hot.value = h }).catch(() => { hot.value = { date: null, items: [] } })
   api.curated().then(c => { curated.value = c.items }).catch(() => {})
+  let seen = false
+  try { seen = localStorage.getItem(TOUR_KEY) === 'done' } catch { /* 读不到就当第一次来 */ }
+  if (!seen) tourTimer = window.setTimeout(() => { if (!touched && !gameOn.value) startTour() }, 2400)
 })
 onBeforeUnmount(() => {
   removeEventListener('pointermove', onPointer)
   removeEventListener('scroll', onScroll)
+  clearTimeout(tourTimer)
   skyFocus(null)
 })
 
@@ -231,6 +265,9 @@ async function submit(question = q.value) {
           <span class="label">try</span>
           <button v-for="e in EXAMPLES" :key="e" class="chip" :disabled="busy" @click="submit(e)">{{ e }}</button>
         </div>
+        <button type="button" class="tour-again mono rise d5" @click="startTour">
+          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4M8 11.6v.1" /></svg>新手教程
+        </button>
       </div>
       <div class="buddy rise d3" :class="{ short }">
         <!-- 星球挂在刘看山脚下：和他一起入场、随滚动移动，永远接住他的脚 -->
@@ -249,12 +286,15 @@ async function submit(question = q.value) {
     <div class="cue" aria-hidden="true"><span class="label">scroll</span><i /></div>
   </section>
 
+  <!-- 教程挂到 body：主视觉有 transform，fixed 定位会跟着它跑；手机上 .buddy 整块隐藏 -->
+  <Teleport to="body"><KanshanTour v-if="touring" :steps="TOUR" @mood="m => buddy?.mood(m)" @close="endTour" /></Teleport>
+
   <HowSteps />
 
   <div class="wrap">
     <section v-if="hot === null || hot.items.length" ref="hotSection" class="list">
       <div class="list-head">
-        <h2 v-reveal class="section-title" data-label="hot-today">今日热榜 <small>{{ hotDateNote || '每天从知乎热榜挑题，按题型提前画好：争论画成两颗星球，口碑画成绕着作品的卫星，攻略画成一条航线，推荐画成一片候选星团' }}</small></h2>
+        <h2 v-reveal class="section-title" data-label="hot-today">今日热榜 <small>{{ hotDateNote || '每天从知乎热榜挑题，按分类提前画好：争论画成两颗星球，口碑画成绕着作品的卫星，攻略画成一条航线，推荐画成一片候选星团' }}</small></h2>
         <div v-if="hot && hot.items.length > 6" class="views mono" role="group" aria-label="热榜视图">
           <button :class="{ on: hotView === 'cards' }" :aria-pressed="hotView === 'cards'" @click="setView('cards')">卡片</button>
           <button :class="{ on: hotView === 'compact' }" :aria-pressed="hotView === 'compact'" @click="setView('compact')">紧凑</button>
@@ -267,7 +307,7 @@ async function submit(question = q.value) {
         <li v-for="(it, i) in hotShown" :key="it.topic_id">
           <a :href="`/t/${it.topic_id}`" @click="openRow($event, it.topic_id)">
             <span class="mono n">{{ String(hotPage * perPage + i + 1).padStart(2, '0') }}</span>
-            <span class="mono lens" :style="{ '--lc': appliedOf(it).color }" :title="pendingOf(it) ? `题型是${lensOf(it.route)!.name}，这种画法还在造，暂按争鸣画` : '题型'"><i />{{ appliedOf(it).name }}</span>
+            <span class="mono lens" :style="{ '--lc': appliedOf(it).color }" :title="pendingOf(it) ? `分类是${lensOf(it.route)!.name}，这种画法还在造，暂按争鸣画` : '分类'"><i />{{ appliedOf(it).name }}</span>
             <span class="rq">{{ it.question }}</span>
             <span class="mono dim rm">{{ rowMetric(it) }}</span>
             <span class="mono dim rd">{{ it.summary ? it.summary.answer_count + ' 答' : '' }}</span>
@@ -382,6 +422,10 @@ async function submit(question = q.value) {
   20%, 60% { border-color: rgba(var(--opp-rgb), .45); box-shadow: 0 0 0 1px rgba(var(--opp-rgb), .1); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; font-size: 13px; }
 .examples .label { margin-right: 4px; }
+.tour-again { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 12px; color: var(--ink-3); transition: color .2s; }
+.tour-again:hover { color: var(--ink); }
+.tour-again:focus-visible { outline: 1px solid var(--ink-2); outline-offset: 3px; }
+.tour-again svg { fill: none; stroke: currentColor; stroke-width: 1.3; }
 .buddy { align-self: start; position: relative; margin-top: clamp(24px, 7vh, 96px); }   /* 站在标题旁边的高度，脚下留给星球和环 */
 .buddy.short { margin-top: 8px; --feet: 44px; }
 
