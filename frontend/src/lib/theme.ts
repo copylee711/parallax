@@ -13,12 +13,9 @@ const NORMAL = 1 as Blending, ADDITIVE = 2 as Blending
 export type Theme = 'dark' | 'light'
 const KEY = 'parallax.theme'
 
+// 2026-12-06 起只保留深色（规格 05 §3.1）：以前存下的亮色偏好也忽略，亮色代码先留着不删
 function initial(): Theme {
-  try {
-    const saved = localStorage.getItem(KEY)
-    if (saved === 'dark' || saved === 'light') return saved
-  } catch { /* 读不到就用默认 */ }
-  return 'dark'   // 默认深色，不跟随系统
+  return 'dark'
 }
 
 export const theme = ref<Theme>(initial())
@@ -29,7 +26,7 @@ let baked = false
 export function bakesTheme() { baked = true }
 
 export function setTheme(t: Theme) {
-  if (t === theme.value) return
+  if (t !== 'dark' || t === theme.value) return   // 亮色已停用
   try { localStorage.setItem(KEY, t) } catch { /* 存不了就只换这一次 */ }
   // 先换 CSS 变量，页面立刻变色；加载过 3D 场景或透镜时再刷新，让它们按新调色板重建
   document.documentElement.dataset.theme = t

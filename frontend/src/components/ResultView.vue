@@ -59,7 +59,7 @@ async function share() {
 <style scoped>
 /* 右上角的视图切换：悬浮在星图上 */
 .viewbar { position: fixed; top: 14px; right: 14px; z-index: 21; display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden;
-  background: rgba(var(--bg), .6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  background: rgba(var(--bg), .88); }
 .viewbar button { all: unset; cursor: pointer; padding: 9px 14px; font-size: 12px; color: var(--ink-3); border-right: 1px solid var(--line); transition: color .2s, background .2s; }
 .viewbar button:last-child { border-right: 0; }
 .viewbar button:hover { color: var(--ink); }

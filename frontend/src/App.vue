@@ -9,19 +9,27 @@ import HomePage from './pages/HomePage.vue'
 import QuickPage from './pages/QuickPage.vue'
 import TopicPage from './pages/TopicPage.vue'
 import { linkClick, route } from './router'
+import { page } from './lib/scroll'
 import { ui } from './lib/ui'
-import { setTheme, theme } from './lib/theme'
 
 // 页头底边的航迹：滚动进度画成一条亮线，线头一颗小星
-const progress = ref(0)
+// 每帧直接改样式，不走响应式：否则滚动时整个 App 每帧重渲染一次
+const trailLine = ref<HTMLElement>()
+const trailStar = ref<HTMLElement>()
 const scrollable = ref(false)
-function onScroll() {
-  const max = document.documentElement.scrollHeight - innerHeight
-  scrollable.value = max > 120
-  progress.value = max > 0 ? Math.min(1, scrollY / max) : 0
+// 滚动回调按帧合并（规格 05 §8）：一帧最多算一次，读布局也只在这一次
+let frame = 0
+function update() {
+  frame = 0
+  const max = page.max   // 缓存值，帧回调里不读布局
+  if (scrollable.value !== max > 120) scrollable.value = max > 120
+  const p = max > 0 ? Math.min(1, page.y / max) : 0
+  if (trailLine.value) trailLine.value.style.transform = `scaleX(${p})`
+  if (trailStar.value) trailStar.value.style.left = p * 100 + '%'
 }
+function onScroll() { if (!frame) frame = requestAnimationFrame(update) }
 onMounted(() => { addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll); onScroll() })
-onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventListener('resize', onScroll) })
+onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventListener('resize', onScroll); cancelAnimationFrame(frame) })
 </script>
 
 <template>
@@ -33,16 +41,11 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
         {{ BRAND }}
       </a>
       <span class="cell grow label">zhihu, mapped as stars · zhihu hackathon s3</span>
-      <button class="cell theme" type="button" :aria-label="theme === 'dark' ? '切换到亮色（星图集）' : '切换到深色（夜空）'"
-              :title="theme === 'dark' ? '亮色：星图集' : '深色：夜空'" @click="setTheme(theme === 'dark' ? 'light' : 'dark')">
-        <svg v-if="theme === 'dark'" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" /><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3" /></svg>
-        <svg v-else width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3z" /></svg>
-      </button>
       <AccountMenu v-if="!ui.immersive" />
       <nav class="cell"><a href="/about" @click="linkClick($event, '/about')">about</a></nav>
     </div>
     <div v-if="!ui.immersive" class="trail" :class="{ on: scrollable }" aria-hidden="true">
-      <i :style="{ transform: `scaleX(${progress})` }" /><b :style="{ left: progress * 100 + '%' }" />
+      <i ref="trailLine" /><b ref="trailStar" />
     </div>
   </header>
   <main>
@@ -65,8 +68,8 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
 </template>
 
 <style scoped>
-.top { position: sticky; top: 0; z-index: 20; background: rgba(var(--bg), .72); backdrop-filter: blur(12px) saturate(1.2);
-  -webkit-backdrop-filter: blur(12px) saturate(1.2); border-bottom: 1px solid var(--line); }
+/* 不用毛玻璃：背后的星空每帧都在变，backdrop-filter 会每帧重算（规格 05 §8） */
+.top { position: sticky; top: 0; z-index: 20; background: rgba(var(--bg), .9); border-bottom: 1px solid var(--line); }
 /* 沉浸模式：页头收成左上角一枚悬浮小标，不占版面 */
 .top.float { position: fixed; top: 14px; left: 14px; border: 1px solid var(--line); border-radius: 6px; background: rgba(var(--bg), .6); }
 .float .bar { height: 38px; }
@@ -84,10 +87,10 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
 .brand:hover svg circle:last-of-type { animation: orbit 1.6s linear infinite; }
 @keyframes orbit { to { transform: rotate(360deg); } }
 /* 换页：旧页淡出缩远，新页从稍近处落回 */
-.page-enter-active { transition: opacity .45s ease-out, transform .6s cubic-bezier(.16, 1, .3, 1), filter .45s; }
-.page-leave-active { transition: opacity .22s ease-in, transform .22s ease-in, filter .22s; }
-.page-enter-from { opacity: 0; transform: scale(1.015) translateY(10px); filter: blur(6px); }
-.page-leave-to { opacity: 0; transform: scale(.985); filter: blur(4px); }
+.page-enter-active { transition: opacity .45s ease-out, transform .6s cubic-bezier(.16, 1, .3, 1); }
+.page-leave-active { transition: opacity .22s ease-in, transform .22s ease-in; }
+.page-enter-from { opacity: 0; transform: scale(1.015) translateY(10px); }
+.page-leave-to { opacity: 0; transform: scale(.985); }
 .bar { display: flex; height: 56px; }
 .cell { display: flex; align-items: center; padding: 0 24px; border-right: 1px solid var(--line); }
 .cell:last-child { border-right: 0; }
@@ -96,12 +99,6 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
 .brand svg { fill: none; stroke: var(--ink); stroke-width: 1.2; }
 .brand svg circle:first-child { fill: var(--ink); }
 nav a { text-decoration: none; font: 12px var(--mono); color: var(--ink-2); }
-.theme { all: unset; cursor: pointer; display: flex; align-items: center; padding: 0 18px; border-right: 1px solid var(--line); color: var(--ink-2); }
-.theme:hover { color: var(--ink); }
-.theme:focus-visible { outline: 2px solid var(--sup); outline-offset: -2px; }
-.theme svg { fill: none; stroke: currentColor; stroke-width: 1.3; transition: transform .4s cubic-bezier(.2, .7, .2, 1); }
-.theme:hover svg { transform: rotate(30deg); }
-.float .theme { display: none; }
 nav a:hover { color: var(--ink); }
 .missing { padding: 18vh 24px; }
 .missing h1 { font-size: 36px; margin: 10px 0 24px; }

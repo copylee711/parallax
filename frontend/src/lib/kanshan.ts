@@ -41,6 +41,10 @@ export class Kanshan {
   private timer = new THREE.Timer()
   private now = 0
   private ro: ResizeObserver
+  private io: IntersectionObserver | null = null
+  private onScreen = true
+  private running = false
+  private onVisibility = () => this.schedule()
   private baseY = 0.25
   private yaw = 0          // 动作附加的转身角
   private sway = 0         // 外部给的晃动量（拖动、滚动、游戏里跑动的速度），-1..1
@@ -66,7 +70,7 @@ export class Kanshan {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     const pmrem = new THREE.PMREMGenerator(this.renderer)
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
@@ -83,7 +87,21 @@ export class Kanshan {
     this.ro.observe(canvas)
     this.resize()
     window.addEventListener('pointermove', this.onMove)
-    this.renderer.setAnimationLoop(() => this.tick())
+    // 滚出视口或标签页隐藏时停止渲染（规格 05 §8）
+    if ('IntersectionObserver' in window) {
+      this.io = new IntersectionObserver(([e]) => { this.onScreen = e.isIntersecting; this.schedule() })
+      this.io.observe(canvas)
+    }
+    document.addEventListener('visibilitychange', this.onVisibility)
+    this.schedule()
+  }
+
+  private schedule() {
+    const want = this.onScreen && !document.hidden
+    if (want === this.running) return
+    this.running = want
+    if (want) this.timer.reset()   // 暂停期间不算时间，回来时不跳帧
+    this.renderer.setAnimationLoop(want ? () => this.tick() : null)
   }
 
   private build() {
@@ -234,6 +252,9 @@ export class Kanshan {
 
   dispose() {
     this.renderer.setAnimationLoop(null)
+    this.running = false
+    this.io?.disconnect()
+    document.removeEventListener('visibilitychange', this.onVisibility)
     window.removeEventListener('pointermove', this.onMove)
     this.ro.disconnect()
     this.renderer.dispose()

@@ -3,9 +3,12 @@
 // 三层远近不同的星：鼠标移动、页面滚动时各层位移不同（视差，也就是产品名）；滚得快时星被拉成短线。
 // 另有两团很淡的阵营色星云、偶尔一颗流星。页面通过 lib/sky.ts 触发：输入框聚焦时星被吸过去并出现轨道，
 // 打字和点击迸出火花，起航时全屏跃迁。系统设置减少动效时只画静止的星。
+// 流畅度（05 §8）：只在窗口尺寸真变了才重建画布（页面变长不重建），像素比最高 1.5；星云是单独一层，
+// 每帧只改它的 CSS 位移（只合成不重绘）；星按颜色与透明度分桶批量填充；标签页隐藏时停画。
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { hash01 } from '../lib/geo'
 import { skyPulse, skyState, WARP_MS } from '../lib/sky'
+import { page } from '../lib/scroll'
 import { pal, theme } from '../lib/theme'
 
 // 亮色主题（规格 05 §3.1 星图集）：冷调纯白、方格网格、墨点星；火花、轨道、流星都改用墨色
@@ -19,6 +22,7 @@ watch(theme, () => {
 })
 
 const canvas = ref<HTMLCanvasElement>()
+const neb = ref<HTMLCanvasElement>()
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const MAX = 680
 const STARS = Array.from({ length: MAX }, (_, i) => ({
@@ -28,9 +32,11 @@ const STARS = Array.from({ length: MAX }, (_, i) => ({
 }))
 
 let raf = 0
-let ro: ResizeObserver | null = null
 let W = 0, H = 0, count = 0
-let nebula: HTMLCanvasElement | null = null
+let nebulaPos = ''
+// 星按"颜色 + 透明度档位"分桶，每桶一条路径、只填充一次：几百次 fill 变成二十来次
+const ALPHA_STEPS = 12
+const buckets = new Map<string, number[]>()
 const mouse = { x: 0, y: 0, tx: 0, ty: 0 }
 let lastY = scrollY, vel = 0, focusAmt = 0
 let meteor: { x: number; y: number; t: number; a: number } | null = null
@@ -46,15 +52,16 @@ function onDown(e: PointerEvent) {
   skyPulse(e.clientX, e.clientY, 6, true)
 }
 
-/** 星云只在尺寸变化时画一次，之后每帧整张贴上去 */
+/** 星云只在尺寸变化时画一次，之后整张作为单独一层随鼠标与滚动位移 */
 function paintNebula() {
-  nebula = document.createElement('canvas')
+  const nebula = neb.value
+  if (!nebula) return
   nebula.width = Math.ceil(W / 2); nebula.height = Math.ceil(H * 1.3 / 2)
   const g = nebula.getContext('2d')!
   const blob = (cx: number, cy: number, r: number, rgb: string, a: number) => {
     const gr = g.createRadialGradient(cx, cy, 0, cx, cy, r)
     gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`)
-    g.fillStyle = gr; g.fillRect(0, 0, nebula!.width, nebula!.height)
+    g.fillStyle = gr; g.fillRect(0, 0, nebula.width, nebula.height)
   }
   const w = nebula.width, h = nebula.height
   if (P.light) {
@@ -69,7 +76,7 @@ function paintNebula() {
 
 function fit() {
   const c = canvas.value!
-  const dpr = Math.min(devicePixelRatio, 2)
+  const dpr = Math.min(devicePixelRatio, 1.5)
   W = innerWidth; H = innerHeight
   c.width = W * dpr; c.height = H * dpr
   c.getContext('2d')!.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -82,7 +89,7 @@ function draw(now: number) {
   const g = canvas.value!.getContext('2d')!
   mouse.x += (mouse.tx - mouse.x) * 0.05
   mouse.y += (mouse.ty - mouse.y) * 0.05
-  const sy = scrollY
+  const sy = page.y   // 缓存值：帧回调里读 scrollY 可能强制回流
   vel += ((sy - lastY) - vel) * 0.25; lastY = sy
   // 滚得快时星被拉成短线；慢滚不拉，避免像下雨
   const sv = Math.abs(vel) > 6 ? vel - Math.sign(vel) * 6 : 0
@@ -110,7 +117,9 @@ function draw(now: number) {
     g.stroke()
   }
   // 视口被压到 0 宽或 0 高时星云画布也是 0，drawImage 会抛错
-  if (nebula && nebula.width && nebula.height) g.drawImage(nebula, -mouse.x * 30, -mouse.y * 20 - (sy * 0.04) % (H * 0.3), W, H * 1.3)
+  const nx = -mouse.x * 30, ny = -mouse.y * 20 - (sy * 0.04) % (H * 0.3)
+  const pos = `translate3d(${nx.toFixed(1)}px,${ny.toFixed(1)}px,0)`
+  if (pos !== nebulaPos && neb.value) { nebulaPos = pos; neb.value.style.transform = pos }
 
   for (let i = 0; i < count; i++) {
     const s = STARS[i]
@@ -138,9 +147,20 @@ function draw(now: number) {
       g.strokeStyle = `rgba(${col},${a})`; g.lineWidth = rad * 1.4
       g.beginPath(); g.moveTo(x, y); g.lineTo(x - lx, y - ly); g.stroke()
     } else {
-      g.fillStyle = `rgba(${col},${a})`
-      g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill()
+      const key = col + '|' + Math.max(1, Math.round(Math.min(1, a) * ALPHA_STEPS))
+      let arr = buckets.get(key)
+      if (!arr) buckets.set(key, arr = [])
+      arr.push(x, y, rad)
     }
+  }
+  for (const [key, arr] of buckets) {
+    if (!arr.length) continue
+    const [col, step] = key.split('|')
+    g.fillStyle = `rgba(${col},${+step / ALPHA_STEPS})`
+    g.beginPath()
+    for (let k = 0; k < arr.length; k += 3) { g.moveTo(arr[k] + arr[k + 2], arr[k + 1]); g.arc(arr[k], arr[k + 1], arr[k + 2], 0, Math.PI * 2) }
+    g.fill()
+    arr.length = 0
   }
   if (reduced) return
 
@@ -192,28 +212,44 @@ function draw(now: number) {
   }
 }
 
+// 只在视口尺寸真的变了才重建：页面内容变长（载入列表、图片）不会触发
+function onResize() { if (innerWidth !== W || innerHeight !== H) fit() }
+let onScrollStill: (() => void) | null = null
+function onVisible() {
+  cancelAnimationFrame(raf)
+  if (!document.hidden && !reduced) raf = requestAnimationFrame(loop)
+}
+function loop(now: number) { raf = requestAnimationFrame(loop); draw(now) }
+
 onMounted(() => {
   fit()
-  ro = new ResizeObserver(fit)
-  ro.observe(document.documentElement)
-  if (reduced) { addEventListener('scroll', () => draw(performance.now()), { passive: true }); return }
+  addEventListener('resize', onResize)
+  if (reduced) {
+    onScrollStill = () => draw(performance.now())
+    addEventListener('scroll', onScrollStill, { passive: true })
+    return
+  }
   addEventListener('pointermove', onMove, { passive: true })
   addEventListener('pointerdown', onDown, { passive: true })
-  const loop = (now: number) => { raf = requestAnimationFrame(loop); draw(now) }
+  document.addEventListener('visibilitychange', onVisible)
   raf = requestAnimationFrame(loop)
 })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf)
-  ro?.disconnect()
+  removeEventListener('resize', onResize)
+  if (onScrollStill) removeEventListener('scroll', onScrollStill)
+  document.removeEventListener('visibilitychange', onVisible)
   removeEventListener('pointermove', onMove)
   removeEventListener('pointerdown', onDown)
 })
 </script>
 
 <template>
+  <canvas ref="neb" class="nebula" aria-hidden="true" />
   <canvas ref="canvas" class="space" aria-hidden="true" />
 </template>
 
 <style scoped>
 .space { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; pointer-events: none; z-index: -1; }
+.nebula { position: fixed; left: 0; top: 0; width: 100vw; height: 130vh; display: block; pointer-events: none; z-index: -1; will-change: transform; }
 </style>

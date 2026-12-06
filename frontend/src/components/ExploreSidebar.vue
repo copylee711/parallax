@@ -345,7 +345,7 @@ function pick(key: string, s: Stage) {
 
 <style scoped>
 .side { position: absolute; left: 0; top: 0; bottom: 0; width: 340px; z-index: 6; display: flex;
-  background: rgba(var(--bg), .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-right: 1px solid var(--line);
+  background: rgba(var(--bg), .94); border-right: 1px solid var(--line);
   animation: slide .7s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes slide { from { transform: translateX(-30px); opacity: 0; } }
 .side.collapsed { width: 40px; }

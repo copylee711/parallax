@@ -76,18 +76,18 @@ const RINGS = [
   /* 滚动由外层 .inner 带着走（与刘看山同步），这里只做鼠标视差 */
   transform: translate(calc(var(--px, 0) * -22px), calc(var(--py, 0) * -14px));
   transition: transform .8s cubic-bezier(.2, .7, .2, 1);
-  animation: planet-rise 2.2s .3s cubic-bezier(.16, 1, .3, 1) both; }
+  animation: planet-rise 2.2s .3s cubic-bezier(.16, 1, .3, 1) both; will-change: transform; }
 @keyframes planet-rise { from { opacity: 0; translate: -50% -34%; } }
 svg { display: block; width: 100%; height: auto; overflow: visible; }
 .rings ellipse { fill: none; stroke: var(--planet-ring); stroke-width: calc(var(--w) * var(--planet-ring-k)); }
 .rings.back { filter: drop-shadow(0 0 calc(4px * var(--sun-glow)) var(--planet-ring)); }
-.rings.front { filter: drop-shadow(0 0 calc(6px * var(--sun-glow)) var(--planet-ring)); animation: ring-breathe 9s ease-in-out infinite; }
-@keyframes ring-breathe { 50% { opacity: .82; } }
+/* 光晕是静态的：带 filter 的元素一旦做循环动画就会每帧重绘（规格 05 §8） */
+.rings.front { filter: drop-shadow(0 0 calc(6px * var(--sun-glow)) var(--planet-ring)); }
 .bands ellipse { fill: var(--planet-band); }
 .shadow { fill: var(--planet-dark); opacity: .35; }
 .outline { fill: none; stroke: var(--planet-line); stroke-width: .35; }
 .rim { opacity: var(--planet-rim-o); }
-@media (prefers-reduced-motion: reduce) { .planet, .rings.front { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .planet { animation: none; } }
 /* 手机：挪到右下更远处、缩小，只露一角，不挡输入框 */
 @media (max-width: 640px) { .planet { --w: 170vw; left: 88%; top: calc(100% + var(--w) * .2308 - 40px); opacity: .75; } }
 </style>

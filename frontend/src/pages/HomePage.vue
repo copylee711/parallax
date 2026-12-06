@@ -10,7 +10,9 @@ import { BRAND, SUBLINE, TAGLINE } from '../brand'
 import HeroPlanet from '../components/HeroPlanet.vue'
 import HowSteps from '../components/HowSteps.vue'
 import TopicCard from '../components/TopicCard.vue'
+import Wordmark from '../components/Wordmark.vue'
 import { skyFocus, skyPulse, skyWarp } from '../lib/sky'
+import { page } from '../lib/scroll'
 import { go } from '../router'
 import { LENS, lensOf } from '../lib/lens'
 
@@ -99,7 +101,6 @@ function endTour() {
   buddy.value?.mood('idle')
 }
 const launching = ref(false)
-const letters = BRAND.split('')
 let greetedFocus = false
 let measure: CanvasRenderingContext2D | null = null
 
@@ -110,13 +111,19 @@ function onPointer(e: PointerEvent) {
   el.style.setProperty('--py', (e.clientY / innerHeight - 0.5).toFixed(3))
 }
 let lastScroll = { y: scrollY, t: performance.now() }
-function onScroll() {
-  hero.value?.style.setProperty('--sc', Math.min(1, scrollY / 700).toFixed(3))
+let scrollFrame = 0, lastSc = ''
+// 滚动回调按帧合并（规格 05 §8）
+function onScroll() { if (!scrollFrame) scrollFrame = requestAnimationFrame(applyScroll) }
+function applyScroll() {
+  scrollFrame = 0
+  const y = page.y   // 用缓存的滚动位置：写完 --sc 再读 scrollY 会强制回流
+  const sc = Math.min(1, y / 700).toFixed(3)
+  if (sc !== lastSc) { lastSc = sc; hero.value?.style.setProperty('--sc', sc) }
   // 滚得快时刘看山张开双臂保持平衡（速度单位 px/ms，约 3 px/ms 算很快）
   const now = performance.now()
-  const v = (scrollY - lastScroll.y) / Math.max(8, now - lastScroll.t)
-  lastScroll = { y: scrollY, t: now }
-  if (scrollY < 900) buddy.value?.balance(Math.max(-1, Math.min(1, v / 3)))
+  const v = (y - lastScroll.y) / Math.max(8, now - lastScroll.t)
+  lastScroll = { y, t: now }
+  if (y < 900) buddy.value?.balance(Math.max(-1, Math.min(1, v / 3)))
 }
 function onFocus() {
   touched = true
@@ -183,11 +190,6 @@ function openRow(e: MouseEvent, id: string) {
 }
 const hotDateNote = computed(() => (hot.value?.date && hot.value.date !== today ? `${hot.value.date} 的热榜` : ''))
 
-// 标题字体到了再让字母飞入：否则先用系统字体飞入、字体到达后突然换形（FOUT）。最多等 1.2 秒，网慢就用后备字体照常播
-const fontReady = ref(false)
-Promise.race([document.fonts?.load('280 100px "Mona Sans Variable"', BRAND), new Promise(r => setTimeout(r, 1200))])
-  .catch(() => {}).finally(() => { fontReady.value = true })
-
 onMounted(async () => {
   addEventListener('pointermove', onPointer, { passive: true })
   addEventListener('scroll', onScroll, { passive: true })
@@ -202,6 +204,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   removeEventListener('pointermove', onPointer)
   removeEventListener('scroll', onScroll)
+  cancelAnimationFrame(scrollFrame)
   clearTimeout(tourTimer)
   skyFocus(null)
 })
@@ -236,9 +239,7 @@ async function submit(question = q.value) {
   <section ref="hero" class="hero" :class="{ launching }">
     <div class="inner">
       <div class="copy">
-        <h1 class="title" :class="{ ready: fontReady }" :aria-label="BRAND">
-          <span v-for="(ch, i) in letters" :key="i" class="ch" data-glyph :style="{ '--i': i }" aria-hidden="true">{{ ch }}</span>
-        </h1>
+        <h1 class="title" :aria-label="BRAND"><Wordmark /></h1>
         <p class="tag rise d2">{{ TAGLINE }}</p>
         <p class="sub rise d3">{{ SUBLINE }}</p>
         <div class="modes mono rise d4" role="radiogroup" aria-label="回答方式">
@@ -279,6 +280,8 @@ async function submit(question = q.value) {
     <div class="suns" aria-hidden="true">
       <svg v-for="(u, i) in SUNS" :key="i" class="sun" viewBox="-50 -50 100 100"
            :style="{ left: u.x + '%', top: u.y + '%', width: u.s * 3 + 'px', '--c': u.c, '--z': u.z, '--d': u.d + 's' }">
+        <defs><radialGradient :id="'sun-g' + i"><stop offset="0" stop-color="currentColor" stop-opacity=".5" /><stop offset="1" stop-color="currentColor" stop-opacity="0" /></radialGradient></defs>
+        <circle class="glow" r="30" :fill="`url(#sun-g${i})`" />
         <path class="spike" d="M0 -50 L1.2 -1.2 L50 0 L1.2 1.2 L0 50 L-1.2 1.2 L-50 0 L-1.2 -1.2 Z" />
         <path class="core" d="M0 -16 C2 -3 3 -2 16 0 C3 2 2 3 0 16 C-2 3 -3 2 -16 0 C-3 -2 -2 -3 0 -16 Z" />
       </svg>
@@ -335,26 +338,19 @@ async function submit(question = q.value) {
 <style scoped>
 .hero { --px: 0; --py: 0; --sc: 0; position: relative; min-height: min(calc(100svh - 57px), 820px); }   /* 不裁切：星球要沉到下一栏后面（横向溢出由 html 的 overflow-x: clip 兜住） */
 /* 往下滚：主视觉慢慢退远、变淡 */
-.inner { transform: translateY(calc(var(--sc) * 120px)) scale(calc(1 - var(--sc) * .06)); opacity: calc(1 - var(--sc) * .9); transform-origin: 30% 60%; }
+.inner { transform: translateY(calc(var(--sc) * 120px)) scale(calc(1 - var(--sc) * .06)); opacity: calc(1 - var(--sc) * .9); transform-origin: 30% 60%;
+  will-change: transform, opacity; }   /* 单独一层：滚动时只合成、不重绘里面的星球和文字 */
 .inner { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto;
   /* --pb 是下内边距；HeroPlanet 按它定位，保证刘看山正好踩在星球顶上 */
   --pb: 56px;
   padding: clamp(48px, 12vh, 132px) 24px var(--pb);
   display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 24px; }
-.title { font: 280 clamp(60px, 10vw, 136px)/1 var(--sans); font-stretch: 125%; letter-spacing: -.02em; margin: 14px 0 26px;
-  transform: translate(calc(var(--px) * -26px), calc(var(--py) * -16px)); transition: transform .5s cubic-bezier(.2, .7, .2, 1); white-space: nowrap; }
-/* 字母逐个从远处飞来，落定后有一道光扫过 */
-.ch { display: inline-block; animation: ch-in 1.1s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(.15s + var(--i) * 55ms);
-  background: linear-gradient(100deg, var(--ink) 40%, #fff 50%, var(--ink) 60%) 100% 0 / 300% 100% no-repeat; -webkit-background-clip: text; background-clip: text; }
-.ch { -webkit-text-fill-color: transparent; }
-.title:not(.ready) .ch { animation-play-state: paused; }   /* 停在第一帧（透明），等字体 */
-.title:hover .ch { animation: ch-in 1.1s both, sweep 1.2s ease-in-out; animation-delay: 0s, calc(var(--i) * 30ms); }
-@keyframes ch-in { from { opacity: 0; transform: translate3d(0, .25em, 0) scale(.6); filter: blur(10px); letter-spacing: .2em; } }
-@keyframes sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* 大字是自绘 SVG（components/Wordmark.vue），视差在它的各层里 */
+.title { margin: 14px 0 26px; line-height: 1; }
 .tag { transform: translate(calc(var(--px) * -16px), calc(var(--py) * -10px)); }
 .rise { animation: rise .9s cubic-bezier(.16, 1, .3, 1) both; transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
 .d1 { animation-delay: .05s; } .d2 { animation-delay: .55s; } .d3 { animation-delay: .7s; } .d4 { animation-delay: .85s; } .d5 { animation-delay: 1s; }
-@keyframes rise { from { opacity: 0; translate: 0 18px; filter: blur(6px); } }
+@keyframes rise { from { opacity: 0; translate: 0 18px; } }   /* 不用模糊滤镜：入场时多块同时模糊会掉帧 */
 .tag { font-size: clamp(18px, 2vw, 24px); font-weight: 420; margin: 0 0 8px; }
 .sub { color: var(--ink-2); margin: 0 0 30px; max-width: 34em; }
 .ask { display: flex; gap: 10px; max-width: 580px; }
@@ -365,7 +361,10 @@ async function submit(question = q.value) {
   transition: transform .6s cubic-bezier(.2, .7, .2, 1); opacity: 0; animation: sun-in 1.4s calc(.6s + var(--d) * .3) cubic-bezier(.16, 1, .3, 1) forwards; }
 .sun path { fill: var(--c); transform-origin: 0 0; }
 .sun .spike { opacity: var(--sun-spike); animation: spike 5s var(--d) ease-in-out infinite; }
-.sun .core { filter: drop-shadow(0 0 calc(6px * var(--sun-glow)) var(--c)) drop-shadow(0 0 calc(16px * var(--sun-glow)) var(--c)); animation: core 5s var(--d) ease-in-out infinite; }
+/* 光晕用静态径向渐变，不用 drop-shadow：带滤镜的元素循环动画会每帧重绘（规格 05 §8） */
+.sun { color: var(--c); will-change: transform; }
+.sun .glow { opacity: var(--sun-glow); }
+.sun .core { animation: core 5s var(--d) ease-in-out infinite; }
 @keyframes sun-in { from { opacity: 0; scale: .2; rotate: -40deg; } to { opacity: 1; scale: 1; rotate: 0deg; } }
 @keyframes spike { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(.72) rotate(12deg); } }
 @keyframes core { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
@@ -381,7 +380,7 @@ async function submit(question = q.value) {
 .field { position: relative; flex: 1; min-width: 0; display: flex; }
 .ask input {
   flex: 1; min-width: 0; font: 16px var(--sans); padding: 12px 14px 12px 40px; border: 1px solid var(--line); border-radius: 4px;
-  background: rgba(var(--bg), .7); color: var(--ink); backdrop-filter: blur(4px);
+  background: rgba(var(--bg), .82); color: var(--ink);
   transition: border-color .3s, box-shadow .4s, background .3s;
 }
 .ask input:focus { outline: none; border-color: rgba(var(--fg), .45); background: rgba(var(--bg), .85);

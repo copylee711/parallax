@@ -87,7 +87,7 @@ function hover(h: boolean) { if (!dragging.value) kan?.setHover(h) }
 // ---- 拖动（规格 05 §5.1）：刘看山的身体当成一个方块，和 platforms 选中的网页元素碰撞。
 //      拖着时他跟着指针走，但会被元素挡住、贴着边滑；松手后带着甩出去的速度受重力下落，
 //      落在元素顶上（或屏幕底边）弹几下站住，停稳后叫飞船，站在飞碟上飞回原位（飞行时不碰撞）。
-//      碰撞框：带 data-glyph 的元素（首页大标题的每个字母）按实际字形算；段落按实际文字行算；其余按元素框。
+//      碰撞框：带 data-glyph 的文字按实际字形算（首页大标题现在是 SVG，每个字母的 <g class="ch"> 按包围盒算）；段落按实际文字行算；其余按元素框。
 const dragging = ref(false)          // 离开原位期间（拖着、下落、等飞船、飞回）都为 true
 const pos = ref({ x: 0, y: 0 })     // 相对原位的位移（px）
 let start: { x: number; y: number; px: number; py: number } | null = null
