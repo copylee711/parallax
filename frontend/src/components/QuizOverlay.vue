@@ -197,7 +197,7 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
 
 <style scoped>
 .quiz { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 60px 24px 24px; overflow-y: auto;
-  background: radial-gradient(120% 90% at 50% 0%, rgba(var(--camp-a-rgb), .1), rgba(var(--bg), .96) 60%); animation: q-in .4s ease-out both; }
+  background: radial-gradient(120% 90% at 50% 0%, rgba(var(--camp-a-rgb), .1), transparent 60%), rgba(var(--bg), .97); animation: q-in .4s ease-out both; }
 @keyframes q-in { from { opacity: 0; } }
 .x { all: unset; cursor: pointer; position: fixed; top: 16px; right: 18px; font-size: 11px; color: var(--ink-3); }
 .x:hover { color: var(--ink); }
