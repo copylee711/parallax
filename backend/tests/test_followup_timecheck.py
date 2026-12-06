@@ -127,3 +127,14 @@ def test_publish_writes_public_fields_and_marks_curated(tmp_path):
     pred = json.loads(row["result_json"])["timeline"]["predictions"][0]
     assert n == 1 and row["source"] == "curated"
     assert pred["verdict"] == "undetermined" and "queries" not in pred
+
+
+def test_bare_json_widget_line_is_not_leaked_as_text():
+    from app.pipeline.quick import LineSplitter, parse_widget_line
+    sp = LineSplitter()
+    out = sp.feed('正文一段。\n{"kind":"compare_cards","left":{}}\n') + sp.flush()
+    assert out[0] == ("text", "正文一段。\n")
+    assert out[1][0] == "widget" and parse_widget_line(out[1][1])["kind"] == "compare_cards"
+    # 普通以 { 开头但不是组件的行照常是正文
+    sp = LineSplitter()
+    assert sp.feed("{不是组件}\n") == [("text", "{不是组件}\n")]

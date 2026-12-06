@@ -127,6 +127,8 @@ class LineSplitter:
     行首可能是组件时先压住，直到能判断；确定是正文就立刻放出，保证打字机效果。"""
 
     PREFIX = "::widget"
+    # 模型有时漏写前缀，直接输出 {"kind": …} 一行：同样按组件处理，不让 JSON 漏进正文
+    PREFIXES = (PREFIX, '{"kind"')
 
     def __init__(self):
         self.buf = ""
@@ -149,9 +151,9 @@ class LineSplitter:
             stripped = self.buf.lstrip(" ")
             if not stripped:
                 break
-            if self.PREFIX.startswith(stripped[:len(self.PREFIX)]) and len(stripped) < len(self.PREFIX):
+            if any(p.startswith(stripped[:len(p)]) and len(stripped) < len(p) for p in self.PREFIXES):
                 break  # 还看不出是不是组件
-            if stripped.startswith(self.PREFIX):
+            if stripped.startswith(self.PREFIXES):
                 nl = self.buf.find("\n")
                 if nl < 0:
                     break  # 组件行没写完
@@ -165,13 +167,15 @@ class LineSplitter:
         rest, self.buf = self.buf, ""
         if not rest:
             return []
-        if not self.line_is_text and rest.strip().startswith(self.PREFIX):
+        if not self.line_is_text and rest.strip().startswith(self.PREFIXES):
             return [("widget", rest.strip())]
         return [("text", rest)]
 
 
 def parse_widget_line(line: str) -> dict | None:
-    body = line.strip()[len(LineSplitter.PREFIX):].strip()
+    body = line.strip()
+    if body.startswith(LineSplitter.PREFIX):
+        body = body[len(LineSplitter.PREFIX):].strip()
     obj = extract_json(body)
     return obj if isinstance(obj, dict) else None
 

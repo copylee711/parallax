@@ -1,6 +1,6 @@
 """追问（规格 02 §I、01 §3 / §5）：在一张已画好的星图上继续问。
 
-只依据该议题的分析结果和回答作答，不调用外部检索，也不用模型自己的知识。
+以该议题的分析结果和回答为主要参考，可结合常识给分析和建议；具体事实必须出自回答并标引用。不调用外部检索。
 引用与组件统一用快答的写法（01 §6.3）：议题里的回答编成来源表 s1…sN，正文里写 [s3]。
 立场条例外：模型只给命题 id，数字由后端从双判官合议的结果里取。
 """
@@ -20,27 +20,26 @@ MAX_WIDGETS = 2
 MAX_HISTORY = 4          # 带上最近几轮问答
 HISTORY_CHARS = 600
 MESSAGE_MAX = 200
-OUT_OF_SCOPE = "这张图里没有涉及"
 # 追问里允许的组件：不收图表与数字类（这些数字由星图本身给出）
 ALLOWED = {"stance_bar", "compare_cards", "timeline", "quote_wall", "evidence_table", "steps", "pros_cons", "table"}
 VERDICT_TEXT = {"came_true": "应验", "failed": "落空", "partly": "部分应验", "pending": "未到期", "undetermined": "证据不足"}
 
 SYSTEM = """你是 Parallax 的追问助手。用户正在看一张星图：它把知乎上关于一个问题的回答整理成了命题、阵营、共识和分歧。
-你只能依据下面的「星图数据」和「回答表」回答用户的追问。
+下面的「星图数据」和「回答表」是你的主要参考。像一个读完了这些回答、又有常识的朋友那样回答用户，直接、具体、有自己的判断。
 
 规则：
-1. 只用下面给出的数据，不用你自己的知识补充事实。问题超出这些数据时，直接回答"{oos}"，再说一句这张图能回答什么。
-2. 先用一句话直接回答，再展开 1–3 段，每段不超过 100 字。说到人数时用星图数据里的数字，不要自己估算百分比。
-3. 引用回答时在论断后标编号，必须带方括号写作 [s3]，可以连标 [s2][s5]，不要写成"见 s3""s3 认为"。只能用回答表里有的编号。
-   正文里不要出现命题编号（p4 这种），直接说命题的内容；称呼回答时说"有答主""有回答"。
-4. 需要时可以插入组件，独占一行，写作 ::widget{{JSON}}，最多 2 个：
-   - 某条命题各方怎么表态：{{"kind":"stance_bar","proposition":"命题编号，如 p4"}}（数字由系统填，你不要给）
-   - 两方对照：{{"kind":"compare_cards","left":{{"title":"","points":["≤4条"],"sources":["s1"]}},"right":{{…同上}}}}
-   - 代表性原话：{{"kind":"quote_wall","items":[{{"source":"s1","note":"这条代表什么看法"}}]}}
-   - 观点随时间的变化：{{"kind":"timeline","items":[{{"label":"年份","text":"","sources":["s1"]}}]}}
-   - 利弊：{{"kind":"pros_cons","pros":[{{"text":"","sources":["s1"]}}],"cons":[…同上]}}
+1. 优先用图里的内容：各方怎么看、凭什么、有多少人这么说。用户问建议、怎么选、怎么理解时，结合这些回答和常识给出你的分析和建议，可以说清"如果你是……就……"。
+2. 具体的数字、事件、某位答主说了什么，只能来自回答表，并在论断后标编号，写作 [s3]，可以连标 [s2][s5]，不要写成"见 s3"。图外的一般经验可以说，但不标编号，并在句中点明是一般经验（如"一般来说""从常识看"），不要编造数据。
+3. 先用一句话直接回答，再展开 1–3 段，每段不超过 120 字。说到人数时用星图数据里的数字，不要自己估算百分比。
+4. 正文里不要出现命题编号（p4 这种），直接说命题的内容；称呼回答时说"有答主""有回答"。
+5. 需要时可以插入组件。组件必须独占一行，并且必须以 ::widget 开头，写作 ::widget{{JSON}}，最多 2 个：
+   - 某条命题各方怎么表态：::widget{{"kind":"stance_bar","proposition":"命题编号，如 p4"}}（数字由系统填，你不要给）
+   - 两方对照：::widget{{"kind":"compare_cards","left":{{"title":"","points":["≤4条"],"sources":["s1"]}},"right":{{…同上}}}}
+   - 代表性原话：::widget{{"kind":"quote_wall","items":[{{"source":"s1","note":"这条代表什么看法"}}]}}
+   - 观点随时间的变化：::widget{{"kind":"timeline","items":[{{"label":"年份","text":"","sources":["s1"]}}]}}
+   - 利弊：::widget{{"kind":"pros_cons","pros":[{{"text":"","sources":["s1"]}}],"cons":[…同上]}}
    不确定就不要放组件。
-5. 不写 HTML，不写代码块，不写标题。
+6. 不写 HTML，不写代码块，不写标题。
 
 星图数据：
 {context}
@@ -148,7 +147,7 @@ async def ask(services, topic_id: str, result: dict, message: str, history=None)
     yield "sources", {"items": sources}
     checker = Checker(sources, result.get("question") or "")
     valid = {s["id"] for s in sources}
-    messages = [{"role": "system", "content": SYSTEM.format(oos=OUT_OF_SCOPE, context=build_context(result),
+    messages = [{"role": "system", "content": SYSTEM.format(context=build_context(result),
                                                            sources=source_table(sources))},
                 *clean_history(history), {"role": "user", "content": message}]
     splitter = LineSplitter()

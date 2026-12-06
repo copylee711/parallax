@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 追问抽屉（规格 03 §5.7、02 §I）：在这张星图上继续问。只依据本议题的分析结果和回答作答，
+// 追问抽屉（规格 03 §5.7、02 §I）：在这张星图上继续问。以本议题的分析结果和回答为主要参考作答，
 // [s3] 是本议题回答的编号，点开是知乎原回答；组件与快答共用 QuickWidget。
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { QuickSource, QuickWidget as QW, Topic } from '../api'
@@ -90,7 +90,7 @@ onBeforeUnmount(() => { removeEventListener('keydown', onEsc); abort?.abort() })
 
     <div ref="log" class="log">
       <div v-if="!turns.length" class="intro">
-        <p>只根据这张图里的 {{ topic.summary.answer_count }} 条回答作答，每句话都标着出处；图里没有的，会直说没有。</p>
+        <p>以这张图里的 {{ topic.summary.answer_count }} 条回答为参考作答：出自回答的说法都标着出处，点开是知乎原回答；图外的一般经验会注明。</p>
         <button v-for="p in PRESETS" :key="p" type="button" class="preset" @click="send(p)">{{ p }}</button>
       </div>
       <section v-for="(t, k) in turns" :key="k" class="turn">
@@ -119,7 +119,7 @@ onBeforeUnmount(() => { removeEventListener('keydown', onEsc); abort?.abort() })
       <textarea ref="box" v-model="input" rows="2" maxlength="200" placeholder="比如：支持的一方主要是什么人？" :disabled="busy" @keydown="onKey" />
       <button class="btn" type="submit" :disabled="busy || input.trim().length < 2">问</button>
     </form>
-    <p class="foot mono">AI 依据本图数据作答，可能有误；点编号看原回答</p>
+    <p class="foot mono">AI 以本图回答为参考作答，可能有误；点编号看原回答</p>
   </aside>
 </template>
 
