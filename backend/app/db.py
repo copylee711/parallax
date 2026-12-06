@@ -76,6 +76,24 @@ CREATE TABLE IF NOT EXISTS quiz_results (
   id INTEGER PRIMARY KEY AUTOINCREMENT, topic_id TEXT, session TEXT, answers_json TEXT,
   camp TEXT, created_at INTEGER
 );
+-- 账户（规格 01 §7）
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT, zhihu INTEGER NOT NULL DEFAULT 0,
+  privileged_until INTEGER, privilege_note TEXT, created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS login_flows (
+  state_hash TEXT PRIMARY KEY, verifier TEXT NOT NULL, next TEXT NOT NULL, expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invites (
+  code_hash TEXT PRIMARY KEY, note TEXT NOT NULL, max_uses INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0,
+  grant_days INTEGER NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS redemptions (
+  code_hash TEXT NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (code_hash, user_id)
+);
 """
 
 

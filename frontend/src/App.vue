@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { BRAND } from './brand'
+import AccountMenu from './components/AccountMenu.vue'
 import SpaceBackdrop from './components/SpaceBackdrop.vue'
+import ActivatePage from './pages/ActivatePage.vue'
 import AboutPage from './pages/AboutPage.vue'
 import HomePage from './pages/HomePage.vue'
 import QuickPage from './pages/QuickPage.vue'
@@ -36,6 +38,7 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
         <svg v-if="theme === 'dark'" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" /><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M3 13l1.4-1.4M11.6 4.4L13 3" /></svg>
         <svg v-else width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3z" /></svg>
       </button>
+      <AccountMenu v-if="!ui.immersive" />
       <nav class="cell"><a href="/about" @click="linkClick($event, '/about')">about</a></nav>
     </div>
     <div v-if="!ui.immersive" class="trail" :class="{ on: scrollable }" aria-hidden="true">
@@ -48,6 +51,7 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
       <TopicPage v-else-if="route.name === 'topic'" :id="route.id" :key="'t' + route.id" />
       <QuickPage v-else-if="route.name === 'quick'" :id="route.id" :q="route.q" :key="'q' + (route.id ?? route.q)" />
       <AboutPage v-else-if="route.name === 'about'" key="about" />
+      <ActivatePage v-else-if="route.name === 'activate'" key="activate" />
       <div v-else key="404" class="wrap missing">
         <div class="label">404 · lost in space</div>
         <h1>这一页不存在</h1>

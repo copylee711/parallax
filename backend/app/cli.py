@@ -168,6 +168,29 @@ async def _timecheck(s: Services, topic_id: str, out: str | None) -> None:
     print("草稿 →", path, "（核对、修改后用 timecheck-publish 发布）")
 
 
+def _accounts_cmd(args) -> None:
+    """账户相关命令只碰本地数据库，不装配外部客户端。"""
+    from .accounts import Accounts, tier_of
+    from .db import Database
+
+    acc = Accounts(Database(load_settings().db_path))
+    day = lambda ts: time.strftime("%Y-%m-%d", time.gmtime(ts + 8 * 3600)) if ts else "-"  # noqa: E731
+    if args.cmd == "invite":
+        code = acc.create_invite(args.note, args.uses, args.days, args.valid)
+        print(f"{code}  （{args.note}，{args.uses} 人可用，特权 {args.days} 天，{args.valid} 天内有效）")
+        print(f"激活链接：https://parallax.copylee.cn/activate?code={code}")
+    elif args.cmd == "invites":
+        for r in acc.invites():
+            print(f"{r['note']}	{r['used']}/{r['max_uses']}	特权 {r['grant_days']} 天	有效至 {day(r['expires_at'])}")
+    elif args.cmd == "users":
+        for u in acc.users():
+            print(f"{u['id']}	{u['name']}	{'知乎' if u['zhihu'] else '邮箱'}	{tier_of(u)}"
+                  f"	特权至 {day(u['privileged_until'])}	最近 {day(u['last_seen'])}")
+    elif args.cmd == "privilege":
+        until = acc.grant(args.user_id, args.days)
+        print(f"特权到 {day(until)}" if until else "已撤销特权")
+
+
 def main(argv: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="parallax")
@@ -205,7 +228,20 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", default=None, help="默认 <数据库目录>/timecheck-<topic_id>.json")
     p = sub.add_parser("timecheck-publish", help="把人工核对过的时间检验草稿写进结果，议题标为精选")
     p.add_argument("draft", help="timecheck 生成并核对过的 JSON 文件")
+    p = sub.add_parser("invite", help="生成特权激活码（01 §7.4），只显示一次")
+    p.add_argument("--note", default="特权", help="备注，如 评委、队员")
+    p.add_argument("--uses", type=int, default=10, help="可用人数")
+    p.add_argument("--days", type=int, default=30, help="激活后特权天数")
+    p.add_argument("--valid", type=int, default=14, help="激活码有效天数")
+    sub.add_parser("invites", help="列出激活码用量")
+    sub.add_parser("users", help="列出登录过的账户")
+    p = sub.add_parser("privilege", help="直接授予或撤销特权")
+    p.add_argument("user_id")
+    p.add_argument("--days", type=int, default=30, help="0 为撤销")
     args = ap.parse_args(argv)
+    if args.cmd in ("invite", "invites", "users", "privilege"):
+        _accounts_cmd(args)
+        return
 
     async def run() -> None:
         s = Services.create(load_settings())

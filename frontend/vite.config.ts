@@ -7,5 +7,5 @@ import { fileURLToPath } from 'node:url'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), ['PARALLAX_', 'CHENGLING_'])
   const target = env.PARALLAX_API || env.CHENGLING_API || 'http://127.0.0.1:8000'
-  return { plugins: [vue()], server: { proxy: { '/api': { target, changeOrigin: true } } } }
+  return { plugins: [vue()], server: { proxy: { '/api': { target, changeOrigin: true }, '/auth': { target, changeOrigin: true } } } }
 })

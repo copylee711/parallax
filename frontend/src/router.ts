@@ -2,11 +2,12 @@
 import { ref } from 'vue'
 
 export type Route = { name: 'home' } | { name: 'topic'; id: string } | { name: 'quick'; id: string | null; q: string | null }
-  | { name: 'about' } | { name: 'missing' }
+  | { name: 'about' } | { name: 'activate' } | { name: 'missing' }
 
 function parse(path: string): Route {
   if (path === '/' || path === '') return { name: 'home' }
   if (path === '/about') return { name: 'about' }
+  if (path === '/activate') return { name: 'activate' }
   if (path === '/lab/planb') return { name: 'home' }   // 原型地址已发给队友，转到首页
   // 快答：/q?q=问题 现场生成，拿到 id 后地址换成 /q/{id}（可分享、刷新后从库里读）
   if (path === '/q') return { name: 'quick', id: null, q: new URLSearchParams(location.search).get('q') }

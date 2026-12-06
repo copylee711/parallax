@@ -10,10 +10,13 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import hot as hotmod
+from .accounts import FLOW_COOKIE, FLOW_TTL, SESSION_COOKIE, SESSION_DAYS, TIERS, Accounts, InviteError, tier_of
+from .accounts import safe_next
+from .clients.copylee import CopyleeSSO, SSOError
 from .config import REPO_DIR, load_settings
 from .orchestrator import Orchestrator
 from .pipeline import followup
@@ -38,7 +41,7 @@ QUICK_PER_DAY, QUICK_PER_MINUTE = 30, 6
 ASK_PER_DAY, ASK_PER_MINUTE = 40, 6
 PER_IP_DAY, PER_IP_MINUTE = 5, 1
 PAGE = 20
-STATUS_CODE = {"bad_request": 400, "not_found": 404, "rate_limited": 429, "quota_exhausted": 503,
+STATUS_CODE = {"bad_request": 400, "unauthorized": 401, "not_found": 404, "rate_limited": 429, "quota_exhausted": 503,
                "upstream_failed": 503, "internal": 500}
 
 BLOCKED = "这个话题暂不支持。"
@@ -57,12 +60,20 @@ class RateLimiter:
         self.per_day, self.per_minute = per_day, per_minute
         self.hits: dict[str, deque] = defaultdict(deque)
 
-    def check(self, ip: str, now: float | None = None) -> str | None:
+    def used(self, key: str, now: float | None = None) -> int:
+        now = time.time() if now is None else now
+        q = self.hits[key]
+        while q and now - q[0] > 86400:
+            q.popleft()
+        return len(q)
+
+    def check(self, ip: str, now: float | None = None, per_day: int | None = None) -> str | None:
+        """ip 是计数键：访客为 IP，登录用户为 u:账户 ID（01 §7.3）；per_day 按档位传入。"""
         now = time.time() if now is None else now
         q = self.hits[ip]
         while q and now - q[0] > 86400:
             q.popleft()
-        if len(q) >= self.per_day:
+        if len(q) >= (per_day or self.per_day):
             return "今天的分析次数用完了，明天再来，或者先看看已经画好的议题。"
         if q and now - q[-1] < 60 / self.per_minute:
             return "提交得太快了，等一分钟再试。"
@@ -83,6 +94,10 @@ async def lifespan(app: FastAPI):
     app.state.quick = QuickRunner(services)
     app.state.quick_limiter = RateLimiter(QUICK_PER_DAY, QUICK_PER_MINUTE)
     app.state.ask_limiter = RateLimiter(ASK_PER_DAY, ASK_PER_MINUTE)
+    app.state.accounts = Accounts(services.db)
+    sso_secret = os.environ.get("PARALLAX_SSO_SECRET", "").strip()
+    app.state.sso = CopyleeSSO(os.environ.get("PARALLAX_SSO_URL", "https://copylee.cn"), sso_secret,
+                               services.db) if sso_secret else None
     bg = None
     hours = (os.environ.get("PARALLAX_HOT_HOURS") or os.environ.get("CHENGLING_HOT_HOURS") or "").strip()  # 例如 "8,20"：北京时间这些整点预计算热榜
     if hours:
@@ -92,6 +107,8 @@ async def lifespan(app: FastAPI):
     finally:
         if bg:
             bg.cancel()
+        if app.state.sso:
+            await app.state.sso.aclose()
         await orch.aclose()
         await services.aclose()
 
@@ -101,6 +118,58 @@ app = FastAPI(title="Parallax", lifespan=lifespan, docs_url=None, redoc_url=None
 
 def ok(data) -> dict:
     return {"ok": True, "data": data}
+
+
+# ---------------------------------------------------------------- 账户与分级额度（01 §7）
+
+LOGIN_HINT = "登录后每天可以多用一些。"
+
+
+def current_user(request: Request) -> dict | None:
+    accts: Accounts | None = getattr(request.app.state, "accounts", None)
+    return accts.user_for(request.cookies.get(SESSION_COOKIE)) if accts else None
+
+
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def take_quota(request: Request, kind: str, limiter: RateLimiter, noun: str) -> None:
+    """按身份计数：访客按 IP，登录用户按账户；超限时抛 rate_limited。"""
+    user = current_user(request)
+    tier = tier_of(user)
+    key = f"u:{user['id']}" if user else client_ip(request)
+    limited = limiter.check(key, per_day=TIERS[tier][kind])
+    if limited:
+        msg = limited.replace("分析", noun)
+        if tier == "guest" and "用完" in msg:
+            msg += LOGIN_HINT
+        raise ApiError("rate_limited", msg)
+    limiter.record(key)
+
+
+def check_origin(request: Request) -> None:
+    origin = request.headers.get("origin")
+    if not origin:
+        return
+    allowed = {os.environ.get("PARALLAX_PUBLIC_URL", "https://parallax.copylee.cn").rstrip("/"),
+               "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:5174", f"{request.url.scheme}://{request.url.netloc}"}
+    if origin.rstrip("/") not in allowed:
+        raise ApiError("bad_request", "请求来源不对。")
+
+
+def secure_cookies() -> bool:
+    return os.environ.get("PARALLAX_PUBLIC_URL", "https://parallax.copylee.cn").startswith("https://")
+
+
+def set_session(response, token: str) -> None:
+    response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True,
+                        secure=secure_cookies(), samesite="lax", path="/")
+
+
+def with_error(path: str, message: str) -> str:
+    from urllib.parse import quote
+    return path + ("&" if "?" in path else "?") + "login_error=" + quote(message)
 
 
 @app.exception_handler(ApiError)
@@ -140,14 +209,15 @@ async def create_topic(request: Request):
     reuse = orch.find_reusable(question)
     if reuse:
         return ok(reuse)
-    ip = request.client.host if request.client else "unknown"
-    limited = app_.state.limiter.check(ip)
+    user = current_user(request)
+    key = f"u:{user['id']}" if user else client_ip(request)
+    limited = app_.state.limiter.check(key, per_day=TIERS[tier_of(user)]["deep"])
     if limited:
-        raise ApiError("rate_limited", limited)
+        raise ApiError("rate_limited", limited + (LOGIN_HINT if not user and "用完" in limited else ""))
     st = await s.status()
     if not st.get("accepting"):
         raise ApiError("quota_exhausted", "今天的分析额度用完了，先看看这些已经画好的。")
-    app_.state.limiter.record(ip)
+    app_.state.limiter.record(key)
     async def precheck():
         # 模型审核要几秒（判官 451 时还要换一个），放进后台任务，提交接口立刻返回
         return None if (await sensitive_check(question, s.judges)).allowed else BLOCKED
@@ -172,11 +242,7 @@ async def quick(request: Request):
     if keyword_hit(question):
         raise ApiError("bad_request", BLOCKED)
     if not runner.find_cached(question):
-        ip = request.client.host if request.client else "unknown"
-        limited = app_.state.quick_limiter.check(ip)
-        if limited:
-            raise ApiError("rate_limited", limited.replace("分析", "快答"))
-        app_.state.quick_limiter.record(ip)
+        take_quota(request, "quick", app_.state.quick_limiter, "快答")
 
     async def gen():
         seq = 0
@@ -289,11 +355,7 @@ async def ask_topic(topic_id: str, request: Request):
         raise ApiError("bad_request", BLOCKED)
     if not app_.state.services.llm:
         raise ApiError("upstream_failed", "模型暂时不可用，稍后再试。")
-    ip = request.client.host if request.client else "unknown"
-    limited = app_.state.ask_limiter.check(ip)
-    if limited:
-        raise ApiError("rate_limited", limited.replace("分析", "追问"))
-    app_.state.ask_limiter.record(ip)
+    take_quota(request, "ask", app_.state.ask_limiter, "追问")
     result = json.loads(row["result_json"])
 
     async def gen():
@@ -327,6 +389,115 @@ async def curated(request: Request):
     return ok({"items": items})
 
 
+# ---------------------------------------------------------------- 登录（01 §7.1–7.2）
+
+@app.get("/auth/login", include_in_schema=False)
+async def auth_login(request: Request, provider: str = "zhihu", next: str = "/"):
+    sso: CopyleeSSO | None = getattr(request.app.state, "sso", None)
+    dest = safe_next(next)
+    if not sso or provider != "zhihu":
+        return RedirectResponse(with_error(dest, "登录暂时不可用。"), status_code=302)
+    state, challenge = request.app.state.accounts.start_flow(dest)
+    r = RedirectResponse(sso.authorize_url(state, challenge, provider), status_code=302,
+                         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+    r.set_cookie(FLOW_COOKIE, state, max_age=FLOW_TTL, httponly=True, secure=secure_cookies(),
+                 samesite="lax", path="/auth")
+    return r
+
+
+SSO_ERRORS = {"login_required": "登录没有完成，请再试一次。", "zhihu_unavailable": "知乎登录暂时不可用。"}
+
+
+@app.get("/auth/callback", include_in_schema=False)
+async def auth_callback(request: Request, state: str = "", code: str = "", error: str = "", message: str = ""):
+    accts: Accounts = request.app.state.accounts
+    cookie_state = request.cookies.get(FLOW_COOKIE, "")
+    flow = accts.finish_flow(state) if state and cookie_state == state else None
+    if not flow:
+        r = RedirectResponse(with_error("/", "登录已过期，请重新登录。"), status_code=302)
+        r.delete_cookie(FLOW_COOKIE, path="/auth")
+        return r
+    dest = flow["next"]
+    if error or not code:
+        msg = message[:120] if error == "zhihu_failed" and message else SSO_ERRORS.get(error, "登录没有完成，请再试一次。")
+        r = RedirectResponse(with_error(dest, msg), status_code=302)
+    else:
+        try:
+            user = accts.upsert_user(await getattr(request.app.state, "sso").exchange(code, flow["verifier"]))
+        except SSOError as e:
+            r = RedirectResponse(with_error(dest, e.message), status_code=302)
+        else:
+            r = RedirectResponse(dest, status_code=302, headers={"Cache-Control": "no-store"})
+            set_session(r, accts.create_session(user["id"]))
+    r.delete_cookie(FLOW_COOKIE, path="/auth")
+    return r
+
+
+@app.post("/api/auth/password")
+async def auth_password(request: Request):
+    check_origin(request)
+    sso: CopyleeSSO | None = getattr(request.app.state, "sso", None)
+    if not sso:
+        raise ApiError("upstream_failed", "登录暂时不可用。")
+    try:
+        body = await request.json()
+    except (ValueError, json.JSONDecodeError):
+        raise ApiError("bad_request", "请求格式不对。")
+    email = str((body or {}).get("email") or "").strip()[:254]
+    password = str((body or {}).get("password") or "")[:128]
+    otp = str((body or {}).get("otp") or "").strip()[:80]
+    if not email or not password:
+        raise ApiError("bad_request", "请填写邮箱和密码。")
+    try:
+        info = await sso.password(email, password, otp, client_ip(request))
+    except SSOError as e:
+        raise ApiError("rate_limited" if e.status == 429 else
+                       "upstream_failed" if e.status >= 500 else "bad_request", e.message)
+    accts: Accounts = request.app.state.accounts
+    user = accts.upsert_user(info)
+    r = JSONResponse(ok({"user": Accounts.public(user)}))
+    set_session(r, accts.create_session(user["id"]))
+    return r
+
+
+@app.post("/api/auth/logout")
+async def auth_logout(request: Request):
+    check_origin(request)
+    request.app.state.accounts.logout(request.cookies.get(SESSION_COOKIE))
+    r = JSONResponse(ok({}))
+    r.delete_cookie(SESSION_COOKIE, path="/")
+    return r
+
+
+@app.get("/api/me")
+async def me(request: Request):
+    user = current_user(request)
+    tier = tier_of(user)
+    key = f"u:{user['id']}" if user else client_ip(request)
+    st = request.app.state
+    used = {"deep": st.limiter.used(key), "quick": st.quick_limiter.used(key), "ask": st.ask_limiter.used(key)}
+    return JSONResponse(ok({"user": Accounts.public(user), "tier": tier, "limits": TIERS[tier], "used": used,
+                            "login": bool(getattr(st, "sso", None))}),
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/activate")
+async def activate(request: Request):
+    check_origin(request)
+    user = current_user(request)
+    if not user:
+        raise ApiError("unauthorized", "请先登录。")
+    try:
+        body = await request.json()
+    except (ValueError, json.JSONDecodeError):
+        raise ApiError("bad_request", "请求格式不对。")
+    try:
+        got = request.app.state.accounts.redeem(user["id"], str((body or {}).get("code") or ""))
+    except InviteError as e:
+        raise ApiError("bad_request", str(e))
+    return ok(got)
+
+
 DIST = REPO_DIR / "frontend" / "dist"
 if (DIST / "index.html").is_file():
     from fastapi.responses import FileResponse
@@ -337,7 +508,7 @@ if (DIST / "index.html").is_file():
     @app.get("/{path:path}", include_in_schema=False)
     async def spa(path: str):
         """前端是单页应用：/t/{id} 等路由都返回 index.html；dist 里真实存在的文件照常返回。"""
-        if path.startswith("api/"):
+        if path.startswith("api/") or path.startswith("auth/"):
             raise ApiError("not_found", "没有这个接口。")
         f = (DIST / path).resolve()
         if path and f.is_file() and DIST.resolve() in f.parents:
