@@ -28,16 +28,16 @@ export function openingSlide(t: Topic, ctx: DeckCtx): Slide {
   if (card.length) return {
     label: 'answer', body: 'answer', stage: { kind: 'verdict' }, title: t.question,
     beats: [
-      { ms: ctx.arrive ? 4200 : 3000, say: hello },
+      { ms: ctx.arrive ? 2800 : 1800, say: hello },
       // 一句一拍，按句子长短给时间
-      ...card.map(c => ({ ms: 2600 + c.text.length * 90 })),
-      { ms: 2800, say: closing },
+      ...card.map(c => ({ ms: 1200 + c.text.length * 40 })),
+      { ms: 2000, say: closing },
     ],
   }
   return {
     label: 'verdict', body: 'meta', stage: { kind: 'verdict' }, title: s.one_liner || t.question,
     beats: [
-      { ms: ctx.arrive ? 4600 : 3600, say: ctx.arrive ? '到了。星按真正的看法重新聚团……先说结论。' : `我读完了 ${s.answer_count} 个回答。先说结论。` },
+      { ms: ctx.arrive ? 3000 : 2200, say: ctx.arrive ? '到了。星按真正的看法重新聚团……先说结论。' : `我读完了 ${s.answer_count} 个回答。先说结论。` },
       { ms: 2400 },
       { ms: 2800, say: closing },
     ],

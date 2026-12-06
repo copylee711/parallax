@@ -153,7 +153,7 @@ function backToTour() {
 }
 const held = ref(false)
 const heldOn = ref('')   // 正在读哪一块：card / voice / title
-let beatEnd = 0, remaining = 0, restTimer = 0, intentTimer = 0, leaving = false
+let beatEnd = 0, remaining = 0, intentTimer = 0, travel = 0
 function hold() {
   if (held.value || mode.value !== 'deck') return
   held.value = true
@@ -164,24 +164,29 @@ function hold() {
 function release() {
   if (!held.value) return
   held.value = false
-  if (mode.value === 'deck') armBeat(Math.max(remaining, 1500))
+  if (mode.value === 'deck') armBeat(Math.max(remaining, 1200))
 }
-function unhold() { held.value = false; leaving = false; clearTimeout(restTimer); clearTimeout(intentTimer); intentTimer = 0 }
+function unhold() { held.value = false; clearTimeout(intentTimer); intentTimer = 0; travel = 0 }
+// 停下来读才暂停（规格 05 悬停阅读）：在卡片里停留 0.6 秒（标题区 1.1 秒），且这段时间指针累计移动不超过 140 像素；
+// 只是划过去、或在上面来回晃，都不算
+const INTENT_MS: Record<string, number> = { card: 600, voice: 600, title: 1100 }
 function onCardMove(e: PointerEvent, where = '') {
   // 卡片自己移到光标下时，浏览器可能补发一次没有位移的 pointermove，不算用户移动进来
   if (!e.movementX && !e.movementY) return
-  leaving = false; clearTimeout(restTimer)
   if (held.value) { heldOn.value = where; return }
-  // 要在卡片里停留 0.4 秒才算想读，鼠标只是路过不暂停
-  // 标题区面积大、最容易被路过，要停得更久一点
-  if (!intentTimer) intentTimer = window.setTimeout(() => { intentTimer = 0; heldOn.value = where; hold() }, where === 'title' ? 650 : 400)
+  travel += Math.hypot(e.movementX, e.movementY)
+  if (intentTimer && travel > 140) { clearTimeout(intentTimer); intentTimer = 0 }
+  if (!intentTimer) {
+    travel = 0
+    intentTimer = window.setTimeout(() => { intentTimer = 0; heldOn.value = where; hold() }, INTENT_MS[where] ?? 600)
+  }
 }
 function onCardLeave(e: PointerEvent) {
-  // 从一张卡片移到（或被盖上）另一张卡片，仍算在读
+  // 从一张卡片直接移到（或被盖上）另一张卡片，仍算在读
   if ((e.relatedTarget as HTMLElement | null)?.closest?.('.hud, .read')) return
-  clearTimeout(intentTimer); intentTimer = 0; if (!held.value) return; leaving = true; clearTimeout(restTimer); restTimer = window.setTimeout(settle, 700) }
-function settle() { leaving = false; release() }
-function onAnyMove() { if (leaving) { clearTimeout(restTimer); restTimer = window.setTimeout(settle, 700) } }
+  clearTimeout(intentTimer); intentTimer = 0; travel = 0
+  release()   // 移出就接着播，不等鼠标静止
+}
 
 function goTo(i: number, manual = true) {
   unhold()
@@ -416,7 +421,6 @@ watch(() => props.reading, r => {
 onMounted(async () => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('resize', syncInset)
-  window.addEventListener('pointermove', onAnyMove, { passive: true })
   window.addEventListener('pointerdown', onDocDown, { passive: true })
   try {
     const { StarScene } = await import('../lib/starScene')
@@ -440,9 +444,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('resize', syncInset)
-  window.removeEventListener('pointermove', onAnyMove)
   window.removeEventListener('pointerdown', onDocDown)
-  clearTimeout(restTimer)
+  clearTimeout(intentTimer)
   cancelAnimationFrame(raf)
   clearTimeout(beatTimer)
   clearTimeout(lineTimer)
@@ -554,13 +557,13 @@ onBeforeUnmount(() => {
       <div ref="readEl" class="read" :class="{ reading: held && heldOn === 'title' }" @pointermove="onCardMove($event, 'title')" @pointerleave="onCardLeave">
       <div class="mono lbl"><span class="num">{{ String(idx + 1).padStart(2, '0') }}</span><TypeText :text="slide.label" :cps="24" /></div>
       <OneLiner v-if="slide.body === 'meta' && verdictParts" class="vlead" size="lg" :text="t.summary.one_liner" typed :delay="200" />
-      <h2 v-else :class="{ long: slide.title.length > 34, asked: slide.body === 'answer' }"><TypeText :text="slide.title" :cps="26" :max-ms="1800" :delay="200" /></h2>
+      <h2 v-else :class="{ long: slide.title.length > 34, asked: slide.body === 'answer' }"><TypeText :text="slide.title" :cps="40" :max-ms="1200" :delay="150" /></h2>
       <!-- 答案卡：一句一拍；每句标出依据的类型、多少人这么说，点来源星打开原回答 -->
       <ol v-if="slide.body === 'answer'" class="answer">
         <li v-for="(a, i) in answerLines" :key="a.basis" :class="['k-' + a.kind, { hid: beat < i + 1, cur: beat === i + 1 }]">
           <span class="atag mono">{{ KIND_TAG[a.kind] ?? '' }}</span>
           <div class="abody">
-            <p><TypeText :text="a.text" :run="beat >= i + 1" :cps="32" /></p>
+            <p><TypeText :text="a.text" :run="beat >= i + 1" :cps="60" /></p>
             <div class="astat mono">
               <span class="abar" :title="`${a.support} 认同 · ${a.oppose} 反对`">
                 <i class="s" :style="{ width: (a.stated ? a.support / a.stated * 100 : 0) + '%' }" /><i class="o" :style="{ width: (a.stated ? a.oppose / a.stated * 100 : 0) + '%' }" />
