@@ -81,6 +81,8 @@ bash deploy/deploy.sh                                  # 把已提交的 HEAD �
 - 提交前钩子 `scripts/hooks/pre-commit` 会扫描暂存内容里的真实密钥值。新克隆后执行 `git config core.hooksPath scripts/hooks`。
 - **git 提交只署用户本人的名字，不加任何 AI 署名行（包括 Co-Authored-By）。**
 - 提交历史如实，不改写、不倒填。评审可能核实开发过程。
+- 用户已授权（2026-12-06）：改动验证通过后自行决定何时提交、推送，不用等用户确认。
+- 线上容器里跑命令行要用虚拟环境的 Python：`docker exec -w /app/backend parallax-app-1 /app/backend/.venv/bin/python -m app.cli …`（例如 `invite --note 评委 --uses 30 --days 30 --valid 14` 生成特权激活码）。
 - 仓库 `copylee711/parallax`（原 chengling，GitHub 自动跳转）目前私有，12 月 5 日提交作品时公开。服务器目录 `/opt/parallax`、镜像 `parallax`、容器 `parallax-app-1`、数据库 `parallax.db`（2026-11-15 从 chengling 统一改名；环境变量用 `PARALLAX_*`，代码仍兼容旧名 `CHENGLING_*`）。
 
 ## 部署
