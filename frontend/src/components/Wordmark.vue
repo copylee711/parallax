@@ -70,15 +70,16 @@ const SPARK = 'M0 -22C1.6 -4 4 -1.6 22 0C4 1.6 1.6 4 0 22C-1.6 4 -4 1.6 -22 0C-4
 .star { fill: var(--ink); opacity: 0; transform-box: fill-box; transform-origin: center;
   animation: pop .5s calc(.9s + var(--i) * 110ms + var(--j) * 90ms) cubic-bezier(.34, 1.56, .64, 1) forwards,
              twinkle 3.6s calc(2.4s + var(--i) * .37s + var(--j) * .6s) ease-in-out infinite; }
-.spark { fill: var(--ink); opacity: 0; transform-box: fill-box; transform-origin: center; scale: .2;
+.spark { fill: var(--ink); opacity: 0; transform-box: fill-box; transform-origin: center; scale: .2; rotate: -45deg;
   animation: spark-in .9s 1.6s cubic-bezier(.34, 1.56, .64, 1) forwards; }
 @keyframes fade { to { opacity: 1; } }
 @keyframes pop { from { opacity: 0; scale: 0; } to { opacity: 1; scale: 1; } }
 @keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-@keyframes spark-in { to { opacity: .9; scale: 1; rotate: 45deg; } }
+/* 落定时四个尖横平竖直，和 x 的两条斜线错开 */
+@keyframes spark-in { to { opacity: .9; scale: 1; rotate: 0deg; } }
 @media (prefers-reduced-motion: reduce) {
   .stroke, .orbit path { animation: none; stroke-dashoffset: 0; }
-  .body, .moon, .star, .spark { animation: none; opacity: 1; scale: 1; }
+  .body, .moon, .star, .spark { animation: none; opacity: 1; scale: 1; rotate: 0deg; }
   .moon { display: none; }
 }
 </style>
