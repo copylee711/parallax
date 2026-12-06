@@ -138,3 +138,29 @@ def test_bare_json_widget_line_is_not_leaked_as_text():
     # 普通以 { 开头但不是组件的行照常是正文
     sp = LineSplitter()
     assert sp.feed("{不是组件}\n") == [("text", "{不是组件}\n")]
+
+
+def test_ask_quick_uses_saved_sources_and_drops_stance_and_dup_kinds():
+    saved = {"id": "q_x", "question": "咖啡伤胃吗", "body": "多数回答认为空腹喝才伤胃 [s1]。\n::widget{\"kind\":\"metric\"}",
+             "sources": [{"id": "s1", "kind": "zhihu", "title": "咖啡", "url": "https://zhihu.com/a1", "author": "甲",
+                          "badge": "", "votes": 30, "created_at": 1600000000, "text": "空腹喝咖啡会刺激胃酸"},
+                         {"id": "s2", "kind": "web", "title": "报道", "url": "https://example.com/x", "author": "",
+                          "badge": "", "votes": 0, "created_at": 0, "site": "example.com", "text": "每天 400 毫克以内"}]}
+    llm = FakeLLM(["饭后喝一般没事 [s1][s7]。\n",
+                   "::widget{\"kind\":\"stance_bar\",\"claim\":\"咖啡伤胃\"}\n",
+                   "::widget{\"kind\":\"quote_wall\",\"items\":[{\"source\":\"s1\",\"note\":\"空腹\"}]}\n",
+                   "::widget{\"kind\":\"quote_wall\",\"items\":[{\"source\":\"s2\",\"note\":\"剂量\"}]}\n", "完。"])
+
+    async def run():
+        return [ev async for ev in followup.ask_quick(SimpleNamespace(llm=llm), saved, "那饭后呢",
+                                                      [{"role": "user", "content": "伤胃吗"}])]
+
+    evs = asyncio.run(run())
+    assert evs[0] == ("sources", {"items": saved["sources"]}) and evs[-1][0] == "done"
+    widgets = [d for k, d in evs if k == "widget"]
+    assert [w["kind"] for w in widgets] == ["quote_wall"]
+    assert evs[-1][1]["cited"] == ["s1"]
+    system = llm.messages[0]["content"]
+    body_part = system.split("快答原文（问题：咖啡伤胃吗）：")[1].split("来源表：\n[s1]")[0]
+    assert "空腹喝才伤胃" in body_part and "::widget" not in body_part
+    assert "网页 · example.com" in system and llm.messages[1]["role"] == "user" and llm.messages[-1]["content"] == "那饭后呢"

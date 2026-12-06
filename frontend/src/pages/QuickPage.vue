@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { QuickDeep, QuickSource, QuickWidget as QW } from '../api'
 import { api, ApiError, quickApi, quickStream } from '../api'
 import { BRAND } from '../brand'
+import QuickAsk from '../components/QuickAsk.vue'
 import QuickWidget from '../components/QuickWidget.vue'
 import { LENS } from '../lib/lens'
 import { skyWarp } from '../lib/sky'
@@ -183,6 +184,7 @@ onBeforeUnmount(() => abort?.abort())
           </button>
         </section>
         <p v-if="st.phase === 'done'" class="note mono">内容由 AI 依据下列来源整理，可能有误；每条论断都可点开原文核对。</p>
+        <QuickAsk v-if="st.phase === 'done' && st.qid" :qid="st.qid" :lens="st.route?.lens" :sources="byId" :hovered="hovered" @hover="hovered = $event" />
       </article>
 
       <aside class="sources" aria-label="来源">

@@ -287,6 +287,12 @@ export function askStream(topicId: string, message: string, history: { role: 'us
   return postStream(`/api/topics/${encodeURIComponent(topicId)}/ask`, { message, history }, onEvent, signal)
 }
 
+/** 快答追问（07 §5）：只依据这次快答的来源表作答，事件同深研追问。 */
+export function quickAskStream(qid: string, message: string, history: { role: 'user' | 'assistant'; content: string }[],
+                               onEvent: (type: string, data: any) => void, signal?: AbortSignal): Promise<void> {
+  return postStream(`/api/quick/${encodeURIComponent(qid)}/ask`, { message, history }, onEvent, signal)
+}
+
 async function postStream(url: string, body: unknown, onEvent: (type: string, data: any) => void,
                           signal?: AbortSignal): Promise<void> {
   let res: Response

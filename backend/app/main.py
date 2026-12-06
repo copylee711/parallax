@@ -262,6 +262,36 @@ async def quick_get(qid: str, request: Request):
     return ok(saved)
 
 
+@app.post("/api/quick/{qid}/ask")
+async def ask_quick(qid: str, request: Request):
+    """快答追问（规格 07 §5、01 §3）：只依据这次快答的来源表作答，事件流同深研追问，计入追问额度。"""
+    app_ = request.app
+    saved = app_.state.quick.load(qid)
+    if not saved:
+        raise ApiError("not_found", "没有找到这次快答，或者它还没写完。")
+    try:
+        body = await request.json()
+    except (ValueError, json.JSONDecodeError):
+        raise ApiError("bad_request", "请求格式不对。")
+    message = " ".join(str((body or {}).get("message") or "").split())
+    if not QUESTION_MIN <= len(message) <= followup.MESSAGE_MAX:
+        raise ApiError("bad_request", f"追问长度要在 {QUESTION_MIN} 到 {followup.MESSAGE_MAX} 个字之间。")
+    if keyword_hit(message):
+        raise ApiError("bad_request", BLOCKED)
+    if not app_.state.services.llm:
+        raise ApiError("upstream_failed", "模型暂时不可用，稍后再试。")
+    take_quota(request, "ask", app_.state.ask_limiter, "追问")
+
+    async def gen():
+        seq = 0
+        async for kind, data in followup.ask_quick(app_.state.services, saved, message, body.get("history")):
+            seq += 1
+            yield f"id: {seq}\nevent: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 def _topic_row(orch: Orchestrator, topic_id: str):
     row = orch.db.one("SELECT id, question, status, source, created_at, result_json, error FROM topics WHERE id=?",
                       (topic_id,))

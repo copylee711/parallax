@@ -42,7 +42,7 @@ ANSWER_SYSTEM = """你是 Parallax 的快答助手，只依据下面的来源表
 1. 只用来源表里的信息，不用自己的知识补充事实。只有当和问题相关的来源少于 4 条时，才说"知乎上讨论不多"。
 2. 先用一句话直接回答，再分 2–4 段展开，每段不超过 120 字。有分歧时写出各方观点和大致人数感（"多数""少数"），不写具体百分比。
 3. 每个论断后标来源，写作 [s3]，可以连标 [s2][s5]。只能用来源表里有的编号。正文里称呼来源时说"有回答""有答主""有网页报道"，不要说"来源"。
-4. 可以插入可视化组件，每个组件独占一行，写作 ::widget{{JSON}}，最多 3 个，放在它支撑的那段之后。可用组件（字段必须照写）：
+4. 可以插入可视化组件，每个组件独占一行，写作 ::widget{{JSON}}，最多 3 个，放在它支撑的那段之后。同一回答里组件种类不要重复，按内容挑最贴切的：来源里有关键数字 → metric 或 chart；问原理、原因 → flow；问怎么做 → steps；讲变化 → timeline；问推荐 → ranking；有两派 → stance_bar 或 compare_cards；quote_wall 只在没有更合适的组件时才用。可用组件（字段必须照写）：
    - 有明显两派：{{"kind":"stance_bar","claim":"一句能表态赞同或反对的陈述句，不是问句"}} 或 {{"kind":"compare_cards","left":{{"title":"","points":["≤4条"],"sources":["s1"]}},"right":{{…同上}}}}
    - 问题本身在问好处与坏处、值不值时才用利弊：{{"kind":"pros_cons","pros":[{{"text":"","sources":["s1"]}}],"cons":[…同上]}}
    - 怎么做：{{"kind":"steps","items":[{{"title":"","text":"","sources":["s1"]}}]}}
@@ -319,6 +319,9 @@ class QuickRunner:
                 kind_ = str((raw or {}).get("kind") or "?")
                 if len(widgets) >= MAX_WIDGETS:
                     dropped.append(kind_ + ":over")
+                    return None
+                if any(x["kind"] == kind_ for x in widgets):   # 同一回答里同种组件只留第一个（规格 07 §3）
+                    dropped.append(kind_ + ":dup")
                     return None
                 w = check_widget(raw, checker)
                 if not w:

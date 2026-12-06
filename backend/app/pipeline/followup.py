@@ -12,6 +12,7 @@ from typing import AsyncIterator
 
 from ..clients.llm import LLMError
 from .quick import LineSplitter, clean_citations, parse_widget_line
+from .quick import source_table as quick_source_table
 from .widgets import Checker, check_widget
 
 MAX_SOURCES = 36
@@ -141,15 +142,42 @@ def clean_history(history) -> list[dict]:
     return out[-MAX_HISTORY * 2:]
 
 
-async def ask(services, topic_id: str, result: dict, message: str, history=None) -> AsyncIterator[tuple[str, dict]]:
-    """产出 (事件类型, 数据)：sources → delta / widget … → done；失败发 error。"""
-    sources = pick_sources(result)
-    yield "sources", {"items": sources}
-    checker = Checker(sources, result.get("question") or "")
+QUICK_ALLOWED = {"compare_cards", "pros_cons", "steps", "timeline", "ranking", "table", "chart", "flow", "quote_wall",
+                 "metric", "evidence_table"}
+QUICK_BODY_CHARS = 1500
+
+QUICK_SYSTEM = """你是 Parallax 的快答追问助手。用户刚读完一篇快答（下面的「快答原文」），它是依据「来源表」里的知乎回答和网页写的。用户现在接着问。
+像一个读完了这些来源、又有常识的朋友那样回答，直接、具体、有自己的判断。
+
+规则：
+1. 优先用来源表里的内容。用户问建议、怎么选、怎么理解时，可以结合常识给出分析和建议，说清"如果你是……就……"。
+2. 具体的数字、事件、某位答主说了什么，只能来自来源表，并在论断后标编号，写作 [s3]，可以连标 [s2][s5]。图外的一般经验可以说，但不标编号，并在句中点明是一般经验，不要编造数据。来源里确实没有相关内容时直接说"这次找到的来源里没有提到"。
+3. 先用一句话直接回答，再展开 1–3 段，每段不超过 120 字。不要重复快答原文已经说过的话。
+4. 称呼来源时说"有回答""有答主""有网页报道"，不要说"来源"。
+5. 需要时可以插入组件，组件必须独占一行，写作 ::widget{{JSON}}，最多 2 个，种类不要重复，按内容挑最贴切的：
+   - 两方对照：{{"kind":"compare_cards","left":{{"title":"","points":["≤4条"],"sources":["s1"]}},"right":{{…同上}}}}
+   - 利弊：{{"kind":"pros_cons","pros":[{{"text":"","sources":["s1"]}}],"cons":[…同上]}}
+   - 怎么做：{{"kind":"steps","items":[{{"title":"","text":"","sources":["s1"]}}]}}
+   - 推荐什么：{{"kind":"ranking","items":[{{"name":"具体名称"}}]}}
+   - 时间变化：{{"kind":"timeline","items":[{{"label":"年份或阶段","text":"","sources":["s1"]}}]}}
+   - 求证：{{"kind":"evidence_table","rows":[{{"claim":"","verdict":"属实|不实|存疑|部分属实","sources":["s1"]}}]}}
+   - 原理或因果：{{"kind":"flow","nodes":[{{"id":"a","label":""}}],"edges":[{{"from":"a","to":"b","label":""}}],"sources":["s1"]}}
+   - 代表性原话：{{"kind":"quote_wall","items":[{{"source":"s1","note":"这条代表什么看法"}}]}}
+   - 来源里有可比的数字才用：{{"kind":"chart","type":"bar|line","title":"","unit":"","points":[{{"label":"","value":"原样抄写的数字","source":"s1"}}]}}、{{"kind":"metric","value":"","label":"","source":"s1"}}
+   组件里的数字必须原样出现在所引来源里，否则会被删掉。不确定就不要放组件。
+6. 不写 HTML，不写代码块，不写标题。
+
+快答原文（问题：{question}）：
+{body}
+
+来源表：
+{sources}"""
+
+
+async def _stream(services, messages: list[dict], sources: list[dict], checker: Checker, allowed: set[str],
+                  build, topic_id: str) -> AsyncIterator[tuple[str, dict]]:
+    """追问的公共部分：流式取文字，逐行校验组件，最后发 done。build(raw) 返回校验后的组件或 None。"""
     valid = {s["id"] for s in sources}
-    messages = [{"role": "system", "content": SYSTEM.format(context=build_context(result),
-                                                           sources=source_table(sources))},
-                *clean_history(history), {"role": "user", "content": message}]
     splitter = LineSplitter()
     body: list[str] = []
     widgets: list[dict] = []
@@ -163,9 +191,10 @@ async def ask(services, topic_id: str, result: dict, message: str, history=None)
                 paras = sum(1 for l in "".join(body).split("\n") if l.strip())
             return "delta", {"text": text}
         raw = parse_widget_line(text)
-        if not raw or raw.get("kind") not in ALLOWED or len(widgets) >= MAX_WIDGETS:
+        if (not raw or raw.get("kind") not in allowed or len(widgets) >= MAX_WIDGETS
+                or any(x["kind"] == raw["kind"] for x in widgets)):
             return None
-        w = stance_widget(raw, result, sources) if raw["kind"] == "stance_bar" else check_widget(raw, checker)
+        w = build(raw)
         if not w:
             return None
         w = {"id": f"w{len(widgets) + 1}", "after": paras, **w}
@@ -188,6 +217,37 @@ async def ask(services, topic_id: str, result: dict, message: str, history=None)
         return
     text = clean_citations("".join(body).strip(), valid)
     yield "done", {"cited": sorted(set(re.findall(r"\[(s\d+)\]", text)), key=lambda x: int(x[1:]))}
+
+
+async def ask(services, topic_id: str, result: dict, message: str, history=None) -> AsyncIterator[tuple[str, dict]]:
+    """深研追问。产出 (事件类型, 数据)：sources → delta / widget … → done；失败发 error。"""
+    sources = pick_sources(result)
+    yield "sources", {"items": sources}
+    checker = Checker(sources, result.get("question") or "")
+    messages = [{"role": "system", "content": SYSTEM.format(context=build_context(result),
+                                                           sources=source_table(sources))},
+                *clean_history(history), {"role": "user", "content": message}]
+
+    def build(raw: dict):
+        return stance_widget(raw, result, sources) if raw["kind"] == "stance_bar" else check_widget(raw, checker)
+
+    async for ev in _stream(services, messages, sources, checker, ALLOWED, build, topic_id):
+        yield ev
+
+
+async def ask_quick(services, saved: dict, message: str, history=None) -> AsyncIterator[tuple[str, dict]]:
+    """快答追问（规格 07 §5）：只依据这次快答的来源表作答，不再检索。事件同 ask。"""
+    sources = saved.get("sources") or []
+    yield "sources", {"items": sources}
+    question = saved.get("question") or ""
+    checker = Checker(sources, question)
+    body = re.sub(r"(?m)^\s*::widget.*$", "", saved.get("body") or "").strip()[:QUICK_BODY_CHARS]
+    messages = [{"role": "system", "content": QUICK_SYSTEM.format(question=question, body=body,
+                                                                 sources=quick_source_table(sources))},
+                *clean_history(history), {"role": "user", "content": message}]
+    async for ev in _stream(services, messages, sources, checker, QUICK_ALLOWED,
+                            lambda raw: check_widget(raw, checker), saved.get("id") or ""):
+        yield ev
 
 
 def dumps(data: dict) -> str:

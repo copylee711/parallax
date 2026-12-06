@@ -13,6 +13,8 @@ const TITLE: Record<string, string> = {
   evidence_table: '查证',
 }
 const num = (s: string) => s.replace(/^s/, '')
+// 规格 07 §3 样式多样化：只有图、表、示意保留浅底面板，其他组件各有外形、不套方框
+const PANEL = new Set(['chart', 'flow', 'table', 'evidence_table'])
 
 /** 组件引用到的全部来源，按编号排 */
 const cited = computed(() => {
@@ -78,7 +80,7 @@ const year = (ts: number) => (ts ? new Date(ts * 1000).getFullYear() : '')
 </script>
 
 <template>
-  <figure class="qw" :class="'k-' + w.kind">
+  <figure class="qw" :class="['k-' + w.kind, { panel: PANEL.has(w.kind) }]">
     <figcaption class="head mono">
       <span>{{ TITLE[w.kind] ?? w.kind }}</span>
       <span v-if="w.kind === 'stance_bar'" class="dim">{{ w.pending ? '统计中…' : `${w.judged_by === 'judges' ? '双判官合议' : '大模型初判'} · ${stance?.total ?? 0} 条回答` }}</span>
@@ -88,6 +90,9 @@ const year = (ts: number) => (ts ? new Date(ts * 1000).getFullYear() : '')
     <!-- 表态分布 -->
     <template v-if="w.kind === 'stance_bar'">
       <p class="claim">“{{ w.claim }}”</p>
+      <div v-if="stance" class="spct">
+        <span class="s"><b>{{ Math.round(stance.sp) }}</b>% 赞同</span><span class="o">反对 <b>{{ Math.round(stance.op) }}</b>%</span>
+      </div>
       <div class="sbar" :class="{ pending: w.pending }">
         <template v-if="stance">
           <i class="sp" :style="{ width: stance.sp + '%' }" /><i class="op" :style="{ width: stance.op + '%' }" />
@@ -101,17 +106,16 @@ const year = (ts: number) => (ts ? new Date(ts * 1000).getFullYear() : '')
     </template>
 
     <!-- 两方对照 -->
-    <div v-else-if="w.kind === 'compare_cards'" class="cmp">
-      <div v-for="side in ['left', 'right']" :key="side" class="side" :class="side">
-        <b>{{ w[side].title }}</b>
-        <ul><li v-for="(p, i) in w[side].points" :key="i">{{ p }}</li></ul>
-      </div>
+    <div v-else-if="w.kind === 'compare_cards'" class="cmp duel">
+      <div class="side left"><b>{{ w.left.title }}</b><ul><li v-for="(p, i) in w.left.points" :key="i">{{ p }}</li></ul></div>
+      <span class="vs mono" aria-hidden="true">vs</span>
+      <div class="side right"><b>{{ w.right.title }}</b><ul><li v-for="(p, i) in w.right.points" :key="i">{{ p }}</li></ul></div>
     </div>
 
     <!-- 利与弊 -->
     <div v-else-if="w.kind === 'pros_cons'" class="cmp pc">
-      <div class="side pro"><b>利</b><ul><li v-for="(p, i) in w.pros" :key="i">{{ p.text }}</li></ul></div>
-      <div class="side con"><b>弊</b><ul><li v-for="(p, i) in w.cons" :key="i">{{ p.text }}</li></ul></div>
+      <div class="side pro"><b>＋ 利</b><ul><li v-for="(p, i) in w.pros" :key="i">{{ p.text }}</li></ul></div>
+      <div class="side con"><b>－ 弊</b><ul><li v-for="(p, i) in w.cons" :key="i">{{ p.text }}</li></ul></div>
     </div>
 
     <!-- 步骤：画成一条航线 -->
@@ -124,12 +128,12 @@ const year = (ts: number) => (ts ? new Date(ts * 1000).getFullYear() : '')
 
     <!-- 时间线 -->
     <ol v-else-if="w.kind === 'timeline'" class="tl">
-      <li v-for="(s, i) in w.items" :key="i"><span class="mono t">{{ s.label }}</span><p>{{ s.text }}</p></li>
+      <li v-for="(s, i) in w.items" :key="i" :style="{ '--d': i * 90 + 'ms' }"><span class="mono t">{{ s.label }}</span><p>{{ s.text }}</p></li>
     </ol>
 
     <!-- 被推荐最多 -->
     <ol v-else-if="w.kind === 'ranking'" class="rank">
-      <li v-for="(it, i) in w.items" :key="it.name">
+      <li v-for="(it, i) in w.items" :key="it.name" :class="{ top: i === 0 }" :style="{ '--d': i * 80 + 'ms' }">
         <span class="mono n">{{ i + 1 }}</span><span class="nm">{{ it.name }}</span>
         <span class="track"><i :style="{ width: (it.count / maxCount) * 100 + '%' }" /></span>
         <span class="mono c">{{ it.count }} 条回答提到</span>
@@ -178,6 +182,7 @@ const year = (ts: number) => (ts ? new Date(ts * 1000).getFullYear() : '')
     <div v-else-if="w.kind === 'quote_wall'" class="quotes">
       <a v-for="q in w.items" :key="q.source" :href="q.url" target="_blank" rel="noopener" class="quote"
          @mouseenter="emit('hover', q.source)" @mouseleave="emit('hover', null)">
+        <span class="qm" aria-hidden="true">“</span>
         <span v-if="q.note" class="mono tag">{{ q.note }}</span>
         <p>{{ q.quote }}…</p>
         <span class="mono dim">{{ q.author || '匿名' }} · {{ q.votes }} 赞</span>
@@ -185,7 +190,7 @@ const year = (ts: number) => (ts ? new Date(ts * 1000).getFullYear() : '')
     </div>
 
     <!-- 关键数字 -->
-    <div v-else-if="w.kind === 'metric'" class="metric"><b>{{ w.value }}</b><span>{{ w.label }}</span></div>
+    <div v-else-if="w.kind === 'metric'" class="metric"><b>{{ w.value }}</b><span>{{ w.label }}</span><i class="halo" aria-hidden="true" /></div>
 
     <!-- 查证 -->
     <ul v-else-if="w.kind === 'evidence_table'" class="ev">
@@ -202,46 +207,82 @@ const year = (ts: number) => (ts ? new Date(ts * 1000).getFullYear() : '')
 </template>
 
 <style scoped>
-.qw { margin: 22px 0; padding: 18px 20px 14px; border: 1px solid var(--line); border-radius: 10px;
-  background: linear-gradient(180deg, rgba(var(--hi), .035), rgba(var(--hi), .01)); animation: qw-in .6s cubic-bezier(.16, 1, .3, 1) both; }
-@keyframes qw-in { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } }
-.head { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-3); margin-bottom: 12px; text-transform: lowercase; }
+/* 通用：不套方框，左上一行小标签；图、表、示意（.panel）才有浅底面板 */
+.qw { --k: var(--camp-a); margin: 30px 0; position: relative; animation: qw-in .6s cubic-bezier(.16, 1, .3, 1) both; }
+.qw.panel { padding: 18px 20px 14px; border: 1px solid var(--line); border-radius: 10px; background: linear-gradient(180deg, rgba(var(--hi), .035), rgba(var(--hi), .01)); }
+@keyframes qw-in { from { opacity: 0; transform: translateY(10px); } }
+.head { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-3); margin-bottom: 12px; text-transform: lowercase; font-size: 11px; }
+.head > span:first-child { display: inline-flex; align-items: center; gap: 7px; color: var(--k); }
+.head > span:first-child::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--k); box-shadow: 0 0 8px var(--k); }
+.k-stance_bar, .k-pros_cons, .k-steps { --k: var(--sup); }
+.k-ranking { --k: var(--pick); } .k-timeline { --k: var(--ink-2); } .k-evidence_table { --k: var(--amber); }
+.k-flow { --k: rgb(var(--blue-rgb)); } .k-quote_wall { --k: var(--camp-b); }
 .dim { color: var(--ink-3); }
 .claim { margin: 0 0 12px; font-size: 15px; color: var(--ink); }
-/* 表态分布 */
-.sbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: rgba(var(--hi), .07); }
-.sbar i { height: 100%; transition: width 1s cubic-bezier(.16, 1, .3, 1); }
-.sbar .sp { background: var(--sup); } .sbar .op { background: var(--opp); }
+
+/* 表态分布：一条发光的分割光带，两端写大百分比 */
+.k-stance_bar .claim { font-size: 18px; font-weight: 420; line-height: 1.55; }
+.spct { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+.spct b { font: 300 30px/1 var(--sans); font-stretch: 112%; margin: 0 2px; }
+.spct .s { color: var(--sup); } .spct .o { color: var(--opp); }
+.sbar { display: flex; height: 6px; border-radius: 3px; background: rgba(var(--hi), .07); gap: 3px; }
+.sbar i { height: 100%; border-radius: 3px; transition: width 1s cubic-bezier(.16, 1, .3, 1); }
+.sbar .sp { background: var(--sup); box-shadow: 0 0 14px var(--sup); } .sbar .op { background: var(--opp); box-shadow: 0 0 14px var(--opp); margin-left: auto; }
 .sbar.pending { background: linear-gradient(90deg, rgba(var(--hi), .05), rgba(var(--hi), .16), rgba(var(--hi), .05)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
-.slegend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
+.slegend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; font-size: 11.5px; }
 .slegend .s { color: var(--sup); } .slegend .o { color: var(--opp); } .slegend .note { margin-left: auto; }
-/* 两方 / 利弊 */
+
+/* 两方对照：两侧阵营色光晕对峙，中间 vs */
 .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.side { padding: 12px 14px; border-radius: 8px; border: 1px solid var(--line); border-top: 2px solid var(--c); }
-.side.left { --c: var(--camp-a); } .side.right { --c: var(--camp-b); } .side.pro { --c: var(--sup); } .side.con { --c: var(--opp); }
-.side b { color: var(--c); font-weight: 500; }
+.cmp.duel { grid-template-columns: 1fr auto 1fr; align-items: stretch; }
+.duel .side { padding: 14px 16px; border-radius: 12px; }
+.duel .left { --c: var(--camp-a); background: radial-gradient(120% 100% at 0% 0%, rgba(var(--camp-a-rgb), .16), transparent 70%); text-align: left; }
+.duel .right { --c: var(--camp-b); background: radial-gradient(120% 100% at 100% 0%, rgba(var(--camp-b-rgb), .16), transparent 70%); text-align: right; }
+.duel .right ul { list-style: none; padding: 0; }
+.duel .left ul { list-style: none; padding: 0; }
+.duel li { position: relative; }
+.duel .vs { align-self: center; font-size: 11px; letter-spacing: .2em; color: var(--ink-3); padding: 6px 2px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.side b { color: var(--c); font-weight: 500; font-size: 15px; }
 .side ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; color: var(--ink-2); }
-.side li + li { margin-top: 4px; }
+.side li + li { margin-top: 6px; }
+/* 利弊：无框两栏，中间一条细线 */
+.cmp.pc { gap: 0; }
+.pc .side { padding: 0 18px; }
+.pc .side + .side { border-left: 1px solid var(--line); }
+.pc .side.pro { --c: var(--sup); padding-left: 0; } .pc .side.con { --c: var(--opp); }
+.pc ul { list-style: none; padding: 0; }
+.pc li { padding-left: 14px; position: relative; }
+.pc li::before { content: ''; position: absolute; left: 0; top: .72em; width: 6px; height: 6px; border-radius: 50%; background: var(--c); opacity: .8; }
+
 /* 步骤：竖向航线 */
 .steps { list-style: none; margin: 0; padding: 0; position: relative; }
 .steps::before { content: ''; position: absolute; left: 13px; top: 8px; bottom: 8px; width: 1px; background: linear-gradient(var(--sup), rgba(var(--sup-rgb), .1)); }
 .steps li { display: flex; gap: 14px; padding: 6px 0; animation: qw-in .5s var(--d) both; }
-.steps .n { flex: none; width: 27px; height: 27px; display: grid; place-items: center; border-radius: 50%; background: var(--paper); border: 1px solid var(--sup); color: var(--sup); position: relative; }
+.steps .n { flex: none; width: 27px; height: 27px; display: grid; place-items: center; border-radius: 50%; background: var(--paper); border: 1px solid var(--sup); color: var(--sup); position: relative; font-size: 11px; }
 .steps b { font-weight: 500; } .steps p { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
-/* 时间线 */
-.tl { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
-.tl li { position: relative; padding: 4px 0 10px 18px; }
-.tl li::before { content: ''; position: absolute; left: -4px; top: 11px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-2); }
-.tl .t { color: var(--ink); } .tl p { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
-/* 排行 */
+
+/* 时间线：左边年份、右边事件，中间一串发光的点 */
+.tl { list-style: none; margin: 0; padding: 0; }
+.tl li { display: grid; grid-template-columns: 84px 1fr; gap: 0 22px; position: relative; padding: 2px 0 14px; animation: qw-in .5s var(--d) both; }
+.tl li::before { content: ''; position: absolute; left: 95px; top: 10px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 10px rgba(var(--fg), .6); }
+.tl li::after { content: ''; position: absolute; left: 98px; top: 20px; bottom: -2px; width: 1px; background: var(--line); }
+.tl li:last-child::after { display: none; }
+.tl .t { color: var(--ink); text-align: right; font-size: 13px; padding-top: 2px; }
+.tl p { margin: 0 0 0 14px; font-size: 14px; color: var(--ink-2); }
+
+/* 排行：渐隐长条，第一名放大 */
 .rank { list-style: none; margin: 0; padding: 0; }
-.rank li { display: grid; grid-template-columns: 22px minmax(90px, 160px) 1fr auto; align-items: center; gap: 12px; padding: 5px 0; }
-.rank .n { color: var(--ink-3); } .rank .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.track { height: 6px; border-radius: 3px; background: rgba(var(--hi), .07); overflow: hidden; }
-.track i { display: block; height: 100%; background: var(--pick); animation: grow .9s cubic-bezier(.16, 1, .3, 1) both; transform-origin: left; }
+.rank li { display: grid; grid-template-columns: 22px minmax(90px, 180px) 1fr auto; align-items: center; gap: 12px; padding: 6px 0; animation: qw-in .5s var(--d) both; }
+.rank li.top .nm { font-size: 17px; color: var(--ink); }
+.rank li.top .track { height: 10px; }
+.rank .n { color: var(--ink-3); } .rank .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.track { height: 5px; border-radius: 5px; overflow: hidden; }
+.track i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, var(--pick), color-mix(in srgb, var(--pick) 15%, transparent));
+  animation: grow .9s cubic-bezier(.16, 1, .3, 1) both; transform-origin: left; }
 @keyframes grow { from { transform: scaleX(0); } }
 .rank .c { color: var(--ink-3); font-size: 11px; }
+
 /* 表格 */
 .tbl { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
@@ -264,27 +305,46 @@ marker path { fill: rgba(var(--blue-rgb), .8); }
 .elab { fill: var(--ink-3); font: 11px var(--sans); }
 .node rect { fill: rgba(var(--blue-rgb), .08); stroke: rgba(var(--blue-rgb), .6); }
 .node text { fill: var(--ink); font: 13px var(--sans); text-anchor: middle; }
-/* 原话 */
-.quotes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.quote { display: block; text-decoration: none; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; transition: border-color .2s, transform .2s; }
-.quote:hover { border-color: var(--ink-3); transform: translateY(-1px); }
-.quote p { margin: 6px 0; font-size: 14px; color: var(--ink-2); line-height: 1.65; }
-.quote .tag { color: var(--camp-a); }
-/* 关键数字 */
-.metric { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
-.metric b { font: 300 44px/1 var(--sans); font-stretch: 115%; letter-spacing: -.01em; }
-.metric span { color: var(--ink-2); }
+
+/* 原话：错落的便签，大引号垫底 */
+.quotes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.quote { position: relative; display: block; text-decoration: none; padding: 14px 16px 12px 18px; border-radius: 4px 14px 14px 4px;
+  border-left: 2px solid var(--camp-b); background: linear-gradient(100deg, rgba(var(--hi), .05), transparent 80%); transition: transform .25s, background .25s; overflow: hidden; }
+.quote:nth-child(even) { margin-top: 18px; }
+.quote:hover { transform: translateY(-2px); background: linear-gradient(100deg, rgba(var(--hi), .09), transparent 80%); }
+.quote .qm { position: absolute; right: 10px; top: -14px; font: 300 76px/1 Georgia, serif; color: rgba(var(--hi), .08); pointer-events: none; }
+.quote p { margin: 6px 0; font-size: 14px; color: var(--ink-2); line-height: 1.7; }
+.quote .tag { color: var(--camp-b); font-size: 11px; }
+
+/* 关键数字：无框，大字加光晕 */
+.k-metric { padding: 6px 0 2px; }
+.metric { position: relative; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.metric b { font: 200 clamp(48px, 7vw, 72px)/1 var(--sans); font-stretch: 118%; letter-spacing: -.02em; color: var(--ink);
+  text-shadow: 0 0 28px rgba(var(--camp-a-rgb), .45); }
+.metric span { color: var(--ink-2); font-size: 15px; max-width: 26em; }
+.metric .halo { position: absolute; left: -30px; top: 50%; width: 220px; height: 120px; transform: translateY(-50%); z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(var(--camp-a-rgb), .16), transparent); }
+
 /* 查证 */
 .ev { list-style: none; margin: 0; padding: 0; }
 .ev li { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .ev li:last-child { border-bottom: 0; }
 .vd { flex: none; padding: 1px 8px; border-radius: 4px; border: 1px solid currentColor; font-size: 11px; }
 .vd.ok { color: var(--sup); } .vd.bad { color: var(--opp); } .vd.meh { color: var(--ink-3); } .vd.part { color: var(--amber); }
+
 /* 来源 */
-.cites { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.cites { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: 11px; }
+.panel .cites { padding-top: 10px; border-top: 1px dashed var(--line); }
 .cite { text-decoration: none; min-width: 20px; height: 20px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 10px;
   border: 1px solid var(--line); color: var(--ink-2); font-size: 11px; transition: border-color .2s, color .2s; }
 .cite:hover { border-color: var(--camp-a); color: var(--ink); }
 .yr { margin-left: auto; }
-@media (max-width: 640px) { .cmp { grid-template-columns: 1fr; } .qw { padding: 14px 14px 12px; } .rank li { grid-template-columns: 18px 1fr auto; } .rank .track { grid-column: 2 / 4; } }
+@media (max-width: 640px) {
+  .cmp, .cmp.duel { grid-template-columns: 1fr; } .duel .vs { justify-self: center; } .duel .right { text-align: left; }
+  .pc .side { padding: 0; } .pc .side + .side { border-left: 0; padding-top: 12px; }
+  .qw.panel { padding: 14px 14px 12px; } .rank li { grid-template-columns: 18px 1fr auto; } .rank .track { grid-column: 2 / 4; }
+  .tl li { grid-template-columns: 64px 1fr; } .tl li::before { left: 75px; } .tl li::after { left: 78px; }
+  .quote:nth-child(even) { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .qw, .steps li, .tl li, .rank li, .track i, .bar { animation: none; } }
 </style>
