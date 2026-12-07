@@ -92,6 +92,7 @@ bash deploy/deploy.sh                                  # 把已提交的 HEAD �
 - 镜像构建在 xa 上进行：基础镜像固定为 xa 已缓存的版本；Python 依赖从阿里云 PyPI 镜像、npm 依赖从 npmmirror 直连安装（xa 经代理访问 PyPI 会超时）。加依赖后照常更新锁文件即可，Dockerfile 会从锁文件导出带哈希的清单。
 - `xa` 上原有的 Iris 服务已停用，恢复方法在 `xa:/root/IRIS-RESTORE.md`。
 - 改 `gz` 的 Caddy 前先 `caddy validate`；新站点的日志文件要先建好并归 `caddy` 用户所有，否则重载失败。
+- 上线新服务、调整域名/健康检查接口（如 `/healthz`）/SSH 隧道端口，或下线/关闭 Parallax 服务时，须同步更新运维仓库（`d:\Projects\ops`，GitHub `copylee711/ops`）中的 `backend/config/monitors.yaml` 并部署生效，避免 `ops.copylee.cn`、`status.copylee.cn` 展示过期状态或触发误告警。
 
 ## 赛事规则要点
 
