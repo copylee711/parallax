@@ -97,7 +97,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <style scoped>
 .drawer {
-  position: fixed; top: 12px; right: 12px; bottom: 12px; width: min(440px, calc(100vw - 24px)); overflow: auto; z-index: 50;
+  position: fixed; top: 60px; right: 12px; bottom: 12px; width: min(440px, calc(100vw - 24px)); overflow: auto; z-index: 50;
   background: rgba(var(--bg2), .86); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(var(--fg), .14); border-radius: 4px; padding: 20px 24px 60px;
   box-shadow: 0 0 60px rgba(var(--shadow-rgb), .5); animation: open .5s cubic-bezier(.16, 1, .3, 1) both;
@@ -128,4 +128,5 @@ h3 { font: 500 11px var(--mono); color: var(--ink-3); margin: 24px 0 6px; letter
 .stance:hover { color: var(--ink); text-decoration: underline; }
 .lab { display: inline-block; font-size: 11px; padding: 0 5px; margin-right: 8px; border-radius: 2px; color: var(--card); }
 .stance.sup .lab { background: var(--sup); } .stance.opp .lab { background: var(--opp); }
+@media (max-width: 760px) { .drawer { top: auto; height: 78vh; left: 8px; right: 8px; width: auto; bottom: 8px; } }
 </style>

@@ -40,7 +40,7 @@ const line = ref('')
 // 刚从分析中切过来：先让星按阵营重新聚团，结论文字晚一点再浮上来
 const holdCopy = ref(!!props.arrive)
 if (props.arrive) setTimeout(() => { holdCopy.value = false }, 2400)
-const collapsed = ref(narrow())   // 窄屏上侧栏是底部抽屉，默认收起
+const collapsed = ref(narrow() && !props.reading)   // 窄屏上侧栏是底部抽屉，星图模式下默认收起
 const lens = ref('')
 const zoom = ref(0)
 const near = ref<{ camp: { i: number; x: number; y: number; r: number } | null; star: { i: number; x: number; y: number } | null }>({ camp: null, star: null })
@@ -79,7 +79,7 @@ const slides = computed<Slide[]>(() => deckSlides(t.value, { arrive: !!props.arr
 // 答案卡里一句话对应的来源回答与统计
 const answerLines = computed(() => t.value.answer_card ?? [])
 const answerById = (id: string) => t.value.answers.find(a => a.id === id)
-const KIND_TAG: Record<string, string> = { consensus: '共识', majority: '多数', crux: '分歧', split: '两半' }
+const KIND_TAG: Record<string, string> = { consensus: '共识', majority: '多数', crux: '分歧', split: '两半', overall: '整体', praise: '好评', criticism: '差评' }
 const slide = computed(() => slides.value[idx.value])
 const lastBeat = computed(() => (slide.value?.beats.length ?? 1) - 1)
 const card = computed(() => (mode.value === 'deck' ? slide.value?.beats[beat.value]?.card ?? null : null))
@@ -272,6 +272,7 @@ function deckWheel(dy: number) {
 }
 function onKey(e: KeyboardEvent) {
   if ((e.target as HTMLElement)?.closest('input, textarea, [contenteditable]')) return
+  if (document.querySelector('.quiz, .ask, .drawer')) return
   if (mode.value === 'explore') {
     if (e.key === '+' || e.key === '=') scene?.zoomBy(0.8)
     else if (e.key === '-') scene?.zoomBy(1.25)
@@ -336,7 +337,7 @@ const readEl = ref<HTMLElement>()
 function place(x: number, y: number, r: number, w = 300, h = 210) {
   const right = x + r + 28 + w < W.value - 150
   let left = right ? x + r + 28 : Math.max(insetPx.value + 12, x - r - 28 - w)
-  let top = Math.max(64, Math.min(H.value - h - 70, y - r * 0.6 - 20))
+  let top = Math.max(64, Math.min(H.value - h - 92, y - r * 0.6 - 20))
   // 演示时左上角是标题 HUD：卡片压上去就挪到标题下面，下面放不下就挪到标题右边
   const tr = mode.value === 'deck' ? readEl.value?.getBoundingClientRect() : null
   const sr = canvas.value?.getBoundingClientRect()
@@ -407,7 +408,7 @@ const starCard = computed(() => {
       .sort((x, y) => y!.stated_by - x!.stated_by)[0]
     if (best) claim = { stance: 1, text: best.text }
   }
-  return { s, a, ci, st, sup, opp, claim, style: place(s.x, s.y, 14, 340, 260) }
+  return { s, a, ci, st, sup, opp, claim, style: place(s.x, s.y, 14, 340, 320) }
 })
 
 // 阅读视图：停掉演示，进入探索，侧栏铺满整屏
@@ -727,7 +728,8 @@ h2.long { font-size: clamp(20px, 1.9vw, 28px); }
 .atag { --k: var(--sup); margin-top: 4px; font-size: 11px; letter-spacing: .1em; text-align: center; padding: 3px 0; color: var(--k);
   border: 1px solid color-mix(in srgb, var(--k) 45%, transparent); background: color-mix(in srgb, var(--k) 10%, transparent); }
 .k-crux .atag, .k-split .atag { --k: var(--camp-b); }
-.k-majority .atag { --k: var(--camp-a); }
+.k-majority .atag, .k-overall .atag { --k: var(--camp-a); }
+.k-criticism .atag { --k: var(--opp); }
 .abody p { margin: 0; font-size: clamp(17px, 1.7vw, 22px); line-height: 1.6; color: var(--ink); }
 .astat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; font-size: 11px; color: var(--ink-3); }
 .abar { display: inline-flex; width: 72px; height: 3px; background: rgba(var(--fg), .1); }
@@ -908,6 +910,7 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
   .hud { width: min(300px, calc(100vw - 24px)); left: 12px !important; top: 64px !important; }
   .segs { height: 48px; }
   .seg .mono { display: none; }
+  .seg.go { flex: none; padding: 0 10px; white-space: nowrap; }
   .seg.go .mono { display: inline; }
   .seg { padding: 0; }
   .ctrl { gap: 12px; padding: 0 12px; }

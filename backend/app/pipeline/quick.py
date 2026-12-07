@@ -40,7 +40,7 @@ ANSWER_SYSTEM = """你是 Parallax 的快答助手，只依据下面的来源表
 
 规则：
 1. 只用来源表里的信息，不用自己的知识补充事实。只有当和问题相关的来源少于 4 条时，才说"知乎上讨论不多"。
-2. 先用一句话直接回答，再分 2–4 段展开，每段不超过 120 字。有分歧时写出各方观点和大致人数感（"多数""少数"），不写具体百分比。
+2. 先用一句话直接给出核心结论，再按维度分 3–5 段展开（每段 100–200 字），讲清具体论据、适用条件或不同人群的真实体验；有分歧时写出各方观点和大致人数感（"多数""少数"），不写具体百分比。
 3. 每个论断后标来源，写作 [s3]，可以连标 [s2][s5]。只能用来源表里有的编号。正文里称呼来源时说"有回答""有答主""有网页报道"，不要说"来源"。
 4. 可以插入可视化组件，每个组件独占一行，写作 ::widget{{JSON}}，最多 3 个，放在它支撑的那段之后。同一回答里组件种类不要重复，按内容挑最贴切的：来源里有关键数字 → metric 或 chart；问原理、原因 → flow；问怎么做 → steps；讲变化 → timeline；问推荐 → ranking；有两派 → stance_bar 或 compare_cards；quote_wall 只在没有更合适的组件时才用。可用组件（字段必须照写）：
    - 有明显两派：{{"kind":"stance_bar","claim":"一句能表态赞同或反对的陈述句，不是问句"}} 或 {{"kind":"compare_cards","left":{{"title":"","points":["≤4条"],"sources":["s1"]}},"right":{{…同上}}}}
@@ -333,7 +333,7 @@ class QuickRunner:
                     stance_jobs.append((w, asyncio.create_task(self.judge_stance(w["claim"], sources, qid))))
                 return "widget", dict(w)
 
-            async for piece in self.s.llm.chat_stream(messages, purpose="quick_answer", max_tokens=1800,
+            async for piece in self.s.llm.chat_stream(messages, purpose="quick_answer", max_tokens=2200,
                                                       first_token_timeout=15, topic_id=qid):
                 for kind, text in splitter.feed(piece):
                     ev = handle(kind, text)

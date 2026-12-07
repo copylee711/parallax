@@ -30,7 +30,9 @@ const st = reactive({
   error: '',
 })
 const hovered = ref<string | null>(null)
+const copied = ref(false)
 const deepBusy = ref(false)
+const sourcesEl = ref<HTMLElement>()
 const deepErr = ref('')
 const t0 = performance.now()
 const elapsed = ref<number | null>(null)
@@ -127,8 +129,23 @@ const year = (ts: number) => (ts ? new Date(ts * 1000).getFullYear() : '')
 const lens = computed(() => (st.route ? LENS[st.route.lens] : null))
 const DEEP_LABEL: Record<string, string> = { debate: '两派星球', review: '口碑卫星', pick: '候选星团', guide: '攻略航线' }
 
+async function share() {
+  try {
+    await navigator.clipboard.writeText(location.href)
+    copied.value = true
+    setTimeout(() => (copied.value = false), 1800)
+  } catch { /* 剪贴板不可用时忽略 */ }
+}
+
 function scrollToSource(id: string) {
-  document.getElementById('src-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  const aside = sourcesEl.value
+  const el = document.getElementById('src-' + id)
+  // 仅在桌面侧栏内部可滚时滚动来源栏，移动端不把整页拉到底部
+  if (!aside || !el || aside.scrollHeight <= aside.clientHeight) return
+  const ar = aside.getBoundingClientRect(), er = el.getBoundingClientRect()
+  if (er.top < ar.top || er.bottom > ar.bottom) {
+    aside.scrollTo({ top: el.offsetTop - aside.offsetTop - 24, behavior: 'smooth' })
+  }
 }
 
 onMounted(() => {
@@ -147,6 +164,7 @@ onBeforeUnmount(() => abort?.abort())
         <span v-if="st.sources.length">知乎 {{ zhihuCount }} 条<template v-if="webCount"> · 网页 {{ webCount }} 条</template></span>
         <span v-if="elapsed && !st.cached">{{ elapsed.toFixed(1) }} 秒</span>
         <span v-if="st.cached && st.phase === 'done'">已存的回答</span>
+        <button v-if="st.qid && st.phase === 'done'" type="button" class="qshare mono" @click="share">{{ copied ? '已复制 ✓' : '分享链接' }}</button>
       </div>
       <h1>{{ st.question }}</h1>
     </header>
@@ -192,7 +210,7 @@ onBeforeUnmount(() => abort?.abort())
         <QuickAsk v-if="st.phase === 'done' && st.qid" :qid="st.qid" :lens="st.route?.lens" :sources="byId" :hovered="hovered" @hover="hovered = $event" />
       </article>
 
-      <aside class="sources" aria-label="来源">
+      <aside ref="sourcesEl" class="sources" aria-label="来源">
         <div class="label">sources · 来源</div>
         <div v-if="!st.sources.length" class="skel-list"><i v-for="n in 5" :key="n" /></div>
         <a v-for="s in st.sources" :id="'src-' + s.id" :key="s.id" :href="s.url" target="_blank" rel="noopener" class="src"
@@ -214,6 +232,8 @@ onBeforeUnmount(() => abort?.abort())
 .quick { padding-top: 40px; padding-bottom: 80px; }
 .qhead { margin-bottom: 26px; }
 .meta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.qshare { all: unset; cursor: pointer; margin-left: auto; padding: 2px 9px; border-radius: 4px; border: 1px solid var(--line); color: var(--ink-2); font-size: 11px; transition: border-color .2s, color .2s; }
+.qshare:hover { border-color: var(--ink-2); color: var(--ink); }
 .lens { display: inline-flex; align-items: center; gap: 6px; color: var(--lc); }
 .lens i { width: 6px; height: 6px; border-radius: 50%; background: var(--lc); box-shadow: 0 0 8px var(--lc); }
 h1 { font-size: clamp(26px, 3.4vw, 38px); margin: 10px 0 0; font-weight: 420; }

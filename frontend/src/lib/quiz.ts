@@ -6,6 +6,8 @@ const NO_QUIZ = new Set(['review', 'pick', 'guide'])
 
 export function quizQuestions(t: Topic, limit = 5): string[] {
   if (t.lens && NO_QUIZ.has(t.lens)) return []
+  // 没有真实分歧或未形成多阵营的议题不出“你站哪边”，避免全是共识题显得违和
+  if (!t.cruxes.length || t.camps.length < 2) return []
   const ids = new Set(t.propositions.map(p => p.id))
   const out = t.cruxes.map(c => c.proposition).filter(id => ids.has(id)).slice(0, limit)
   if (out.length < 3) {

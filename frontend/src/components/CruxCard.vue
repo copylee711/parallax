@@ -54,7 +54,7 @@ const VERDICT: Record<string, string> = {
           <b>查证：{{ VERDICT[c.check.verdict] ?? c.check.verdict }}</b> {{ c.check.note }}
           <a v-for="s in c.check.sources" :key="s.url" :href="s.url" target="_blank" rel="noopener" class="src">{{ s.host }} ↗</a>
         </template>
-        <template v-else>这是事实之争，可以查证。查证功能还在接入中。</template>
+        <template v-else>这是事实之争，可以点开双方代表回答核对依据。</template>
       </template>
       <template v-else-if="c.kind === 'value'">这是取舍不同，不是谁对谁错。</template>
       <template v-else-if="c.kind === 'prediction'">这是对未来的判断，要等时间来检验。</template>

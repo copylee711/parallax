@@ -46,11 +46,11 @@ async function share() {
 
 <template>
   <div class="viewbar">
-    <button class="mono" :class="{ on: view === 'map' }" @click="view = 'map'">star map</button>
-    <button class="mono" :class="{ on: view === 'read' }" @click="view = 'read'">reading</button>
-    <button v-if="canQuiz" class="mono" :class="{ on: quizzing }" @click="quizzing = true; asking = false">你站哪边</button>
+    <button class="mono" :class="{ on: view === 'map' }" @click="view = 'map'"><span class="desk">star map</span><span class="mob">星图</span></button>
+    <button class="mono" :class="{ on: view === 'read' }" @click="view = 'read'"><span class="desk">reading</span><span class="mob">阅读</span></button>
+    <button v-if="canQuiz" class="mono" :class="{ on: quizzing }" @click="quizzing = true; asking = false; closeDrawer()">你站哪边</button>
     <button class="ask-btn" :class="{ on: asking }" :aria-expanded="asking" @click="toggleAsk">追问</button>
-    <button class="mono share" @click="share">{{ copied ? 'copied ✓' : 'share' }}</button>
+    <button class="mono share" :aria-label="copied ? '已复制链接' : '复制分享链接'" @click="share"><span class="desk">{{ copied ? 'copied ✓' : 'share' }}</span><span class="mob">{{ copied ? '✓' : '分享' }}</span></button>
   </div>
 
   <div class="map">
@@ -73,7 +73,15 @@ async function share() {
 .viewbar .ask-btn { font-size: 12.5px; color: var(--ink); background: rgba(var(--camp-a-rgb), .14); }
 .viewbar .ask-btn:hover, .viewbar .ask-btn.on { background: rgba(var(--camp-a-rgb), .28); }
 .viewbar button.on { color: var(--ink); background: rgba(var(--hi), .07); }
+.viewbar .mob { display: none; }
 .credit { position: absolute; right: 16px; top: 60px; font-size: 10px; color: var(--ink-3); opacity: .7; pointer-events: none; z-index: 2; }
 .map { position: relative; }
-@media (max-width: 760px) { .credit { display: none; } .viewbar button { padding: 8px 10px; } .viewbar .share { display: none; } }
+@media (max-width: 760px) {
+  .credit { display: none; }
+  .viewbar { right: 8px; }
+  .viewbar button { padding: 8px 8px; font-size: 11px; white-space: nowrap; }
+  .viewbar .ask-btn { font-size: 11px; }
+  .viewbar .desk { display: none; }
+  .viewbar .mob { display: inline; }
+}
 </style>

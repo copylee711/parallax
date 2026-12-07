@@ -31,6 +31,6 @@ export function routeLine(r: RouteInfo | null | undefined): string | null {
   if (!r || !l) return null
   if (r.source === 'fallback') return null
   const base = r.low ? l.say.replace('这是一道', '看着像一道') : l.say
-  if (r.applied && r.applied !== r.lens) return `${base.split('，')[0]}。这种画法还在造，先按正反两方画给你。`
+  if (r.applied && r.applied !== r.lens) return `${base.split('，')[0]}，先按正反两方为你画出来。`
   return base
 }

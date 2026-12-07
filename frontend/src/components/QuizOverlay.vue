@@ -100,16 +100,25 @@ function cardBlob(): Promise<Blob | null> {
   drawStars(g, stars, { cx: W / 2, cy: top + 300, unit: W / 11, angle: 0.25, scale: 2.2, you: you.value })
 
   const y0 = top + 640
-  g.fillStyle = '#e6edf3'; g.font = `400 44px ${font}`
-  g.fillText('我和', 80, y0)
-  const lw = g.measureText('我和').width
-  const label = `「${closest.value?.label ?? '—'}」`
-  g.fillStyle = closest.value ? `rgb(${CAMP_RGB[campIdx.value.get(closest.value.id)! % 4]})` : '#e6edf3'
-  g.font = `600 44px ${font}`
-  g.fillText(label, 80 + lw, y0)
-  const lw2 = g.measureText(label).width
-  g.fillStyle = '#e6edf3'; g.font = `400 44px ${font}`
-  g.fillText('最接近', 80 + lw + lw2, y0)
+  if (closest.value) {
+    const label = `「${closest.value.label}」`
+    let sz = 44
+    g.font = `400 ${sz}px ${font}`
+    const totalW = () => g.measureText('我和').width + g.measureText(label).width + g.measureText('最接近').width
+    while (sz > 28 && totalW() > W - 160) { sz -= 2; g.font = `400 ${sz}px ${font}` }
+    g.fillStyle = '#e6edf3'; g.font = `400 ${sz}px ${font}`
+    g.fillText('我和', 80, y0)
+    const lw = g.measureText('我和').width
+    g.fillStyle = `rgb(${CAMP_RGB[campIdx.value.get(closest.value.id)! % 4]})`
+    g.font = `600 ${sz}px ${font}`
+    g.fillText(label, 80 + lw, y0)
+    const lw2 = g.measureText(label).width
+    g.fillStyle = '#e6edf3'; g.font = `400 ${sz}px ${font}`
+    g.fillText('最接近', 80 + lw + lw2, y0)
+  } else {
+    g.fillStyle = '#e6edf3'; g.font = `400 40px ${font}`
+    g.fillText('我在星图里找到了自己的坐标', 80, y0)
+  }
   if (pct.value != null) {
     g.fillStyle = 'rgba(230,237,243,.7)'; g.font = `400 34px ${font}`
     g.fillText(`${pct.value}% 的回答与我同向（比对了 ${result.value!.compared} 个知乎回答）`, 80, y0 + 64)
@@ -137,14 +146,21 @@ async function saveCard() {
   setTimeout(() => (sharing.value = ''), 1800)
 }
 
-function onKey(e: KeyboardEvent) { if (e.key === 'Escape') emit('close') }
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') { emit('close'); return }
+  if (result.value || busy.value) return
+  if (e.key === '1') pick('support')
+  else if (e.key === '2') pick('oppose')
+  else if (e.key === '3') pick('unsure')
+  else if ((e.key === 'ArrowLeft' || e.key === 'Backspace') && step.value > 0) step.value--
+}
 onMounted(() => addEventListener('keydown', onKey))
 onBeforeUnmount(() => removeEventListener('keydown', onKey))
 </script>
 
 <template>
   <div class="quiz" role="dialog" aria-label="你站哪边">
-    <button type="button" class="x mono" aria-label="关闭" @click="emit('close')">esc ✕</button>
+    <button type="button" class="x mono" aria-label="关闭" @click="emit('close')"><span class="esc">esc </span>✕</button>
 
     <section v-if="!result" class="ask">
       <div class="label">which side · 你站哪边</div>
@@ -152,9 +168,9 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
       <p class="mono n">{{ step + 1 }} / {{ qs.length }}</p>
       <h2 :key="step" class="prop">{{ props_[qs[step]]?.text }}</h2>
       <div class="opts">
-        <button type="button" class="opt s" :disabled="busy" @click="pick('support')">赞同</button>
-        <button type="button" class="opt o" :disabled="busy" @click="pick('oppose')">不赞同</button>
-        <button type="button" class="opt u" :disabled="busy" @click="pick('unsure')">说不好</button>
+        <button type="button" class="opt s" :class="{ picked: picks[qs[step]] === 'support' }" :disabled="busy" @click="pick('support')">赞同</button>
+        <button type="button" class="opt o" :class="{ picked: picks[qs[step]] === 'oppose' }" :disabled="busy" @click="pick('oppose')">不赞同</button>
+        <button type="button" class="opt u" :class="{ picked: picks[qs[step]] === 'unsure' }" :disabled="busy" @click="pick('unsure')">说不好</button>
       </div>
       <button v-if="step > 0" type="button" class="back mono" :disabled="busy" @click="step--">← 上一条</button>
       <p v-if="busy" class="mono dim">正在和 {{ topic.summary.answer_count }} 个回答比对…</p>
@@ -212,9 +228,9 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
 .opt { min-width: 120px; padding: 12px 20px; border-radius: 24px; cursor: pointer; font: inherit; font-size: 15px; color: var(--ink);
   background: rgba(var(--hi), .04); border: 1px solid var(--line); transition: border-color .2s, background .2s, transform .2s; }
 .opt:hover:not(:disabled) { transform: translateY(-2px); }
-.opt.s:hover { border-color: var(--sup); background: rgba(var(--sup-rgb), .14); }
-.opt.o:hover { border-color: var(--opp); background: color-mix(in srgb, var(--opp) 14%, transparent); }
-.opt.u:hover { border-color: var(--ink-3); }
+.opt.s:hover, .opt.s.picked { border-color: var(--sup); background: rgba(var(--sup-rgb), .14); }
+.opt.o:hover, .opt.o.picked { border-color: var(--opp); background: color-mix(in srgb, var(--opp) 14%, transparent); }
+.opt.u:hover, .opt.u.picked { border-color: var(--ink-3); background: rgba(var(--hi), .08); }
 .back { all: unset; cursor: pointer; display: inline-block; margin-top: 22px; font-size: 12px; color: var(--ink-3); }
 .back:hover { color: var(--ink); }
 .dim { color: var(--ink-3); }
@@ -242,6 +258,6 @@ onBeforeUnmount(() => removeEventListener('keydown', onKey))
 .acts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--ink-2); }
 .foot { font-size: 10.5px; margin-top: 12px; }
-@media (max-width: 760px) { .grid { grid-template-columns: 1fr; gap: 18px; } }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr; gap: 18px; } .esc { display: none; } }
 @media (prefers-reduced-motion: reduce) { .quiz, .prop, .camps .track i { animation: none; } }
 </style>

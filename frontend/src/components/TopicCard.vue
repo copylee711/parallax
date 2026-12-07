@@ -85,7 +85,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); clearTimeout(timer) })
     <span class="head">
       <span class="label stat">{{ !item.summary ? item.topic_id : applied === 'review' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} aspects` : applied === 'guide' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} stars` : applied === 'pick' ? `${item.summary.answer_count} answers · ${item.summary.proposition_count} options` : `${item.summary.answer_count} answers · ${item.summary.consensus_count} common · ${item.summary.crux_count} faults` }}</span>
       <span v-if="detected" class="lens mono" :class="{ pending }" :style="{ '--lc': detected.color }"
-            :title="pending ? `分类是${detected.name}，这种画法还在造，先按正反两方画（争鸣）` : '分类'"><i />{{ detected.name }}<template v-if="pending"> → {{ LENS.debate.name }}</template></span>
+            :title="pending ? `分类是${detected.name}，当前按正反两方星图呈现（争鸣）` : '分类'"><i />{{ detected.name }}<template v-if="pending"> → {{ LENS.debate.name }}</template></span>
     </span>
     <span class="q">{{ item.question }}</span>
     <span v-if="item.headline" class="flip" :class="item.headline.verdict">

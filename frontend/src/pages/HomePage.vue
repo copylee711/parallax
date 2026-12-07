@@ -310,7 +310,7 @@ async function submit(question = q.value) {
         <li v-for="(it, i) in hotShown" :key="it.topic_id">
           <a :href="`/t/${it.topic_id}`" @click="openRow($event, it.topic_id)">
             <span class="mono n">{{ String(hotPage * perPage + i + 1).padStart(2, '0') }}</span>
-            <span class="mono lens" :style="{ '--lc': appliedOf(it).color }" :title="pendingOf(it) ? `分类是${lensOf(it.route)!.name}，这种画法还在造，暂按争鸣画` : '分类'"><i />{{ appliedOf(it).name }}</span>
+            <span class="mono lens" :style="{ '--lc': appliedOf(it).color }" :title="pendingOf(it) ? `分类是${lensOf(it.route)!.name}，当前按正反两方星图呈现` : '分类'"><i />{{ appliedOf(it).name }}</span>
             <span class="rq">{{ it.question }}</span>
             <span class="mono dim rm">{{ rowMetric(it) }}</span>
             <span class="mono dim rd">{{ it.summary ? it.summary.answer_count + ' 答' : '' }}</span>

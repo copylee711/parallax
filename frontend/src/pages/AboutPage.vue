@@ -190,7 +190,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); io?.disconnect(); removeEvent
 .story { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); max-width: 1280px; margin: 0 auto; padding: 0 24px; }
 .steps { position: relative; z-index: 1; }
 .intro { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; }
-.intro h1 { font-size: clamp(32px, 4vw, 52px); font-weight: 400; margin: 12px 0 10px; line-height: 1.2; }
+.intro h1 { font-size: clamp(30px, 3.8vw, 50px); font-weight: 400; margin: 12px 0 10px; line-height: 1.25; text-wrap: balance; }
 .intro p { color: var(--ink-2); }
 .step { min-height: 78vh; display: flex; flex-direction: column; justify-content: center; max-width: 30em; opacity: .25; transition: opacity .6s, transform .6s cubic-bezier(.16, 1, .3, 1); transform: translateX(-8px); }
 .step.on { opacity: 1; transform: none; }
@@ -200,14 +200,14 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); io?.disconnect(); removeEvent
 .pin { position: sticky; top: calc(var(--top-h) + 4vh); height: calc(92vh - var(--top-h)); align-self: start; }
 .chart { width: 100%; height: 100%; display: block; }
 .note { position: absolute; right: 8px; bottom: 8px; font-size: 10px; color: var(--ink-3); }
-.tail { max-width: 760px; padding-top: 40px; padding-bottom: 100px; }
+.tail { position: relative; z-index: 2; background: var(--paper); max-width: 760px; padding-top: 40px; padding-bottom: 100px; }
 .tail .section-title { margin-top: 48px; }
 .tail li { color: var(--ink-2); margin: 8px 0; }
 @media (max-width: 820px) {
   .story { grid-template-columns: 1fr; padding: 0 16px; }
-  .pin { grid-row: 1; position: sticky; top: var(--top-h); height: 46vh; z-index: 0; background: linear-gradient(var(--paper) 80%, transparent); }
+  .pin { grid-row: 1; position: sticky; top: var(--top-h); height: 34vh; z-index: 0; background: linear-gradient(var(--paper) 80%, transparent); }
   .steps { grid-row: 2; }
-  .intro { min-height: 40vh; }
+  .intro { min-height: 28vh; }
   .step { min-height: 60vh; }
 }
 </style>

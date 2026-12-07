@@ -85,7 +85,7 @@ onBeforeUnmount(() => { removeEventListener('keydown', onEsc); abort?.abort() })
   <aside class="ask" role="dialog" aria-label="追问">
     <header class="hd">
       <span class="mono">ask › 在这张图上追问</span>
-      <button type="button" class="x mono" aria-label="关闭追问" @click="emit('close')">esc ✕</button>
+      <button type="button" class="x mono" aria-label="关闭追问" @click="emit('close')"><span class="esc">esc </span>✕</button>
     </header>
 
     <div ref="log" class="log">
@@ -158,5 +158,5 @@ onBeforeUnmount(() => { removeEventListener('keydown', onEsc); abort?.abort() })
 .in textarea:focus { outline: none; border-color: var(--camp-a); }
 .in .btn { padding: 8px 16px; }
 .foot { margin: 0; padding: 4px 14px 10px; font-size: 10.5px; color: var(--ink-3); }
-@media (max-width: 760px) { .ask { top: auto; height: 78vh; left: 8px; right: 8px; width: auto; bottom: 8px; } }
+@media (max-width: 760px) { .ask { top: auto; height: 78vh; left: 8px; right: 8px; width: auto; bottom: 8px; } .esc { display: none; } }
 </style>

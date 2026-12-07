@@ -6,6 +6,7 @@ import { ApiError, quickApi } from '../api'
 
 const props = defineProps<{ qid: string }>()
 const state = ref<'idle' | 'busy' | 'done' | 'error'>('idle')
+const collapsed = ref(false)
 const content = ref('')
 const error = ref('')
 const secs = ref(0)
@@ -26,11 +27,12 @@ async function load() {
 }
 
 type Seg = { t: 'text' | 'b'; v: string }
-interface Line { kind: 'h' | 'li' | 'p'; segs: Seg[] }
+interface Line { kind: 'h' | 'ul' | 'ol' | 'p'; segs: Seg[] }
 const lines = computed<Line[]>(() => content.value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
   let kind: Line['kind'] = 'p'
   if (/^#{1,6}\s/.test(l)) { kind = 'h'; l = l.replace(/^#{1,6}\s+/, '') }
-  else if (/^([-*•]\s|\d+[.、)]\s?)/.test(l)) { kind = 'li'; l = l.replace(/^[-*•]\s+/, '') }
+  else if (/^[-*•]\s/.test(l)) { kind = 'ul'; l = l.replace(/^[-*•]\s+/, '') }
+  else if (/^\d+[.、)]\s?/.test(l)) { kind = 'ol' }
   const segs: Seg[] = []
   let last = 0
   for (const m of l.matchAll(/\*\*(.+?)\*\*/g)) {
@@ -55,9 +57,10 @@ const lines = computed<Line[]>(() => content.value.split('\n').map(l => l.trim()
       <header class="hd">
         <span class="label">zhida · 知乎直答原文</span>
         <span class="mono dim">zhida-fast-1p5<template v-if="secs"> · {{ secs.toFixed(1) }} 秒</template> · 原样展示，未改写</span>
+        <button type="button" class="fold mono" @click="collapsed = !collapsed">{{ collapsed ? '展开' : '收起' }}</button>
       </header>
-      <div class="body">
-        <component :is="l.kind === 'h' ? 'h4' : l.kind === 'li' ? 'li' : 'p'" v-for="(l, i) in lines" :key="i">
+      <div v-if="!collapsed" class="body">
+        <component :is="l.kind === 'h' ? 'h4' : 'p'" v-for="(l, i) in lines" :key="i" :class="l.kind === 'ul' ? 'bul' : l.kind === 'ol' ? 'num' : undefined">
           <template v-for="(s, j) in l.segs" :key="j"><b v-if="s.t === 'b'">{{ s.v }}</b><template v-else>{{ s.v }}</template></template>
         </component>
       </div>
@@ -81,13 +84,17 @@ const lines = computed<Line[]>(() => content.value.split('\n').map(l => l.trim()
 .done { padding: 18px 22px; border-radius: 12px; border: 1px solid rgba(var(--blue-rgb), .35);
   background: linear-gradient(180deg, rgba(var(--blue-rgb), .06), transparent 70%); animation: zd-in .6s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes zd-in { from { opacity: 0; transform: translateY(10px); } }
-.hd { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.hd { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .hd .label { color: rgb(var(--blue-rgb)); }
 .hd .mono { font-size: 11px; }
+.hd .fold { all: unset; cursor: pointer; font-size: 11px; color: var(--ink-3); padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; }
+.hd .fold:hover { color: var(--ink); border-color: var(--ink-3); }
 .body { font-size: 14.5px; line-height: 1.8; color: var(--ink-2); max-height: 520px; overflow-y: auto; }
 .body p { margin: 0 0 10px; }
 .body h4 { margin: 14px 0 6px; font-size: 15px; font-weight: 500; color: var(--ink); }
-.body li { margin: 0 0 6px 1.2em; }
+.body p.bul { padding-left: 1.1em; position: relative; margin-bottom: 6px; }
+.body p.bul::before { content: '·'; position: absolute; left: .25em; color: rgb(var(--blue-rgb)); font-weight: 700; }
+.body p.num { padding-left: .4em; margin-bottom: 6px; }
 .body b { color: var(--ink); font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .done { animation: none; } }
 </style>

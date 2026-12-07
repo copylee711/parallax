@@ -152,6 +152,13 @@ def test_rate_limiter():
     rl.record("ip", now=61)
     assert "用完" in rl.check("ip", now=200)
     assert rl.check("ip", now=86400 + 62) is None
+    # 滑动窗口：per_minute > 1 时允许短时间连续操作，仅在 60 秒内超过上限才拦截
+    burst = RateLimiter(per_day=40, per_minute=3)
+    for t in (0, 2, 4):
+        assert burst.check("u", now=t) is None
+        burst.record("u", now=t)
+    assert burst.check("u", now=5) and "55 秒" in burst.check("u", now=5)
+    assert burst.check("u", now=61) is None
 
 
 async def test_recover_marks_interrupted(db):

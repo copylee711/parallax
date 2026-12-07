@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import time
+from pathlib import Path
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
@@ -77,8 +78,15 @@ class RateLimiter:
             q.popleft()
         if len(q) >= (per_day or self.per_day):
             return "今天的分析次数用完了，明天再来，或者先看看已经画好的议题。"
-        if q and now - q[-1] < 60 / self.per_minute:
-            return "提交得太快了，等一分钟再试。"
+        if self.per_minute <= 1:
+            if q and now - q[-1] < 60:
+                wait = max(1, int(60 - (now - q[-1])))
+                return "提交得太快了，等一分钟再试。" if wait >= 55 else f"提交得太快了，等 {wait} 秒再试。"
+        else:
+            recent = [t for t in q if now - t < 60]
+            if len(recent) >= self.per_minute:
+                wait = max(1, int(60 - (now - recent[0])))
+                return f"提交得太快了，等 {wait} 秒再试。"
         return None
 
     def record(self, ip: str, now: float | None = None) -> None:
@@ -89,7 +97,9 @@ class RateLimiter:
 async def lifespan(app: FastAPI):
     services = Services.create(load_settings())
     orch = Orchestrator(services)
-    orch.recover()
+    deploying = Path(services.db.path).parent / ".deploying"
+    if os.environ.get("PARALLAX_SKIP_RECOVER") != "1" and not deploying.exists():
+        orch.recover()
     app.state.services = services
     app.state.orch = orch
     app.state.limiter = RateLimiter()
@@ -181,8 +191,9 @@ async def api_error(_: Request, e: ApiError):
 
 
 @app.get("/healthz")
-async def healthz():
-    return {"ok": True}
+async def healthz(request: Request):
+    orch = getattr(request.app.state, "orch", None)
+    return {"ok": True, "active": len(orch._tasks) if orch else 0}
 
 
 @app.get("/api/status")

@@ -14,5 +14,8 @@ document.head.appendChild(pre)
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
 window.scrollTo(0, 0)
 
+// 零停机发版后，已打开旧页签的用户点到懒加载模块时平滑刷新拿新资源
+window.addEventListener('vite:preloadError', () => { location.reload() })
+
 createApp(App).directive('reveal', reveal).mount('#app')
 import('./fonts')

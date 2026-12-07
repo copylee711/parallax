@@ -25,5 +25,4 @@ COPY --from=web /web/dist /app/frontend/dist
 RUN useradd -u 1000 -m app && mkdir -p /data && chown app /data
 USER app
 ENV PARALLAX_DB=/data/parallax.db HTTP_PROXY= HTTPS_PROXY=
-CMD ["/app/backend/.venv/bin/uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "18080", \
-     "--proxy-headers", "--forwarded-allow-ips", "127.0.0.1"]
+CMD ["sh", "-c", "exec /app/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port \"${PARALLAX_PORT:-18080}\" --proxy-headers --forwarded-allow-ips 127.0.0.1"]

@@ -4,7 +4,7 @@
 // 侧栏可以收起成一条窄边，把整屏留给星图；窄屏上变成底部抽屉。
 // full（阅读视图）：侧栏展开成整屏，原来长页里的内容都在这里——共识卡、分歧卡（含论证与事实核查）、
 // 时间检验、按命题逐条看、视野曲线、提示与方法。切回星图视图时收回 340px。
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Topic } from '../api'
 import { orderedCamps } from '../lib/geo'
 import ConsensusCard from './ConsensusCard.vue'
@@ -29,6 +29,7 @@ const emit = defineEmits<{ lens: [s: Stage | null, key: string]; fly: [camp: num
 // 栏目由透镜插件给出（规格 06 §6）；第三项为 true 的只在阅读视图出现
 const TABS = computed(() => lensPlugin(props.topic).tabs.filter(([, , fullOnly]) => props.full || !fullOnly))
 const tab = ref<string>(TABS.value[0]?.[0] ?? 'planets')
+watch(TABS, ts => { if (!ts.some(([k]) => k === tab.value)) tab.value = ts[0]?.[0] ?? 'planets' })
 const ANS_TAG: Record<string, string> = { consensus: '共识', majority: '多数', crux: '分歧', split: '两极', overall: '整体', praise: '好评', criticism: '差评' }
 // 口碑透镜（规格 06 §4.2）的侧栏数据；其他透镜为 null
 const rv = computed(() => (props.topic.lens === 'review' ? reviewLists(props.topic) : null))
@@ -98,9 +99,10 @@ function pick(key: string, s: Stage) {
 <template>
   <aside class="side" :class="{ collapsed: collapsed && !full, full }">
     <button v-if="!full" class="fold mono" :aria-label="collapsed ? '展开侧栏' : '收起侧栏'" @click="emit('toggle')">{{ collapsed ? '›' : '‹' }}</button>
-    <div v-if="collapsed" class="rail mono" @click="emit('toggle')">details</div>
+    <div v-if="collapsed && !full" class="rail mono" @click="emit('toggle')">details</div>
 
-    <div v-else ref="innerEl" class="inner" @scroll.passive="onScroll">
+    <div v-else class="clip">
+    <div ref="innerEl" class="inner" @scroll.passive="onScroll">
       <header class="head">
         <div class="label">topic · {{ t.id }}<span v-if="lensOf(t.route)" class="lens" :style="{ color: lensOf(t.route)!.color }"> · lens {{ lensOf(t.route)!.name }}</span></div>
         <h1>{{ t.question }}</h1>
@@ -328,17 +330,35 @@ function pick(key: string, s: Stage) {
           <div class="label sub">method</div>
           <div v-if="full" class="method">
             <p><b>数据</b>：通过知乎开放平台的搜索接口，按不同问法和年份分批检索，共读到 {{ t.summary.answer_count }} 个相关回答的摘要（不是全文）。</p>
-            <p><b>步骤</b>：大模型从每个回答里抽出主张，再合并成 {{ t.summary.proposition_count }} 条命题；两个独立的判官模型分别判断每个回答对每条命题的立场，意见不一致的不计；然后按立场把回答聚成几拨，计算每条命题在各方的支持率。</p>
-            <p><b>共识</b>：每一方里表了态的回答中，至少六成支持。<b>分歧</b>：两方的净支持率相差很大。表态的回答少于 8 个的命题不参与评选。</p>
-            <p><b>可能出错的地方</b>：摘要可能截断了作者的真实意思；讽刺和反话容易误判；搜索结果偏向高赞回答，不代表全体知乎用户；阵营是算法聚出来的，不是作者自己选的。</p>
-            <p><b>星球大小</b>：按这一方回答获得的赞同总数（声量）。</p>
+            <template v-if="rv">
+              <p><b>步骤</b>：大模型从回答里归纳出 {{ rv.d.aspects.length }} 个被反复评价的方面，再请两个独立的判官模型判断每个回答在每个方面是夸还是批评（意见不一致的不计），算出各方面好评率与整体口碑温度。</p>
+              <p><b>颜色与两极</b>：中间天体代表整体口碑，绕行卫星代表各个方面；颜色越绿好评越高、越红槽点越多，夸和批评都不少的方面标为「两极」。</p>
+            </template>
+            <template v-else-if="gd">
+              <p><b>步骤</b>：大模型从回答里抽出步骤、资源、坑以及先后依赖关系，归并成 {{ gd.nodes.length }} 颗星；两个判官模型判断每个回答对每颗星是推荐还是反对，并识别疑似带货回答（其推荐不计入主航道）。</p>
+              <p><b>主航道</b>：按多数人认可的步骤与回答里提到的先后顺序排成中央主航道；支线、补给站和暗礁分列周围，连线粗细表示提及人数。</p>
+            </template>
+            <template v-else-if="pd">
+              <p><b>步骤</b>：大模型从回答里归并出 {{ pd.options.length }} 个具体候选选项及适用条件，两个判官模型判断每个回答是推荐还是劝退，同时通过软广雷达识别疑似带货回答（只降权标出、不删除）。</p>
+              <p><b>星团</b>：推荐榜排在前排、有争议的居中、劝退的在最远处；颜色从红到绿对应推荐率，最近两年没人再提的会标「可能过时」。</p>
+            </template>
+            <template v-else>
+              <p><b>步骤</b>：大模型从每个回答里抽出主张，再合并成 {{ t.summary.proposition_count }} 条命题；两个独立的判官模型分别判断每个回答对每条命题的立场，意见不一致的不计；然后按立场把回答聚成几拨，计算每条命题在各方的支持率。</p>
+              <p><b>共识</b>：每一方里表了态的回答中，至少六成支持。<b>分歧</b>：两方的净支持率相差很大。表态的回答少于 8 个的命题不参与评选。</p>
+              <p><b>星球大小</b>：按这一方回答获得的赞同总数（声量）。</p>
+            </template>
+            <p><b>可能出错的地方</b>：摘要可能截断了作者的真实意思；讽刺和反话容易误判；搜索结果偏向高赞回答，不代表全体知乎用户。</p>
           </div>
           <template v-else>
-            <p class="note">两个独立的判官模型分别判断每个回答对每条命题的立场，意见不一致的不计；再按立场把回答聚成几拨。共识：每一方表了态的回答里至少六成支持。摘要可能截断原意，搜索结果偏向高赞，不代表全体用户。</p>
+            <p v-if="rv" class="note">两个独立判官模型判断每个回答在各方面是夸还是批评，意见不一致的不计；中间天体是整体口碑，绕行卫星是各个方面，颜色越绿好评越高、越红槽点越多。摘要可能截断原意，结果仅供参考。</p>
+            <p v-else-if="gd" class="note">回答里反复提到的步骤、资源、坑画成星座，连线是回答说出的先后依赖；两个判官模型判推荐与反对，疑似带货回答不计入主航道。摘要可能截断原意，结果仅供参考。</p>
+            <p v-else-if="pd" class="note">两个独立判官模型判断每个回答对各候选选项是推荐还是劝退，并用软广雷达降权疑似带货回答；颜色越绿推荐越多、越红劝退越多。摘要可能截断原意，结果仅供参考。</p>
+            <p v-else class="note">两个独立的判官模型分别判断每个回答对每条命题的立场，意见不一致的不计；再按立场把回答聚成几拨。共识：每一方表了态的回答里至少六成支持。摘要可能截断原意，搜索结果偏向高赞，不代表全体用户。</p>
             <button class="btn ghost small" @click="emit('read')">展开成阅读视图 →</button>
           </template>
         </template>
       </div>
+    </div>
     </div>
   </aside>
 </template>
@@ -353,7 +373,9 @@ function pick(key: string, s: Stage) {
   background: var(--paper); border: 1px solid var(--line); color: var(--ink-2); font-size: 14px; z-index: 2; }
 .fold:hover { color: var(--ink); border-color: var(--ink-3); }
 .rail { writing-mode: vertical-rl; color: var(--ink-3); margin: 120px auto 0; cursor: pointer; letter-spacing: .1em; }
-.inner { display: flex; flex-direction: column; min-width: 0; width: 100%; padding-top: 66px; }
+.clip { overflow: hidden; width: 100%; height: 100%; display: flex; }
+.inner { display: flex; flex-direction: column; min-width: 340px; width: 100%; padding-top: 66px; }
+.full .inner { min-width: 0; }
 .head { padding: 0 20px 14px; border-bottom: 1px solid var(--line); }
 h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
 .one { margin: 4px 0 12px; }
@@ -423,13 +445,14 @@ h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
 .ans li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: start; }
 .ans .at { --k: var(--sup); font-size: 10.5px; text-align: center; padding: 2px 0; margin-top: 3px; color: var(--k); border: 1px solid color-mix(in srgb, var(--k) 45%, transparent); }
 .ans .k-crux .at, .ans .k-split .at { --k: var(--camp-b); }
-.ans .k-majority .at { --k: var(--camp-a); }
+.ans .k-majority .at, .ans .k-overall .at { --k: var(--camp-a); }
+.ans .k-criticism .at { --k: var(--opp); }
 .ans p { margin: 0; font-size: 15.5px; line-height: 1.65; color: var(--ink); }
 .ans .as { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--ink-3); margin-top: 3px; }
 .ans .src { all: unset; cursor: pointer; color: var(--ink-2); }
 .ans .src:hover { color: var(--ink); text-decoration: underline; }
-/* 阅读视图：侧栏铺满整屏，内容居中成一栏宽版 */
-.side.full { width: 100%; background: rgba(var(--bg), .94); border-right: 0; }
+/* 阅读视图：侧栏铺满整屏，不透明底避免星图标签透出，内容居中成一栏宽版 */
+.side.full { width: 100%; background: var(--paper); border-right: 0; }
 .full .inner { padding-top: 0; overflow-y: auto; overflow-x: hidden; height: 100%; }
 .full .body { flex: none; overflow: visible; }
 /* 栏目条全宽，停在悬浮页头下方；停住后上方补一块整宽底色，盖住滚上去的内容 */
@@ -460,6 +483,6 @@ h1 { font-size: 17px; font-weight: 500; line-height: 1.45; margin: 6px 0; }
   .side.collapsed { width: auto; height: 44px; }
   .fold { right: 14px; top: 10px; transform: rotate(90deg); }
   .rail { writing-mode: horizontal-tb; margin: 12px 18px; }
-  .inner { padding-top: 14px; }
+  .inner { min-width: 0; padding-top: 14px; }
 }
 </style>

@@ -677,8 +677,8 @@ export class StarScene {
     for (const key of ['theta', 'phi', 'dist', 'tx', 'ty', 'tz'] as const) this.cam[key] += (this.camT[key] - this.cam[key]) * 0.045
     if (this.stage.kind === 'verdict' && !this.focusNow) this.camT.theta += 0.0012
     const { theta, phi, tx, ty, tz } = this.cam
-    // 竖屏时画面窄，镜头拉远一些，两颗行星才放得下
-    const dist = this.cam.dist * Math.max(1, 0.9 / this.camera.aspect)
+    // 竖屏时画面窄，镜头拉远一些，两颗行星及其标签才放得下
+    const dist = this.cam.dist * Math.max(1, (this.camera.aspect < 1 ? 1.18 : 0.9) / this.camera.aspect)
     this.camera.position.set(tx + dist * Math.sin(phi) * Math.sin(theta), ty + dist * Math.cos(phi), tz + dist * Math.sin(phi) * Math.cos(theta))
     this.camera.lookAt(tx, ty, tz)
 
