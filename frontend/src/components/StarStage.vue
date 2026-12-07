@@ -312,8 +312,10 @@ function frame() {
       const r = isReview.value ? aspectOf(c.id)?.rate : undefined
       const gn = gd.value ? nodeOf(c.id) : undefined
       const po = pd.value ? optionOf(c.id) : undefined
-      const sub = gn ? '' : po ? (po.stale ? '可能过时' : '') : isReview.value ? `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`
-      return { x: p.x, y: p.y, text: c.label, sub, color: colorOf(i) }
+      const isNarrow = narrow()
+      const sub = gn ? '' : po ? (po.stale ? '可能过时' : '') : isReview.value ? (isNarrow ? `${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}`) : (isNarrow ? `${c.size} 答 · ${campVotes(c.id)} 赞` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`)
+      const x = isNarrow && W.value > 180 ? Math.max(76, Math.min(W.value - 76, p.x)) : p.x
+      return { x, y: p.y, text: c.label, sub, color: colorOf(i) }
     })
     : []
   // 演示时标签不压左上角的标题区（星座节点多，最容易压上去）
