@@ -12,7 +12,7 @@ import QuickWidget from '../components/QuickWidget.vue'
 import ZhidaCompare from '../components/ZhidaCompare.vue'
 import { LENS } from '../lib/lens'
 import { skyWarp } from '../lib/sky'
-import { go } from '../router'
+import { go, replacePath } from '../router'
 
 const props = defineProps<{ id: string | null; q: string | null }>()
 
@@ -70,7 +70,7 @@ function onEvent(type: string, d: any) {
   if (type === 'meta') {
     st.qid = d.id; st.cached = d.cached
     // 地址换成 /q/{id}：可分享，刷新后从库里读；不触发换页
-    history.replaceState(null, '', `/q/${d.id}`)
+    replacePath(`/q/${d.id}`)
   } else if (type === 'route') st.route = d
   else if (type === 'sources') { st.sources = d.items; st.phase = 'write' }
   else if (type === 'delta') st.body += d.text

@@ -8,6 +8,7 @@ import AnalyzingView from '../components/AnalyzingView.vue'
 import ResultView from '../components/ResultView.vue'
 import { BRAND } from '../brand'
 import { applyEvent, emptyLive } from '../lib/live'
+import { href, query } from '../router'
 
 const props = defineProps<{ id: string }>()
 
@@ -19,7 +20,7 @@ const connected = ref(true)
 const sawLive = ref(false)
 const live = reactive(emptyLive())
 let close: (() => void) | null = null
-const replaying = new URLSearchParams(location.search).has('replay')
+const replaying = query().has('replay')
 
 // 重放节奏（毫秒）：按事件类型给停顿，整段约 30 秒
 const PACE: Record<string, number> = { stage: 500, search: 700, answer: 90, claims: 60, propositions: 1800, stance: 45, camps: 1400 }
@@ -89,7 +90,7 @@ onBeforeUnmount(() => close?.())
     <div v-if="notFound" class="nf">
       <h1>没找到这个议题</h1>
       <p class="muted">{{ notFound }}</p>
-      <a class="btn" href="/">回首页</a>
+      <a class="btn" :href="href('/')">回首页</a>
     </div>
     <p v-else-if="!topic" class="loading label">loading…</p>
     <ResultView v-else-if="isFull(topic)" :topic="topic" :arrive="sawLive" />

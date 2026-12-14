@@ -232,3 +232,8 @@
   - 抽屉与浮层：`SideDrawer` 下移到顶栏下方（`top: 60px`，移动端改底部抽屉），与 `AskDrawer` 统一；打开抽屉/浮层时屏蔽星图键盘快捷键；0 分歧/单阵营议题隐藏「你站哪边」；测验支持 1/2/3 与退格键、回显已选项、分享卡长阵营名自动缩字不溢出。
   - 口碑透镜与文案：补齐答案卡 `overall / praise / criticism` 标签并把「差评」改为红色；`更多 → method` 按透镜显示对应方法说明；清理残留的「还在接入中」「还在造」文案；`/about` 标题加 `text-wrap: balance` 并压缩移动端首屏留白。
 - 零停机部署：SQLite 增加 `busy_timeout=10000`，发版期间用 `.deploying` 标记避免新容器误把在跑分析标为失败，`/healthz` 返回 `active` 任务数，`main.ts` 监听 `vite:preloadError` 平滑刷新；`deploy/deploy.sh` 升级为 `18082` 绿实例 + `iptables` 按 `agent-tunnel` UID 原子切流的蓝绿零停机发布。
+
+## 2026-12-14：决赛材料与离线演示版
+
+- 决赛讲解页放到 `/pitch`（`frontend/public/pitch/index.html`），后端静态托管支持目录首页。
+- 离线演示版：`npm run build:offline` 把整个前端打成一个 HTML（vite-plugin-singlefile，约 2.7 MB）。`src/boot.ts` 在入口最先同步装好 `src/offline.ts` 的 fetch / EventSource 拦截，/api 请求用 `offline/data.json` 快照应答（`node offline/fetch-data.mjs` 从线上拉取，不进仓库）；路由在 offline 模式下改用 `#/t/{id}` 哈希地址，file:// 双击可用。你站哪边按 `pipeline/quiz.py` 的打分在前端重算；快答把存好的回答切小段按节奏吐出，观感同现场生成；`?replay` 可重放分析动画。中文字体改用系统字体，不内嵌 Noto Sans SC。线上构建里这段代码与快照都会被摇树去掉（已核对产物不含）。

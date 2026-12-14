@@ -8,6 +8,7 @@
 //   归纳命题：光点汇向十几个命题锚点，新写出的命题在锚点旁显示
 //   判立场：星与锚点之间连线，飞船在锚点之间穿梭
 //   划分阵营：星被引力拉成左右两团，飞船退到远处；收到 partial 后切到结果页的星图幻灯片
+import { href } from '../router'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Live, LiveAnswer, StageState } from '../lib/live'
 import type { Phase, Voyage } from '../lib/voyage'
@@ -189,7 +190,7 @@ const KANSHAN: Record<string, string> = {
       <div class="label">signal lost</div>
       <p>{{ failed.message }}</p>
       <p class="muted small">可以换个问法再试，或者先看看已经画好的议题。</p>
-      <a class="btn ghost" href="/">回首页</a>
+      <a class="btn ghost" :href="href('/')">回首页</a>
     </div>
 
     <template v-else>

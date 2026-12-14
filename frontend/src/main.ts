@@ -1,3 +1,4 @@
+import './boot'   // 必须在第一行：离线演示版的接口拦截
 import { createApp } from 'vue'
 import './style.css'
 // 标题字体 Mona Sans 的拉丁分片随首屏同步加载并预取（其余字体仍在 fonts.ts 里异步加载）
@@ -18,4 +19,6 @@ window.scrollTo(0, 0)
 window.addEventListener('vite:preloadError', () => { location.reload() })
 
 createApp(App).directive('reveal', reveal).mount('#app')
-import('./fonts')
+// 离线演示版的中文字体用系统雅黑 / 苹方，不内嵌几十 MB 的 Noto Sans SC
+if (import.meta.env.MODE === 'offline') import('@fontsource-variable/jetbrains-mono')
+else import('./fonts')
