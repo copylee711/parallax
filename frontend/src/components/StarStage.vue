@@ -119,7 +119,7 @@ function say(text: string, hold = 0) {
 function runBeat() {
   clearTimeout(beatTimer)
   const s = slide.value
-  if (!s || mode.value !== 'deck') return
+  if (!s || mode.value !== 'deck' || (!scene && !failed3d.value)) return
   const b = s.beats[beat.value]
   scene?.focus(b.focus ?? null)
   if (b.say) { say(b.say); buddy.value?.mood(b.focus ? 'point' : idx.value === 0 && beat.value === 0 ? 'wave' : 'idle') }
@@ -251,6 +251,7 @@ function togglePlay() {
 const seenCamp = new Set<number>()
 let seenStar = false
 function explore() {
+  pendingStage = null
   campHint.value = null
   clearTimeout(beatTimer)
   playing.value = false
@@ -268,7 +269,9 @@ function leaveExplore() {
   scene?.setExplore(false)
   syncInset()
 }
+let pendingStage: Stage | null = null
 function setLens(s: Stage | null, key: string) {
+  pendingStage = s
   lens.value = key
   scene?.setStage(s ?? { kind: 'explore' }, false)
 }
@@ -477,7 +480,16 @@ onMounted(async () => {
     failed3d.value = true
   }
   frame()
-  if (props.reading) { explore() } else goTo(0, false)
+  // 场景模块可能晚于导航加载。只同步镜头，不重置用户已选的章节和拍数。
+  if (mode.value === 'explore') {
+    scene?.setStage(pendingStage ?? { kind: 'explore' })
+    scene?.setExplore(true)
+  } else if (props.reading) {
+    explore()
+  } else {
+    scene?.setStage(slides.value[idx.value].stage)
+    runBeat()
+  }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
