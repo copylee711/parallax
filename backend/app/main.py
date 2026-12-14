@@ -629,6 +629,9 @@ if (DIST / "index.html").is_file():
         f = (DIST / path).resolve()
         if path and f.is_file() and DIST.resolve() in f.parents:
             return FileResponse(f)
+        # 独立静态页（如 /pitch 决赛讲解页）：目录下有 index.html 就返回它
+        if path and f.is_dir() and DIST.resolve() in f.parents and (f / "index.html").is_file():
+            return FileResponse(f / "index.html", headers={"Cache-Control": "no-cache"})
         return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})
 else:
     @app.get("/", response_class=HTMLResponse)

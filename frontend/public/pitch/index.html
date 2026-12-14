@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallax · 决赛路演</title>
+<style>
+:root{
+  --bg:#05070d; --fg:#e8ecf4; --dim:rgba(232,236,244,.58); --faint:rgba(232,236,244,.42);
+  --line:rgba(232,236,244,.12); --sup:#58e39a; --opp:#ff6a55; --cyan:#5fd4e8; --gold:#e8c26a;
+  --mono: "JetBrains Mono","Cascadia Mono",Consolas,"SFMono-Regular",monospace;
+  --sans: "Mona Sans","Inter","PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--fg);font-family:var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+canvas#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.deck{position:fixed;inset:0;z-index:1}
+.slide{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:7vh 8vw;opacity:0;pointer-events:none;transition:opacity .6s ease}
+.slide.on{opacity:1;pointer-events:auto}
+.slide.on .rise{animation:rise .8s cubic-bezier(.2,.7,.2,1) both}
+.slide.on .rise.d1{animation-delay:.12s}.slide.on .rise.d2{animation-delay:.24s}.slide.on .rise.d3{animation-delay:.36s}.slide.on .rise.d4{animation-delay:.48s}.slide.on .rise.d5{animation-delay:.6s}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.tag{font-family:var(--mono);font-size:clamp(12px,1.05vw,16px);letter-spacing:.18em;color:var(--faint);text-transform:lowercase;margin-bottom:3.2vh}
+.tag b{color:var(--cyan);font-weight:500;margin-right:.8em}
+h1{font-weight:300;font-size:clamp(64px,10.5vw,190px);letter-spacing:-.02em;line-height:.95}
+h2{font-weight:500;font-size:clamp(34px,4.1vw,72px);line-height:1.18;letter-spacing:.01em}
+h2 .soft{color:var(--dim);font-weight:300}
+p.lead{font-size:clamp(18px,1.7vw,30px);color:var(--dim);line-height:1.7;margin-top:2.6vh;max-width:46em}
+.sup{color:var(--sup)}.opp{color:var(--opp)}.cy{color:var(--cyan)}.gold{color:var(--gold)}
+.foot{position:fixed;left:8vw;right:8vw;bottom:3.4vh;display:flex;justify-content:space-between;font-family:var(--mono);font-size:13px;color:var(--faint);z-index:2;letter-spacing:.08em}
+.foot .dots{display:flex;gap:8px;align-items:center}
+.foot .dots i{width:6px;height:6px;border-radius:50%;background:var(--faint);transition:all .3s}
+.foot .dots i.on{background:var(--fg);box-shadow:0 0 10px rgba(255,255,255,.7);width:18px;border-radius:3px}
+
+/* 封面 */
+.cover .sub{font-size:clamp(22px,2.3vw,40px);font-weight:300;margin-top:3.4vh;color:var(--fg)}
+.cover .sub em{font-style:normal;color:var(--cyan)}
+.cover .meta{margin-top:7vh;font-family:var(--mono);font-size:clamp(13px,1.1vw,18px);color:var(--dim);letter-spacing:.1em;line-height:2}
+.cover .poem{position:absolute;right:8vw;top:12vh;writing-mode:vertical-rl;font-size:clamp(18px,1.6vw,28px);letter-spacing:.5em;color:var(--faint);font-weight:300}
+
+/* 痛点 */
+.pain{display:grid;grid-template-columns:1.25fr .85fr;gap:5vw;align-items:center}
+.feed{position:relative;height:60vh;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.feed .col{display:flex;flex-direction:column;gap:14px;animation:scroll 26s linear infinite}
+@keyframes scroll{to{transform:translateY(-50%)}}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:rgba(255,255,255,.025)}
+.card .who{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--faint);font-family:var(--mono)}
+.card .who i{width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.12)}
+.card .bar{height:9px;border-radius:5px;background:rgba(255,255,255,.1);margin-top:10px}
+.card .bar.s{width:72%}.card .bar.m{width:88%}.card .bar.l{width:58%}
+.card .vote{margin-top:10px;font-family:var(--mono);font-size:12px;color:var(--faint)}
+.vs{display:flex;flex-direction:column;gap:3.4vh}
+.vs .row{border-left:2px solid var(--line);padding:.4vh 0 .4vh 1.6vw}
+.vs .k{font-family:var(--mono);font-size:clamp(12px,1vw,15px);letter-spacing:.14em;color:var(--faint);margin-bottom:1vh}
+.vs .v{font-size:clamp(20px,1.9vw,32px);line-height:1.5}
+.vs .row.lost{border-left-color:var(--opp)}
+.vs .row.lost .v span{display:inline-block;margin-right:.8em;text-decoration:line-through;text-decoration-color:rgba(255,106,85,.7);text-decoration-thickness:2px;color:var(--dim)}
+
+/* 做法 */
+.how{display:grid;grid-template-columns:1fr 1.05fr;gap:4vw;align-items:center}
+.how svg{width:100%;height:auto;max-height:64vh}
+.legend{display:flex;flex-direction:column;gap:2.3vh}
+.legend .it{display:grid;grid-template-columns:clamp(84px,7.8vw,140px) 1fr;gap:1.2em;align-items:baseline}
+.legend .n{font-size:clamp(20px,1.85vw,32px);font-weight:600;white-space:nowrap}
+.legend .d{font-size:clamp(16px,1.35vw,24px);color:var(--dim);line-height:1.55}
+.go{margin-top:5vh;display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:.6em;padding:.85em 1.5em;border-radius:999px;border:1px solid rgba(255,255,255,.35);color:var(--fg);text-decoration:none;font-size:clamp(16px,1.3vw,22px);transition:all .25s;background:rgba(255,255,255,.04)}
+.btn:hover{background:rgba(255,255,255,.1);box-shadow:0 0 24px rgba(95,212,232,.25)}
+.btn.main{border-color:var(--cyan);color:#041014;background:var(--cyan);font-weight:600}
+.btn.main:hover{box-shadow:0 0 36px rgba(95,212,232,.55)}
+.hint{font-family:var(--mono);font-size:13px;color:var(--faint);letter-spacing:.06em}
+
+/* 数字 */
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:4.2vh 4vw;margin-top:5vh}
+.num .v{font-size:clamp(44px,5vw,92px);font-weight:300;letter-spacing:-.02em;line-height:1}
+.num .v small{font-size:.38em;margin-left:.15em;color:var(--dim);font-weight:400}
+.num .k{margin-top:1.3vh;font-size:clamp(15px,1.25vw,22px);color:var(--dim);line-height:1.5}
+.num .k em{font-style:normal;font-family:var(--mono);font-size:.86em;color:var(--faint);display:block;margin-top:.3em}
+
+/* 价值 */
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:3vw;margin-top:5.5vh}
+.col3{border-top:1px solid var(--line);padding-top:2.6vh}
+.col3 .who{font-family:var(--mono);font-size:clamp(12px,1vw,16px);letter-spacing:.16em;color:var(--cyan)}
+.col3 .t{font-size:clamp(22px,2.1vw,36px);font-weight:500;margin:1.6vh 0 1.4vh;line-height:1.35}
+.col3 .d{font-size:clamp(15px,1.25vw,22px);color:var(--dim);line-height:1.7}
+.loop{margin-top:6vh;font-size:clamp(18px,1.6vw,28px);line-height:1.6;padding:2vh 1.8vw;border:1px solid rgba(88,227,154,.35);border-radius:12px;background:rgba(88,227,154,.05);max-width:fit-content}
+
+/* 结尾 */
+.end{display:grid;grid-template-columns:1fr auto;gap:6vw;align-items:center}
+.end .poem2{font-size:clamp(30px,3.4vw,60px);font-weight:300;line-height:1.6;letter-spacing:.06em}
+.end .poem2 .b{color:var(--fg)}.end .poem2 .a{color:var(--dim)}
+.end .final{margin-top:5vh;font-size:clamp(20px,2vw,34px);line-height:1.6}
+.qr{background:#fff;padding:18px;border-radius:14px;width:clamp(180px,17vw,300px)}
+.qr svg{display:block;width:100%;height:auto}
+.url{margin-top:16px;text-align:center;font-family:var(--mono);font-size:clamp(14px,1.2vw,20px);letter-spacing:.04em}
+.thanks{font-family:var(--mono);color:var(--faint);letter-spacing:.3em;margin-top:6vh;font-size:clamp(13px,1.1vw,18px)}
+
+@media screen and (max-aspect-ratio: 4/3){ .pain,.how,.end{grid-template-columns:1fr} .feed{display:none} .nums,.cols{grid-template-columns:1fr 1fr} }
+@page{size:1600px 900px;margin:0}
+@media print{
+  html,body{overflow:visible;height:auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  canvas#sky,.foot{display:none}
+  .deck{position:static}
+  .slide{position:relative;opacity:1;break-after:page;width:1600px;height:900px;overflow:hidden;background:var(--bg)}
+  .slide .rise{animation:none!important}
+  .feed .col{animation:none}
+}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="deck" id="deck">
+
+  <!-- 1 封面 -->
+  <section class="slide cover">
+    <div class="tag rise"><b>00</b>zhihu hackathon s3 · ai × 知识与探索</div>
+    <h1 class="rise d1">Parallax</h1>
+    <div class="sub rise d2">把知乎上的一场争论，<em>画成一张星图</em>。</div>
+    <div class="meta rise d3">视差 —— 站的位置不同，看到的星就不同<br>华南理工大学 · Parallax 团队</div>
+    <div class="poem rise d4">横看成岭侧成峰</div>
+  </section>
+
+  <!-- 2 痛点 -->
+  <section class="slide">
+    <div class="pain">
+      <div>
+        <div class="tag rise"><b>01</b>problem</div>
+        <h2 class="rise d1"><span style="white-space:nowrap">一个问题，八十个回答。</span><br><span class="soft">读完，更糊涂了。</span></h2>
+        <div class="vs" style="margin-top:6vh">
+          <div class="row rise d2"><div class="k">今天的 AI 总结</div><div class="v">把一百个回答，压成一段话、一个答案。</div></div>
+          <div class="row lost rise d3"><div class="k">被压掉的，恰恰是知乎最值钱的部分</div><div class="v"><span>谁在吵</span><span>吵的是什么</span><span>当年谁说对了</span></div></div>
+        </div>
+      </div>
+      <div class="feed rise d2" aria-hidden="true"><div class="col" id="feed"></div></div>
+    </div>
+  </section>
+
+  <!-- 3 做法 + 进入演示 -->
+  <section class="slide">
+    <div class="how">
+      <svg viewBox="0 0 520 420" class="rise d2" aria-label="星图示意">
+        <defs>
+          <radialGradient id="gS"><stop offset="0" stop-color="#58e39a" stop-opacity=".45"/><stop offset="1" stop-color="#58e39a" stop-opacity="0"/></radialGradient>
+          <radialGradient id="gO"><stop offset="0" stop-color="#ff6a55" stop-opacity=".4"/><stop offset="1" stop-color="#ff6a55" stop-opacity="0"/></radialGradient>
+        </defs>
+        <circle cx="150" cy="200" r="120" fill="url(#gS)"/>
+        <circle cx="380" cy="215" r="95" fill="url(#gO)"/>
+        <g id="starsS"></g><g id="starsO"></g>
+        <!-- 光桥 -->
+        <path d="M168 150 Q 270 70 362 168" fill="none" stroke="#5fd4e8" stroke-width="2" stroke-dasharray="4 6" opacity=".9"><animate attributeName="stroke-dashoffset" from="0" to="-40" dur="2s" repeatCount="indefinite"/></path>
+        <text x="265" y="88" fill="#5fd4e8" font-size="15" text-anchor="middle" font-family="Consolas,monospace">common-ground</text>
+        <!-- 断层 -->
+        <path d="M268 250 L 258 285 L 274 310 L 262 345 L 276 380" fill="none" stroke="#e8c26a" stroke-width="2.2" opacity=".85"/>
+        <text x="300" y="372" fill="#e8c26a" font-size="15" font-family="Consolas,monospace">fault-line</text>
+        <text x="150" y="350" fill="#58e39a" font-size="15" text-anchor="middle" font-family="Consolas,monospace" opacity=".85">阵营 A</text>
+        <text x="385" y="345" fill="#ff6a55" font-size="15" text-anchor="middle" font-family="Consolas,monospace" opacity=".85">阵营 B</text>
+      </svg>
+      <div>
+        <div class="tag rise"><b>02</b>how · 不替你下结论，把整座山摊开</div>
+        <div class="legend">
+          <div class="it rise d1"><div class="n">星</div><div class="d">每个知乎回答是一颗星，点一下回到原回答</div></div>
+          <div class="it rise d2"><div class="n">行星</div><div class="d">同一种看法的回答，聚成一个阵营</div></div>
+          <div class="it rise d3"><div class="n cy">光桥</div><div class="d">立场对立的人，也都认的说法</div></div>
+          <div class="it rise d4"><div class="n gold">断层</div><div class="d">真正的分歧，以及它是<b>事实 / 价值 / 定义 / 预测</b>之争</div></div>
+          <div class="it rise d5"><div class="n sup">星光到站</div><div class="d">几年前的高赞判断，今天应验了没有</div></div>
+        </div>
+        <div class="go rise d5">
+          <a class="btn main" id="demoLink" href="https://parallax.copylee.cn/t/t_6561db4591" target="_blank" rel="noopener">进入线上演示 →</a>
+          <a class="btn" id="offlineLink" href="demo.mp4" target="_blank">离线录屏</a>
+          <span class="hint">按 D 直接打开</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 完成度 -->
+  <section class="slide">
+    <div class="tag rise"><b>03</b>it runs · parallax.copylee.cn 已上线</div>
+    <h2 class="rise d1">不是原型，是每天都在跑的产品。</h2>
+    <div class="nums">
+      <div class="num rise d1"><div class="v">250<small>+</small></div><div class="k">真实议题完成深研<em>每题读 70–80 个回答、归纳 18 条命题</em></div></div>
+      <div class="num rise d2"><div class="v">18.6<small>万</small></div><div class="k">条立场判定<em>两个独立判官合议，不一致再复核</em></div></div>
+      <div class="num rise d3"><div class="v">3.4<small>秒</small></div><div class="k">快答首字<em>完整回答约 10 秒，流式输出</em></div></div>
+      <div class="num rise d2"><div class="v">70<small>%</small></div><div class="k">快答段落带出处<em>13 种组件，图里的数字逐字校验来源</em></div></div>
+      <div class="num rise d3"><div class="v">84<small>%</small></div><div class="k">问题分类路由准确率<em>线上 80 题；争鸣 / 口碑 / 攻略 / 推荐 四种透镜</em></div></div>
+      <div class="num rise d4"><div class="v">0.82</div><div class="k">自训立场小模型 macro F1<em>留出争论题评测，基线 0.785</em></div></div>
+    </div>
+  </section>
+
+  <!-- 5 价值 -->
+  <section class="slide">
+    <div class="tag rise"><b>04</b>value · 对知乎生态</div>
+    <h2 class="rise d1">让讨论被看清，<span class="soft">也让好回答被看见。</span></h2>
+    <div class="cols">
+      <div class="col3 rise d2"><div class="who">读者</div><div class="t">几分钟看清<br>一场争论的全貌</div><div class="d">先看共识和分歧，再挑感兴趣的那一面深读。「你站哪边」还会把另一面最好的两条回答推给你。</div></div>
+      <div class="col3 rise d3"><div class="who">答主</div><div class="t">动笔之前<br>知道哪一面没人讲透</div><div class="d">少一条重复回答，多一个新视角。少数派的好回答，也能作为一颗星被看见。</div></div>
+      <div class="col3 rise d4"><div class="who">平台</div><div class="t">争议题不只剩情绪<br>十几年的判断可以对账</div><div class="d">把沉淀多年的高赞判断拿出来做时间检验，让知乎的长内容持续产生新价值。</div></div>
+    </div>
+    <div class="loop rise d5">每颗星都链回原回答 —— <span class="sup">流量回到答主手里，而不是被 AI 截走。</span></div>
+  </section>
+
+  <!-- 6 结尾 -->
+  <section class="slide">
+    <div class="end">
+      <div>
+        <div class="poem2 rise"><span class="b">横看成岭侧成峰，</span><br><span class="a">远近高低各不同。</span></div>
+        <div class="final rise d2">Parallax 不替你判断谁对，<br>它让你看见<span class="cy">整座山</span>。</div>
+        <div class="thanks rise d3">thank you · 欢迎现场扫码体验</div>
+      </div>
+      <div class="rise d2">
+        <div class="qr"><svg viewBox="0 0 31 31" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#05070d" d="M1,1H2V2H1zM2,1H3V2H2zM3,1H4V2H3zM4,1H5V2H4zM5,1H6V2H5zM6,1H7V2H6zM7,1H8V2H7zM9,1H10V2H9zM11,1H12V2H11zM13,1H14V2H13zM16,1H17V2H16zM17,1H18V2H17zM19,1H20V2H19zM20,1H21V2H20zM21,1H22V2H21zM23,1H24V2H23zM24,1H25V2H24zM25,1H26V2H25zM26,1H27V2H26zM27,1H28V2H27zM28,1H29V2H28zM29,1H30V2H29zM1,2H2V3H1zM7,2H8V3H7zM9,2H10V3H9zM10,2H11V3H10zM11,2H12V3H11zM15,2H16V3H15zM16,2H17V3H16zM18,2H19V3H18zM19,2H20V3H19zM21,2H22V3H21zM23,2H24V3H23zM29,2H30V3H29zM1,3H2V4H1zM3,3H4V4H3zM4,3H5V4H4zM5,3H6V4H5zM7,3H8V4H7zM11,3H12V4H11zM14,3H15V4H14zM15,3H16V4H15zM16,3H17V4H16zM19,3H20V4H19zM20,3H21V4H20zM21,3H22V4H21zM23,3H24V4H23zM25,3H26V4H25zM26,3H27V4H26zM27,3H28V4H27zM29,3H30V4H29zM1,4H2V5H1zM3,4H4V5H3zM4,4H5V5H4zM5,4H6V5H5zM7,4H8V5H7zM9,4H10V5H9zM10,4H11V5H10zM11,4H12V5H11zM12,4H13V5H12zM17,4H18V5H17zM18,4H19V5H18zM20,4H21V5H20zM23,4H24V5H23zM25,4H26V5H25zM26,4H27V5H26zM27,4H28V5H27zM29,4H30V5H29zM1,5H2V6H1zM3,5H4V6H3zM4,5H5V6H4zM5,5H6V6H5zM7,5H8V6H7zM11,5H12V6H11zM13,5H14V6H13zM14,5H15V6H14zM18,5H19V6H18zM20,5H21V6H20zM23,5H24V6H23zM25,5H26V6H25zM26,5H27V6H26zM27,5H28V6H27zM29,5H30V6H29zM1,6H2V7H1zM7,6H8V7H7zM11,6H12V7H11zM12,6H13V7H12zM13,6H14V7H13zM15,6H16V7H15zM19,6H20V7H19zM20,6H21V7H20zM21,6H22V7H21zM23,6H24V7H23zM29,6H30V7H29zM1,7H2V8H1zM2,7H3V8H2zM3,7H4V8H3zM4,7H5V8H4zM5,7H6V8H5zM6,7H7V8H6zM7,7H8V8H7zM9,7H10V8H9zM11,7H12V8H11zM13,7H14V8H13zM15,7H16V8H15zM17,7H18V8H17zM19,7H20V8H19zM21,7H22V8H21zM23,7H24V8H23zM24,7H25V8H24zM25,7H26V8H25zM26,7H27V8H26zM27,7H28V8H27zM28,7H29V8H28zM29,7H30V8H29zM9,8H10V9H9zM10,8H11V9H10zM14,8H15V9H14zM15,8H16V9H15zM18,8H19V9H18zM19,8H20V9H19zM21,8H22V9H21zM1,9H2V10H1zM3,9H4V10H3zM4,9H5V10H4zM6,9H7V10H6zM7,9H8V10H7zM8,9H9V10H8zM10,9H11V10H10zM11,9H12V10H11zM12,9H13V10H12zM14,9H15V10H14zM15,9H16V10H15zM17,9H18V10H17zM18,9H19V10H18zM21,9H22V10H21zM23,9H24V10H23zM26,9H27V10H26zM28,9H29V10H28zM29,9H30V10H29zM1,10H2V11H1zM2,10H3V11H2zM3,10H4V11H3zM5,10H6V11H5zM6,10H7V11H6zM8,10H9V11H8zM9,10H10V11H9zM10,10H11V11H10zM12,10H13V11H12zM16,10H17V11H16zM17,10H18V11H17zM18,10H19V11H18zM19,10H20V11H19zM20,10H21V11H20zM21,10H22V11H21zM22,10H23V11H22zM23,10H24V11H23zM24,10H25V11H24zM25,10H26V11H25zM29,10H30V11H29zM4,11H5V12H4zM5,11H6V12H5zM7,11H8V12H7zM9,11H10V12H9zM10,11H11V12H10zM12,11H13V12H12zM15,11H16V12H15zM16,11H17V12H16zM19,11H20V12H19zM21,11H22V12H21zM22,11H23V12H22zM23,11H24V12H23zM27,11H28V12H27zM28,11H29V12H28zM2,12H3V13H2zM3,12H4V13H3zM5,12H6V13H5zM6,12H7V13H6zM8,12H9V13H8zM10,12H11V13H10zM12,12H13V13H12zM14,12H15V13H14zM15,12H16V13H15zM16,12H17V13H16zM20,12H21V13H20zM23,12H24V13H23zM29,12H30V13H29zM3,13H4V14H3zM4,13H5V14H4zM5,13H6V14H5zM7,13H8V14H7zM9,13H10V14H9zM12,13H13V14H12zM13,13H14V14H13zM17,13H18V14H17zM18,13H19V14H18zM21,13H22V14H21zM26,13H27V14H26zM27,13H28V14H27zM1,14H2V15H1zM4,14H5V15H4zM6,14H7V15H6zM8,14H9V15H8zM10,14H11V15H10zM13,14H14V15H13zM14,14H15V15H14zM18,14H19V15H18zM20,14H21V15H20zM23,14H24V15H23zM27,14H28V15H27zM28,14H29V15H28zM29,14H30V15H29zM2,15H3V16H2zM4,15H5V16H4zM5,15H6V16H5zM7,15H8V16H7zM10,15H11V16H10zM11,15H12V16H11zM13,15H14V16H13zM15,15H16V16H15zM18,15H19V16H18zM20,15H21V16H20zM21,15H22V16H21zM22,15H23V16H22zM25,15H26V16H25zM27,15H28V16H27zM28,15H29V16H28zM29,15H30V16H29zM3,16H4V17H3zM5,16H6V17H5zM6,16H7V17H6zM8,16H9V17H8zM14,16H15V17H14zM16,16H17V17H16zM20,16H21V17H20zM21,16H22V17H21zM22,16H23V17H22zM25,16H26V17H25zM28,16H29V17H28zM3,17H4V18H3zM5,17H6V18H5zM7,17H8V18H7zM8,17H9V18H8zM10,17H11V18H10zM12,17H13V18H12zM13,17H14V18H13zM19,17H20V18H19zM20,17H21V18H20zM21,17H22V18H21zM22,17H23V18H22zM25,17H26V18H25zM26,17H27V18H26zM28,17H29V18H28zM5,18H6V19H5zM10,18H11V19H10zM11,18H12V19H11zM12,18H13V19H12zM14,18H15V19H14zM18,18H19V19H18zM21,18H22V19H21zM24,18H25V19H24zM26,18H27V19H26zM27,18H28V19H27zM28,18H29V19H28zM1,19H2V20H1zM3,19H4V20H3zM4,19H5V20H4zM5,19H6V20H5zM6,19H7V20H6zM7,19H8V20H7zM9,19H10V20H9zM10,19H11V20H10zM11,19H12V20H11zM12,19H13V20H12zM13,19H14V20H13zM18,19H19V20H18zM21,19H22V20H21zM22,19H23V20H22zM24,19H25V20H24zM25,19H26V20H25zM27,19H28V20H27zM4,20H5V21H4zM6,20H7V21H6zM8,20H9V21H8zM10,20H11V21H10zM11,20H12V21H11zM13,20H14V21H13zM16,20H17V21H16zM17,20H18V21H17zM18,20H19V21H18zM20,20H21V21H20zM21,20H22V21H21zM22,20H23V21H22zM24,20H25V21H24zM27,20H28V21H27zM2,21H3V22H2zM6,21H7V22H6zM7,21H8V22H7zM8,21H9V22H8zM9,21H10V22H9zM11,21H12V22H11zM13,21H14V22H13zM14,21H15V22H14zM16,21H17V22H16zM20,21H21V22H20zM21,21H22V22H21zM22,21H23V22H22zM23,21H24V22H23zM24,21H25V22H24zM25,21H26V22H25zM26,21H27V22H26zM27,21H28V22H27zM9,22H10V23H9zM11,22H12V23H11zM13,22H14V23H13zM14,22H15V23H14zM15,22H16V23H15zM16,22H17V23H16zM18,22H19V23H18zM19,22H20V23H19zM21,22H22V23H21zM25,22H26V23H25zM26,22H27V23H26zM27,22H28V23H27zM28,22H29V23H28zM29,22H30V23H29zM1,23H2V24H1zM2,23H3V24H2zM3,23H4V24H3zM4,23H5V24H4zM5,23H6V24H5zM6,23H7V24H6zM7,23H8V24H7zM9,23H10V24H9zM11,23H12V24H11zM14,23H15V24H14zM17,23H18V24H17zM19,23H20V24H19zM20,23H21V24H20zM21,23H22V24H21zM23,23H24V24H23zM25,23H26V24H25zM26,23H27V24H26zM28,23H29V24H28zM1,24H2V25H1zM7,24H8V25H7zM9,24H10V25H9zM10,24H11V25H10zM13,24H14V25H13zM17,24H18V25H17zM18,24H19V25H18zM21,24H22V25H21zM25,24H26V25H25zM26,24H27V25H26zM28,24H29V25H28zM1,25H2V26H1zM3,25H4V26H3zM4,25H5V26H4zM5,25H6V26H5zM7,25H8V26H7zM10,25H11V26H10zM11,25H12V26H11zM13,25H14V26H13zM15,25H16V26H15zM16,25H17V26H16zM21,25H22V26H21zM22,25H23V26H22zM23,25H24V26H23zM24,25H25V26H24zM25,25H26V26H25zM27,25H28V26H27zM28,25H29V26H28zM29,25H30V26H29zM1,26H2V27H1zM3,26H4V27H3zM4,26H5V27H4zM5,26H6V27H5zM7,26H8V27H7zM9,26H10V27H9zM11,26H12V27H11zM13,26H14V27H13zM15,26H16V27H15zM17,26H18V27H17zM18,26H19V27H18zM22,26H23V27H22zM24,26H25V27H24zM25,26H26V27H25zM26,26H27V27H26zM28,26H29V27H28zM1,27H2V28H1zM3,27H4V28H3zM4,27H5V28H4zM5,27H6V28H5zM7,27H8V28H7zM9,27H10V28H9zM10,27H11V28H10zM11,27H12V28H11zM12,27H13V28H12zM15,27H16V28H15zM16,27H17V28H16zM17,27H18V28H17zM21,27H22V28H21zM22,27H23V28H22zM24,27H25V28H24zM27,27H28V28H27zM29,27H30V28H29zM1,28H2V29H1zM7,28H8V29H7zM11,28H12V29H11zM12,28H13V29H12zM13,28H14V29H13zM15,28H16V29H15zM17,28H18V29H17zM21,28H22V29H21zM22,28H23V29H22zM23,28H24V29H23zM25,28H26V29H25zM26,28H27V29H26zM28,28H29V29H28zM1,29H2V30H1zM2,29H3V30H2zM3,29H4V30H3zM4,29H5V30H4zM5,29H6V30H5zM6,29H7V30H6zM7,29H8V30H7zM9,29H10V30H9zM10,29H11V30H10zM13,29H14V30H13zM14,29H15V30H14zM15,29H16V30H15zM16,29H17V30H16zM17,29H18V30H17zM18,29H19V30H18zM21,29H22V30H21zM24,29H25V30H24zM26,29H27V30H26zM28,29H29V30H28z"/></svg></div>
+        <div class="url">parallax.copylee.cn</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="foot"><span id="label">parallax · finals</span><span class="dots" id="dots"></span><span id="count"></span></div>
+
+<script>
+// ---------- 星空背景 ----------
+const cv = document.getElementById('sky'), cx = cv.getContext('2d');
+let W, H, stars = [];
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  W = cv.width = innerWidth * dpr; H = cv.height = innerHeight * dpr;
+  stars = Array.from({length: Math.round(innerWidth * innerHeight / 3800)}, () => ({
+    x: Math.random() * W, y: Math.random() * H, r: (Math.random() ** 3) * 1.6 * dpr + .3 * dpr,
+    a: .25 + Math.random() * .6, t: Math.random() * 6.28, s: .4 + Math.random() * 1.2,
+    c: Math.random() < .06 ? (Math.random() < .5 ? '95,212,232' : '88,227,154') : '232,236,244'
+  }));
+}
+let drift = 0;
+function frame(ts){
+  cx.clearRect(0, 0, W, H);
+  const g = cx.createRadialGradient(W*.78, H*.18, 0, W*.78, H*.18, W*.6);
+  g.addColorStop(0, 'rgba(40,70,120,.18)'); g.addColorStop(1, 'rgba(5,7,13,0)');
+  cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  drift += .02;
+  for (const s of stars){
+    const tw = .55 + .45 * Math.sin(s.t + ts / 1000 * s.s);
+    cx.fillStyle = `rgba(${s.c},${s.a * tw})`;
+    cx.beginPath(); cx.arc((s.x + drift * s.r) % W, s.y, s.r, 0, 6.283); cx.fill();
+  }
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', resize); resize(); requestAnimationFrame(frame);
+
+// ---------- 痛点页：滚动的回答流（抽象卡片，不放具体内容） ----------
+const feed = document.getElementById('feed');
+const votes = ['赞同 2.1 万','赞同 8,432','赞同 1.3 万','赞同 976','赞同 5,210','赞同 3.4 万','赞同 612','赞同 1.8 万'];
+const bars = [['m','s'],['s','l'],['m','m','l'],['l','s'],['m','s','s'],['s','m']];
+let html = '';
+for (let k = 0; k < 2; k++) for (let i = 0; i < 8; i++){
+  const b = bars[i % bars.length].map(c => `<div class="bar ${c}"></div>`).join('');
+  html += `<div class="card"><div class="who"><i></i>回答 ${String(i + 1).padStart(2,'0')}</div>${b}<div class="vote">${votes[i]}</div></div>`;
+}
+feed.innerHTML = html;
+
+// ---------- 做法页：示意星 ----------
+function sprinkle(id, cx0, cy0, rad, n, col){
+  const g = document.getElementById(id); let s = '';
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * rad;
+    const x = cx0 + Math.cos(a) * r, y = cy0 + Math.sin(a) * r * .85, rr = 1.6 + Math.random() * 2.6;
+    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rr.toFixed(1)}" fill="${col}" opacity="${(.55 + Math.random() * .45).toFixed(2)}"><animate attributeName="opacity" values="1;.35;1" dur="${(2 + Math.random() * 3).toFixed(1)}s" repeatCount="indefinite" begin="${(Math.random() * 2).toFixed(1)}s"/></circle>`;
+  }
+  g.innerHTML = s;
+}
+sprinkle('starsS', 150, 200, 92, 39, '#58e39a');
+sprinkle('starsO', 382, 215, 68, 15, '#ff6a55');
+
+// ---------- 翻页 ----------
+const slides = [...document.querySelectorAll('.slide')];
+const dots = document.getElementById('dots'); dots.innerHTML = slides.map(() => '<i></i>').join('');
+let cur = 0;
+function show(i){
+  cur = Math.max(0, Math.min(slides.length - 1, i));
+  slides.forEach((s, k) => s.classList.toggle('on', k === cur));
+  [...dots.children].forEach((d, k) => d.classList.toggle('on', k === cur));
+  document.getElementById('count').textContent = String(cur + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0');
+  history.replaceState(null, '', '#' + (cur + 1));
+}
+addEventListener('keydown', e => {
+  if (['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(e.key)) { e.preventDefault(); show(cur + 1); }
+  else if (['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key)) { e.preventDefault(); show(cur - 1); }
+  else if (e.key === 'Home') show(0);
+  else if (e.key === 'End') show(slides.length - 1);
+  else if (/^[1-9]$/.test(e.key)) show(+e.key - 1);
+  else if (e.key === 'd' || e.key === 'D') window.open(document.getElementById('demoLink').href, '_blank');
+  else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+});
+document.getElementById('deck').addEventListener('click', e => {
+  if (e.target.closest('a')) return;
+  show(cur + (e.clientX > innerWidth * .3 ? 1 : -1));
+});
+// 在线版没有附带录屏，只在本地打开时显示「离线录屏」按钮
+if (location.protocol.startsWith('http')) document.getElementById('offlineLink').remove();
+show((parseInt(location.hash.slice(1)) || 1) - 1);
+</script>
+</body>
+</html>
