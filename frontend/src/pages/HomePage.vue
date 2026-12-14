@@ -13,7 +13,10 @@ import TopicCard from '../components/TopicCard.vue'
 import Wordmark from '../components/Wordmark.vue'
 import { skyFocus, skyPulse, skyWarp } from '../lib/sky'
 import { page } from '../lib/scroll'
-import { go } from '../router'
+import { loadTopic } from '../lib/miniStars'
+import { go, href, linkClick } from '../router'
+import { catalog, demo, demoPath, normalizeQuestion, offline } from '../lib/demo'
+import MiniMap from '../components/MiniMap.vue'
 import { LENS, lensOf } from '../lib/lens'
 
 const KanshanBuddy = defineAsyncComponent(() => import('../components/KanshanBuddy.vue'))
@@ -30,6 +33,16 @@ const SUNS = [
 // 矮屏（如笔记本 150% 缩放，视口高不到 760px）：刘看山画布小一号，脚下的星球和环才进得了首屏。
 // 3D 画布按自身尺寸渲染，不能用 CSS 缩放，所以在挂载前按屏高定好尺寸
 const short = innerHeight < 760
+// 与迷你星图共用同一份议题缓存，预览只呈现阵营的实际代表命题。
+const sampleViews = ref<{ label: string; text: string }[]>([])
+async function previewViews() {
+  const t = await loadTopic(demo.id)
+  if (!t) return
+  sampleViews.value = t.camps.slice(0, 2).flatMap(c => {
+    const claim = t.propositions.find(p => p.id === c.signature[0])
+    return claim ? [{ label: c.label, text: claim.text }] : []
+  })
+}
 const EXAMPLES = ['程序员35岁危机是真的吗', '年轻人应该买房还是租房', '考公务员和进大厂哪个更值得']
 
 const q = ref('')
@@ -39,6 +52,7 @@ const MODE_KEY = 'parallax.mode'
 function readMode(): Mode { try { return localStorage.getItem(MODE_KEY) === 'deep' ? 'deep' : 'quick' } catch { return 'quick' } }
 const mode = ref<Mode>(readMode())
 function setMode(m: Mode) {
+  err.value = ''
   mode.value = m
   try { localStorage.setItem(MODE_KEY, m) } catch { /* 只在本页有效 */ }
   if (m === 'deep' && !accepting.value) buddy.value?.say('今天的深研额度用完了，先用快答问问看？', 'point', 4200)
@@ -71,25 +85,21 @@ const buddy = ref<{ say: (t: string, m?: Mood, ms?: number) => void; mood: (m: M
 // 彩蛋游戏"接星星"（规格 05 §5.1）：连戳刘看山 5 下打开，按需加载
 const StarCatch = defineAsyncComponent(() => import('../components/StarCatch.vue'))
 const gameOn = ref(false)
-// 新手教程（规格 05 §5.2）：本机第一次来自动开始，看完或跳过后记住；示例下方的按钮随时重看
+// 新手教程（规格 05 §5.2）：由用户主动打开
 const KanshanTour = defineAsyncComponent(() => import('../components/KanshanTour.vue'))
-const TOUR_KEY = 'parallax.tour'
 const KAN = ['.hero .kc', '.hero .title']   // 手机上刘看山不显示，退到大标题
 const TOUR = [
   { sel: KAN, top: true, mood: 'wave' as Mood, text: '嗨，我是刘看山，这趟星际巡航的领航员。第一次来？我花半分钟带你认认路。' },
   { sel: ['.hero .modes'], top: true, mood: 'point' as Mood, text: '先选回答方式。快答：十几秒出一段带图的回答；深研：一两分钟，把知乎上的整场讨论画成一张星图。' },
-  { sel: ['.hero .ask'], top: true, mood: 'look' as Mood, text: '在这儿输入问题，回车就出发。答案里的每句话、每个数字，都能点回知乎原文。' },
-  { sel: ['.hero .examples'], top: true, mood: 'point' as Mood, text: '不知道问什么？点一个示例问题，直接起航。' },
+  { sel: ['.hero .ask'], top: true, mood: 'look' as Mood, text: '在这儿输入问题，回车就出发。点答案里的来源编号，就能核对原文。' },
+  { sel: ['.hero .examples'], top: true, mood: 'point' as Mood, text: '点示例问题试一试，或者点下方的「体验星图」，直接看已完成的分析。' },
   { sel: ['.how'], mood: 'scan' as Mood, text: '星图是这样画的：每个回答是一颗星，看法相近的聚成星球；双方都认的是光桥，真正吵的是断层。' },
   { sel: ['.list .list-head'], mood: 'lookaround' as Mood, text: '这是今日热榜：每天挑知乎上的热门题提前画好，点开就能看，不用等。' },
   { sel: ['.list .lens'], mood: 'point' as Mood, text: '卡片上这个彩色小标签是分类。我先判断问题是哪一类，再换画法：争鸣画成两颗对立的星球，口碑是绕着作品转的卫星，攻略是一条航线，推荐是一片候选星团。' },
   { sel: KAN, top: true, mood: 'cheer' as Mood, text: '认路就到这儿！可以把我拎起来满页拖，连戳我 5 下还有彩蛋。想再看一遍，点下面的「新手教程」。' },
 ]
 const touring = ref(false)
-let tourTimer = 0
-let touched = false   // 用户已经开始操作（点了输入框、打了字），就不自动打扰
 function startTour() {
-  clearTimeout(tourTimer)
   if (gameOn.value) return
   input.value?.blur()
   buddy.value?.say('', 'idle', 0)   // 教程期间不出普通气泡，话写在教程卡片上
@@ -97,7 +107,6 @@ function startTour() {
 }
 function endTour() {
   touring.value = false
-  try { localStorage.setItem(TOUR_KEY, 'done') } catch { /* 存不了下次还会出现 */ }
   buddy.value?.mood('idle')
 }
 const launching = ref(false)
@@ -126,7 +135,6 @@ function applyScroll() {
   if (y < 900) buddy.value?.balance(Math.max(-1, Math.min(1, v / 3)))
 }
 function onFocus() {
-  touched = true
   skyFocus(form.value ?? null)
   buddy.value?.mood('look')
   if (!greetedFocus) { greetedFocus = true; buddy.value?.say('在找哪片星空？我举着望远镜等你。', 'look', 3600) }
@@ -197,21 +205,21 @@ onMounted(async () => {
   api.status().then(s => { accepting.value = s.accepting }).catch(() => {})
   api.hot().then(h => { hot.value = h }).catch(() => { hot.value = { date: null, items: [] } })
   api.curated().then(c => { curated.value = c.items }).catch(() => {})
-  let seen = false
-  try { seen = localStorage.getItem(TOUR_KEY) === 'done' } catch { /* 读不到就当第一次来 */ }
-  if (!seen) tourTimer = window.setTimeout(() => { if (!touched && !gameOn.value) startTour() }, 2400)
 })
 onBeforeUnmount(() => {
   removeEventListener('pointermove', onPointer)
   removeEventListener('scroll', onScroll)
   cancelAnimationFrame(scrollFrame)
-  clearTimeout(tourTimer)
   skyFocus(null)
 })
 
 async function submit(question = q.value) {
   const text = question.trim()
   err.value = ''
+  if (offline && !catalog[mode.value].some(item => normalizeQuestion(item) === normalizeQuestion(text))) {
+    complain('离线版未收录这个问题，请选择下方示例或切换回答方式。')
+    return
+  }
   if (text.length < 2 || text.length > maxLen.value) { err.value = `问题写 2 到 ${maxLen.value} 个字。`; nudge(); input.value?.focus(); return }
   if (mode.value === 'quick') {
     buddy.value?.say('我去知乎翻翻，马上回来。', 'cheer', 1600)
@@ -244,14 +252,14 @@ async function submit(question = q.value) {
         <p class="sub rise d3">{{ SUBLINE }}</p>
         <div class="modes mono rise d4" role="radiogroup" aria-label="回答方式">
           <button type="button" role="radio" :aria-checked="mode === 'quick'" :class="{ on: mode === 'quick' }" @click="setMode('quick')">
-            快答<small>十几秒，带图带出处</small></button>
+            快答<small>约 15 秒 · 图文解答</small></button>
           <button type="button" role="radio" :aria-checked="mode === 'deep'" :class="{ on: mode === 'deep' }" @click="setMode('deep')">
-            深研<small>一两分钟，画成星图</small></button>
+            深研<small>1–2 分钟 · 生成星图</small></button>
         </div>
         <form ref="form" class="ask rise d4" :class="{ bad: shake }" @submit.prevent="submit()">
           <div class="field">
             <svg class="scope" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" /><path d="M11 11l3.5 3.5" /></svg>
-            <input ref="input" v-model="q" :aria-invalid="!!err" aria-describedby="ask-err" :disabled="(mode === 'deep' && !accepting) || busy" :maxlength="maxLen" :placeholder="mode === 'quick' ? '问点什么，答案带图、每句都能点回知乎原文' : '问一个知乎上的问题：争论、口碑、攻略都行'"
+            <input ref="input" v-model="q" :aria-invalid="!!err" aria-describedby="ask-err" :disabled="(mode === 'deep' && !accepting) || busy" :maxlength="maxLen" :placeholder="mode === 'quick' ? '问个问题，查看图解和出处' : '输入想深入了解的问题'"
                    aria-label="输入一个知乎上的问题" @focus="onFocus" @blur="onBlur" @input="onType(); err = ''" />
             <span class="scan" aria-hidden="true" />
           </div>
@@ -260,15 +268,24 @@ async function submit(question = q.value) {
             <svg class="ship" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M6 3h7v7" /></svg>
           </button>
         </form>
-        <!-- 错误文字只给读屏软件；看得见的提示是输入框红闪和刘看山的话 -->
-        <p id="ask-err" class="sr-only" role="alert">{{ mode === 'deep' && !accepting ? '今天的深研额度用完了，可以先用快答。' : err }}</p>
+
+        <p id="ask-err" class="ask-error" role="alert">{{ mode === 'deep' && !accepting ? '今天的深研额度用完了，可以先用快答。' : err }}</p>
         <div class="examples rise d5">
-          <span class="label">try</span>
-          <button v-for="e in EXAMPLES" :key="e" class="chip" :disabled="busy" @click="submit(e)">{{ e }}</button>
+          <span class="label">{{ offline ? '离线示例' : '试试' }}</span>
+          <button v-for="e in (offline ? catalog[mode].slice(0, 3) : EXAMPLES)" :key="e" class="chip" :disabled="busy" @click="submit(e)">{{ e }}</button>
         </div>
-        <button type="button" class="tour-again mono rise d5" @click="startTour">
-          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4M8 11.6v.1" /></svg>新手教程
-        </button>
+        <div class="shortcuts rise d5">
+          <a v-if="!offline || catalog.deep.length" class="preview" :href="href(demoPath)" @click="linkClick($event, demoPath)" @mouseenter="previewViews" @focus="previewViews">
+            <span class="sample"><MiniMap :topic-id="demo.id" /></span>
+            <span>体验星图 <span class="demo-title">{{ demo.question }}</span> →</span>
+            <span v-if="sampleViews.length" class="peek">
+              <span v-for="v in sampleViews" :key="v.label"><b>{{ v.label }}</b>{{ v.text }}</span>
+            </span>
+          </a>
+          <button type="button" class="tour-again mono" @click="startTour">
+            <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4M8 11.6v.1" /></svg>新手教程
+          </button>
+        </div>
       </div>
       <div class="buddy rise d3" :class="{ short }">
         <!-- 星球挂在刘看山脚下：和他一起入场、随滚动移动，永远接住他的脚 -->
@@ -373,10 +390,35 @@ async function submit(question = q.value) {
 /* 快答 / 深研切换：两枚并排的小标签，选中的亮起，副标题说明用时 */
 .modes { display: inline-flex; gap: 2px; margin-bottom: 10px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: rgba(var(--bg), .5); }
 .modes button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 5px; font-size: 12.5px; color: var(--ink-3); transition: background .2s, color .2s; }
-.modes button small { margin-left: 8px; font-size: 11px; opacity: .7; }
+.modes button small { margin-left: 8px; font-size: 11px; opacity: .94; }
 .modes button.on { background: rgba(var(--fg), .1); color: var(--ink); }
 .modes button:focus-visible { outline: 2px solid var(--sup); outline-offset: 1px; }
-@media (max-width: 640px) { .modes button small { display: none; } }
+.tag, .sub { text-wrap: balance; }
+.ask-error { margin: 0; color: var(--opp-text); font-size: 14px; }
+.ask-error:not(:empty) { margin-top: 8px; }
+.shortcuts, .preview { display: flex; align-items: center; gap: 10px; }
+.shortcuts { margin-top: 10px; flex-wrap: wrap; gap: 8px 24px; }
+.shortcuts .tour-again { margin: 0; min-height: 40px; }
+.peek { pointer-events: none; display: none; position: absolute; left: 0; bottom: 100%; width: max-content; max-width: 90vw; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; color: var(--ink); box-shadow: 0 6px 20px #0006; }
+.peek b { color: var(--camp-a); margin-right: 12px; }
+.peek span:nth-child(2) b { color: var(--camp-b); }
+@media (hover: hover) { .preview:hover .peek { display: grid; gap: 6px; } }
+.preview:focus-visible .peek { display: grid; gap: 6px; }
+.preview { position: relative; color: var(--camp-a); font-size: 14px; text-decoration: none; min-height: 44px; }
+.preview:hover, .preview:focus-visible { color: var(--ink); }
+.sample { width: 74px; height: 42px; transition: transform .25s; }
+.preview:is(:hover,:focus-visible) .sample { transform: scale(1.18); }
+.demo-title { color: var(--ink-2); margin-left: 6px; }
+@media (max-width: 640px) {
+  .hero .inner { padding-top: 40px; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; }
+  .modes button { padding: 6px 2px; text-align: center; font-size: 14px; }
+  .modes button small { display: block; margin: 2px 0 0; }
+  .examples .chip { min-height: 36px; }
+  .shortcuts { gap: 0 12px; }
+  .sample { width: 54px; }
+  .preview { font-size: 13px; gap: 4px; }
+}
 .field { position: relative; flex: 1; min-width: 0; display: flex; }
 .ask input {
   flex: 1; min-width: 0; font: 16px var(--sans); padding: 12px 14px 12px 40px; border: 1px solid var(--line); border-radius: 4px;

@@ -21,7 +21,7 @@ import { lensMetrics, lensPlugin } from '../lenses'
 import { rateColor, reviewLists } from '../lenses/review'
 import { guideData, ROLE_COLOR, ROLE_NAME, type GuideNode } from '../lenses/guide'
 import { optionColor, pickData, PICK_ROLE, type PickOption } from '../lenses/pick'
-import { CAMP_COLORS, KIND_NAME as KIND } from '../lenses/shared'
+import { CAMP_COLORS, campBasis, KIND_NAME as KIND } from '../lenses/shared'
 
 const props = defineProps<{ topic: Topic; lens: string; collapsed: boolean; full?: boolean }>()
 const emit = defineEmits<{ lens: [s: Stage | null, key: string]; fly: [camp: number]; prop: [id: string]; answer: [id: string]; read: []; toggle: [] }>()
@@ -251,6 +251,7 @@ function pick(key: string, s: Stage) {
         </template>
 
         <template v-else-if="tab === 'planets'">
+          <p v-if="t.camps.length" class="mono dim">{{ campBasis(t) }}</p>
           <button v-for="(c, i) in t.camps" :key="c.id" class="item" @click="emit('fly', i)">
             <span class="row1"><i class="dot" :style="{ background: CAMP_COLORS[i % 4] }" /><b>{{ c.label }}</b>
               <span class="mono dim">{{ c.size }} · {{ pct(c.share) }}% · {{ campVotes(c.id) }} 赞同</span><span class="go mono">fly →</span></span>
@@ -289,7 +290,7 @@ function pick(key: string, s: Stage) {
           <div v-for="c in t.cruxes" :key="c.proposition" class="item" :class="{ on: lens === 'x' + c.proposition }" role="button" tabindex="0"
                @click="pick('x' + c.proposition, { kind: 'crux', prop: c.proposition })" @keydown.enter="pick('x' + c.proposition, { kind: 'crux', prop: c.proposition })">
             <span class="mono dim">{{ KIND[c.kind] ?? c.kind }}</span>
-            <span class="txt">{{ c.question }}</span>
+            <span class="txt">{{ byId[c.proposition]?.text ?? c.question }}</span>
             <template v-if="lens === 'x' + c.proposition">
               <span v-for="sd in c.sides" :key="sd.camp" class="arg" :class="sd.stance">
                 <span class="mono">{{ sd.stance === 'support' ? '认同' : '不认同' }} · <span :style="{ color: campColor(sd.camp) }">{{ campLabel(sd.camp) }}</span></span>

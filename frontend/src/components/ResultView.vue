@@ -5,6 +5,8 @@
 // 选择会被记住。页头收成悬浮小标，页面不滚动。
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import type { Topic } from '../api'
+import { query } from '../router'
+import { offline } from '../lib/demo'
 import SideDrawer from './SideDrawer.vue'
 import { quizQuestions } from '../lib/quiz'
 import { saveView, savedView, ui } from '../lib/ui'
@@ -25,7 +27,7 @@ const asking = ref(false)
 function toggleAsk() { asking.value = !asking.value; if (asking.value) closeDrawer() }
 watch([selected, selectedAnswer], ([a, b]) => { if (a || b) asking.value = false })
 
-const view = ref(savedView())
+const view = ref(query().has('manual') || query().has('preview') ? 'map' : savedView())
 watch(view, v => saveView(v))
 ui.immersive = true
 onBeforeUnmount(() => { ui.immersive = false })
@@ -46,11 +48,11 @@ async function share() {
 
 <template>
   <div class="viewbar">
-    <button class="mono" :class="{ on: view === 'map' }" @click="view = 'map'"><span class="desk">star map</span><span class="mob">星图</span></button>
-    <button class="mono" :class="{ on: view === 'read' }" @click="view = 'read'"><span class="desk">reading</span><span class="mob">阅读</span></button>
+    <button class="mono" :class="{ on: view === 'map' }" @click="view = 'map'"><span class="desk">星图</span><span class="mob">星图</span></button>
+    <button class="mono" :class="{ on: view === 'read' }" @click="view = 'read'"><span class="desk">阅读</span><span class="mob">阅读</span></button>
     <button v-if="canQuiz" class="mono" :class="{ on: quizzing }" @click="quizzing = true; asking = false; closeDrawer()">你站哪边</button>
-    <button class="ask-btn" :class="{ on: asking }" :aria-expanded="asking" @click="toggleAsk">追问</button>
-    <button class="mono share" :aria-label="copied ? '已复制链接' : '复制分享链接'" @click="share"><span class="desk">{{ copied ? 'copied ✓' : 'share' }}</span><span class="mob">{{ copied ? '✓' : '分享' }}</span></button>
+    <button v-if="!offline" class="ask-btn" :class="{ on: asking }" :aria-expanded="asking" @click="toggleAsk">追问</button>
+    <button v-if="!offline" class="mono share" :aria-label="copied ? '已复制链接' : '复制分享链接'" @click="share"><span class="desk">{{ copied ? '已复制 ✓' : '分享' }}</span><span class="mob">{{ copied ? '✓' : '分享' }}</span></button>
   </div>
 
   <div class="map">

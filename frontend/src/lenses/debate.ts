@@ -39,13 +39,13 @@ export const debate: LensPlugin = {
     const s = t.summary, cs = t.camps.slice(0, 4)
     const out: Slide[] = []
     if (t.camps.length) out.push({
-      label: 'planets', body: 'planets', stage: { kind: 'planets' }, title: `${s.answer_count} 个回答，聚成 ${t.camps.length} 颗星球`,
+      label: 'planets', body: 'planets', stage: { kind: 'planets' }, title: `${s.answer_count} 条回答，呈现 ${t.camps.length} 颗星球`,
       beats: [
         { ms: 3200, say: '同一种看法的回答被引力拉到一起；星球越大，拿到的赞同越多。' },
         ...cs.map((c, i) => ({
           ms: 5600, focus: { kind: 'camp' as const, i }, say: `这颗是「${c.label}」。`, voice: c.top_answers[0],
           card: { kind: 'camp' as const, tag: `planet-0${i + 1}`, title: c.label, color: CAMP_COLORS[i % 4],
-            metrics: [['answers', String(c.size)], ['share', pct(c.share) + '%'], ['赞同', campVotes(t, c.id)]] as [string, string][],
+            metrics: [['回答', String(c.size)], ['归类占比', pct(c.share) + '%'], ['赞同', campVotes(t, c.id)]] as [string, string][],
             lines: c.signature.slice(0, 2).map(id => propOf(t, id)?.text ?? id) },
         })),
         { ms: 2400, say: '两颗星球之间隔着的，就是分歧。' },
@@ -68,16 +68,17 @@ export const debate: LensPlugin = {
       })
     }
     const cx = t.cruxes[0]
-    if (cx) out.push({
-      label: 'fault-line', body: 'crux', stage: { kind: 'crux', prop: cx.proposition }, title: cx.question,
+    const claim = cx && propOf(t, cx.proposition)
+    if (cx && claim) out.push({
+      label: 'fault-line', body: 'crux', stage: { kind: 'crux', prop: cx.proposition }, title: claim.text,
       beats: [
-        { ms: 3600, focus: { kind: 'fault' }, say: '真正吵的在这里。绿的认同，红的不认同。',
+        { ms: 3600, focus: { kind: 'fault' }, say: '绿色的回答认同这句话，红色的回答不认同。',
           card: { kind: 'data' as const, tag: 'fault line · 分歧类型', title: KIND_NAME[cx.kind] ?? '分歧', lines: [KIND_NOTE[cx.kind] ?? ''] } },
         ...cx.sides.map(sd => {
           const i = campIndex(t, sd.camp)
           return {
             ms: 6200, focus: i >= 0 ? { kind: 'camp' as const, i } : { kind: 'fault' as const }, voice: sd.answers[0],
-            card: { kind: 'voice' as const, tag: `「${t.camps[i]?.label ?? ''}」的论证`, title: sd.stance === 'support' ? '认同' : '不认同',
+            card: { kind: 'voice' as const, tag: `「${t.camps[i]?.label ?? ''}」的论证`, title: sd.stance === 'support' ? '认同这条命题' : '不认同这条命题',
               color: sd.stance === 'support' ? tc('#3fb950') : tc('#f85149'), lines: sd.argument ? [sd.argument] : [] },
           }
         }),

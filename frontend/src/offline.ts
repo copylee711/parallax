@@ -1,6 +1,7 @@
 // 离线演示版（npm run build:offline，产物是一个不联网也能打开的 HTML）。
 // 拦截 fetch 与 EventSource：/api 请求一律用内嵌的快照（offline/fetch-data.mjs 拉下来的线上数据）应答，
 // 其余请求照常放行。只在 offline 模式下由 main.ts 加载，线上版不包含这段代码和数据。
+import { normalizeQuestion as norm } from './lib/demo'
 import snapshot from 'virtual:offline-data'
 
 type Snap = {
@@ -15,7 +16,6 @@ type Snap = {
 const data = snapshot as Snap
 
 const OFFLINE_MSG = '离线演示版只收录了几道议题，这个操作需要联网使用线上版 parallax.copylee.cn。'
-const norm = (s: string) => s.replace(/[\s\p{P}]/gu, '').toLowerCase()
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 const json = (body: unknown, status = 200) =>

@@ -597,6 +597,19 @@ export class StarScene {
       this.camT.phi = THREE.MathUtils.clamp(this.drag.phi - (e.clientY - this.drag.y) * 0.004, 0.5, 1.6)
     }
   }
+  // 触屏没有悬停态，按抬手位置寻找屏幕上最近的可见星，避免选中上一次悬停的回答。
+  private starAt(e: PointerEvent) {
+    const r = this.canvas.getBoundingClientRect()
+    let nearest = -1, distance = e.pointerType === 'touch' ? 16 : 8
+    for (let i = 0; i < this.answers.length; i++) {
+      if (this.alpha[i] < 0.3) continue
+      const p = this.starScreen(i)
+      if (!p) continue
+      const d = Math.hypot(p.x + r.left - e.clientX, p.y + r.top - e.clientY)
+      if (d < distance) { nearest = i; distance = d }
+    }
+    return nearest
+  }
   private down = (e: PointerEvent) => {
     if (!this.exploring) { this.press = { x: e.clientX, y: e.clientY }; return }
     this.drag = { x: e.clientX, y: e.clientY, theta: this.camT.theta, phi: this.camT.phi }
@@ -608,13 +621,16 @@ export class StarScene {
     if (pr && !this.exploring && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 5 && e.target === this.canvas) {
       const r = this.canvas.getBoundingClientRect()
       const i = this.campAt(e.clientX - r.left, e.clientY - r.top)
+      const star = this.starAt(e)
+      if (star >= 0) { this.onPick(this.answers[star], star); return }
       if (i >= 0) { this.deckHover = -1; this.canvas.style.cursor = ''; this.onCampHover(-1, 0, 0); this.onCampPick(i) }
       return
     }
     const d = this.drag
     this.drag = null
     if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) {
-      if (this.hovered >= 0) this.onPick(this.answers[this.hovered], this.hovered)
+      const star = e.pointerType === 'touch' ? this.starAt(e) : this.hovered
+      if (star >= 0) this.onPick(this.answers[star], star)
       else if (e.target === this.canvas) this.onEmptyClick()
     }
   }

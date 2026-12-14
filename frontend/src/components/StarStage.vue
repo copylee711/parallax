@@ -15,7 +15,8 @@ import { deckSlides, KIND_LABEL, lensMetrics, lensPlugin, type Slide } from '../
 import { reviewData } from '../lenses/review'
 import { guideData, ROLE_COLOR, ROLE_NAME } from '../lenses/guide'
 import { optionColor, pickData, PICK_ROLE } from '../lenses/pick'
-import { CAMP_COLORS, KIND_NAME, campIndex, campVotes as sharedCampVotes, pct as sharedPct, propOf, year as sharedYear } from '../lenses/shared'
+import { CAMP_COLORS, KIND_NAME, campBasis, campIndex, campVotes as sharedCampVotes, pct as sharedPct, propOf, year as sharedYear } from '../lenses/shared'
+import { query } from '../router'
 import { splitVerdict } from '../lib/verdict'
 
 const props = defineProps<{ topic: Topic; arrive?: boolean; reading?: boolean }>()
@@ -34,7 +35,31 @@ const reticle = ref<{ x: number; y: number; r: number; kind: string; i: number }
 const mode = ref<'deck' | 'explore'>('deck')
 const idx = ref(0)
 const beat = ref(0)
-const playing = ref(!reduced)
+const playing = ref(!reduced && !query().has('manual'))
+const chapters: Record<string, string> = {
+  verdict: '核心结论', answer: '核心回答', planets: '观点阵营', 'common-ground': '共识光桥',
+  'fault-line': '分歧断层', 'light-years': '观点变迁', temperature: '口碑概况',
+  praised: '好评', criticized: '差评', split: '争议', constellation: '攻略概览',
+  route: '路线', supplies: '补给', reefs: '避坑', cluster: '候选', top: '推荐榜',
+  discouraged: '劝退榜', radar: '对比', conditions: '条件',
+}
+// 只在文字区和导航响应横滑，画布保留拖动旋转。
+let swipe: { x: number; y: number } | null = null
+function startSwipe(e: TouchEvent) {
+  const t = e.touches[0]
+  swipe = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null
+}
+function endSwipe(e: TouchEvent) {
+  if (!swipe) return
+  const t = e.changedTouches[0]
+  const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y
+  swipe = null
+  if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.6) return
+  const dest = idx.value + (dx < 0 ? 1 : -1)
+  if (dest >= 0 && dest < slides.value.length) goTo(dest)
+}
+const starHint = ref(true)
+try { starHint.value = !localStorage.getItem('parallax.picked') } catch { /* 仅本页 */ }
 const failed3d = ref(false)
 const line = ref('')
 // 刚从分析中切过来：先让星按阵营重新聚团，结论文字晚一点再浮上来
@@ -141,14 +166,14 @@ function pickCamp(i: number) {
   explore()
   seenCamp.add(i)   // 别让"这是某某派"的提示盖掉回到演示的说明
   scene?.flyTo({ camp: i })
-  say(`进入探索：「${t.value.camps[i]?.label ?? ''}」。想接着看演示，点下面的 ↩ back to tour。`, 7000)
+  say(`进入探索：「${t.value.camps[i]?.label ?? ''}」。想接着看演示，点下面的「回到演示」。`, 7000)
 }
 function backToTour() {
   const r = resumeAt.value
   if (!r) return
   resumeAt.value = null
   goTo(r.idx, false)
-  playing.value = true
+  playing.value = !query().has('manual') && !reduced
   if (r.beat > 0 && r.beat <= lastBeat.value) { beat.value = r.beat; runBeat() }
 }
 const held = ref(false)
@@ -248,6 +273,15 @@ function setLens(s: Stage | null, key: string) {
   scene?.setStage(s ?? { kind: 'explore' }, false)
 }
 function onPick(a: Answer, i: number) {
+  starHint.value = false
+  try { localStorage.setItem('parallax.picked', '1') } catch { /* 仅本页 */ }
+  if (mode.value === 'deck') {
+    unhold()
+    playing.value = false
+    clearTimeout(beatTimer)
+    emit('answer', a.id)
+    return
+  }
   if (near.value.star?.i === i) emit('answer', a.id)
   else scene?.flyTo({ star: i })
 }
@@ -271,6 +305,7 @@ function deckWheel(dy: number) {
   if (dy > 0) next(); else prev()
 }
 function onKey(e: KeyboardEvent) {
+  if (e.key === ' ' && (e.target as HTMLElement)?.closest('button, [role=button]')) return
   if ((e.target as HTMLElement)?.closest('input, textarea, [contenteditable]')) return
   if (document.querySelector('.quiz, .ask, .drawer')) return
   if (mode.value === 'explore') {
@@ -485,7 +520,7 @@ onBeforeUnmount(() => {
     <template v-if="voice && voiceStyle">
       <svg :key="'vl' + idx + '-' + beat" class="vline" :width="W" :height="H"><line :x1="voiceStyle.lx" :y1="voiceStyle.ly" :x2="voiceStyle.cx" :y2="voiceStyle.cy" /></svg>
       <i :key="'vr' + idx + '-' + beat" class="vring" :style="{ left: voiceStyle.lx + 'px', top: voiceStyle.ly + 'px' }" />
-      <div :key="'vc' + idx + '-' + beat" class="hud voice k-voice" :class="{ reading: held && heldOn === 'voice' }" :style="{ left: voiceStyle.left, top: voiceStyle.top }" @pointermove="onCardMove($event, 'voice')" @pointerleave="onCardLeave">
+      <div :key="'vc' + idx + '-' + beat" class="hud voice k-voice" role="button" tabindex="0" aria-label="查看代表回答" @click="onPick(voice.a, voice.i)" @keydown.enter.prevent="onPick(voice.a, voice.i)" @keydown.space.prevent="onPick(voice.a, voice.i)" :class="{ reading: held && heldOn === 'voice' }" :style="{ left: voiceStyle.left, top: voiceStyle.top }" @pointermove="onCardMove($event, 'voice')" @pointerleave="onCardLeave">
         <div class="kind mono"><i />voice · 代表性的原话</div>
         <p><TypeText :text="'「' + voice.a.excerpt.slice(0, 78) + (voice.a.excerpt.length > 78 ? '…」' : '」')" :delay="1900" :cps="70" :max-ms="1400" /></p>
         <div class="by mono">{{ voice.a.author || '匿名用户' }} · {{ year(voice.a.created_at) }} · {{ voice.a.votes }} 赞同</div>
@@ -493,7 +528,7 @@ onBeforeUnmount(() => {
     </template>
 
     <div v-if="campHint && mode === 'deck'" class="pickhint mono" :style="{ left: campHint.x + 16 + 'px', top: campHint.y + 14 + 'px', '--c': colorOf(campHint.i) }">
-      <i />{{ t.camps[campHint.i]?.label }} · click → 进入探索
+      <i />{{ t.camps[campHint.i]?.label }} · 点击星点看回答，点击行星探索
     </div>
 
     <!-- 探索：靠近就出卡片 -->
@@ -555,10 +590,10 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 演示的文字栏：只有这一页的大字，翻页时才变 -->
-    <div v-if="mode === 'deck' && slide && !holdCopy" class="copy" :class="slide.body === 'meta' || slide.body === 'answer' ? 'wide' : 'hudt'">
+    <div v-if="mode === 'deck' && slide && !holdCopy" class="copy" @touchstart.passive="startSwipe" @touchend.passive="endSwipe" @touchcancel="swipe = null" :class="slide.body === 'meta' || slide.body === 'answer' ? 'wide' : 'hudt'">
      <div :key="idx" class="cin">
       <div ref="readEl" class="read" :class="{ reading: held && heldOn === 'title' }" @pointermove="onCardMove($event, 'title')" @pointerleave="onCardLeave">
-      <div class="mono lbl"><span class="num">{{ String(idx + 1).padStart(2, '0') }}</span><TypeText :text="slide.label" :cps="24" /></div>
+      <div class="mono lbl"><span class="num">{{ String(idx + 1).padStart(2, '0') }}</span>{{ slide.body === 'crux' ? '分歧命题' : chapters[slide.label] ?? slide.label }}<span v-if="slide.title !== topic.question" class="subject" :title="topic.question">{{ topic.question }}</span></div>
       <OneLiner v-if="slide.body === 'meta' && verdictParts" class="vlead" size="lg" :text="t.summary.one_liner" typed :delay="200" />
       <h2 v-else :class="{ long: slide.title.length > 34, asked: slide.body === 'answer' }"><TypeText :text="slide.title" :cps="40" :max-ms="1200" :delay="150" /></h2>
       <!-- 答案卡：一句一拍；每句标出依据的类型、多少人这么说，点来源星打开原回答 -->
@@ -606,13 +641,14 @@ onBeforeUnmount(() => {
         <li v-for="(c, i) in camps" :key="c.id" :class="{ cur: beat === i + 2 }"><i :style="{ background: colorOf(i) }" />{{ c.label }}<span class="mono dim">{{ aspectOf(c.id)?.rate != null ? pct(aspectOf(c.id)!.rate!) + '% 好评' : c.size + ' 提及' }}</span></li>
       </ul>
       <ul v-else-if="slide.body === 'planets'" class="legend">
-        <li v-for="(c, i) in camps" :key="c.id" :class="{ cur: beat === i + 1 }"><i :style="{ background: colorOf(i) }" />{{ c.label }}<span class="mono dim">{{ pct(c.share) }}%</span></li>
+        <li v-for="(c, i) in camps" :key="c.id" :class="{ cur: beat === i + 1 }"><i :style="{ background: colorOf(i) }" />{{ c.label }}<span class="mono dim">{{ c.size }} 条 · {{ pct(c.share) }}%</span></li>
       </ul>
-      <div v-else-if="slide.body === 'crux' && crux" class="mono dim">{{ KIND_NAME[crux.kind] ?? '' }} · {{ crux.sides.length }} sides</div>
+      <div v-else-if="slide.body === 'crux' && crux" class="mono dim">{{ KIND_NAME[crux.kind] ?? '' }} · 绿色认同这条命题 · 红色不认同</div>
       <p v-else-if="slide.body === 'time' && isReview" class="lede">每颗星按回答发出的年份排开。上面一行是整体肯定的回答，下面一行是整体否定的。</p>
       <p v-else-if="slide.body === 'time'" class="lede">每颗星按回答发出的年份排开。<template v-if="t.camps.length >= 2">上面一行是「{{ t.camps[0].label }}」，下面一行是「{{ t.camps[1].label }}」。</template></p>
+      <span v-if="slide.body === 'planets'" class="dim basis">{{ campBasis(t) }}</span>
       </div>
-      <button class="skip mono" @click="explore">skip → explore</button>
+      <button class="skip mono" @click="explore">直接探索 →</button>
      </div>
     </div>
 
@@ -621,6 +657,7 @@ onBeforeUnmount(() => {
 
     <p v-if="failed3d" class="no3d mono dim">这台设备画不了星图，切到阅读视图看文字版。</p>
 
+    <div v-if="starHint && !reading && !failed3d && (mode === 'explore' || slide?.body === 'planets' || slide?.body === 'crux')" class="star-hint">✦ {{ mode === 'deck' ? '点击星点看回答 · 点击行星探索' : '点星靠近，再点看原回答' }}</div>
     <!-- 刘看山缩在右下角，台词进底部字幕 -->
     <div class="comms" aria-live="polite" :class="{ off: !line }">
       <span class="mono who"><i />kanshan</span>
@@ -656,16 +693,16 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
-    <nav v-if="mode === 'deck'" class="segs" aria-label="翻页">
-      <button v-for="(s, i) in slides" :key="s.label" class="seg" :class="{ on: i === idx, past: i < idx }"
+    <nav v-if="mode === 'deck'" class="segs" aria-label="翻页" @touchstart.passive="startSwipe" @touchend.passive="endSwipe" @touchcancel="swipe = null">
+      <button v-for="(s, i) in slides" :key="s.label" class="seg" :aria-current="i === idx ? 'step' : undefined" :class="{ on: i === idx, past: i < idx }"
               :style="{ '--p': i === idx ? (beat + 1) / s.beats.length : i < idx ? 1 : 0 }" @click="goTo(i)">
-        <span class="mono">{{ s.label }}</span>
+        <span class="chapter">{{ chapters[s.label] ?? s.label }}<small class="mono">{{ s.label }}</small></span>
         <span class="pips"><i v-for="(_, k) in s.beats" :key="k" :class="{ lit: i < idx || (i === idx && k <= beat) }" /></span>
       </button>
-      <button class="seg go" @click="explore"><span class="mono">explore →</span></button>
+      <button class="seg go" @click="explore"><span>探索 →</span></button>
       <div class="ctrl">
         <button class="mono" :disabled="idx <= 0 && beat <= 0" aria-label="上一步" @click="prev">←</button>
-        <button class="mono play" :class="{ hold: held }" @click="togglePlay">{{ held ? 'reading' : playing ? 'pause' : 'play' }}</button>
+        <button class="mono play" :class="{ hold: held }" @click="togglePlay">{{ held ? '阅读中' : playing ? '暂停' : '播放' }}</button>
         <button class="mono" aria-label="下一步" @click="next">→</button>
       </div>
     </nav>
@@ -673,9 +710,9 @@ onBeforeUnmount(() => {
       <button class="mono" aria-label="缩小" @click="scene?.zoomBy(1.3)">−</button>
       <span class="zbar"><span :style="{ width: Math.round(zoom * 100) + '%' }" /></span>
       <button class="mono" aria-label="放大" @click="scene?.zoomBy(0.75)">+</button>
-      <button class="mono" @click="reset">overview</button>
-      <button v-if="resumeAt" class="mono back" @click="backToTour">↩ back to tour</button>
-      <button v-else class="mono" @click="goTo(0, false); playing = true">replay ▸</button>
+      <button class="mono" @click="reset">全景</button>
+      <button v-if="resumeAt" class="mono back" @click="backToTour">↩ 回到演示</button>
+      <button v-else class="mono" @click="goTo(0, false); playing = true">重播 ▸</button>
       <span class="mono dim tip">scroll 缩放 · drag 旋转 · click 飞到星</span>
     </div>
   </section>
@@ -713,7 +750,19 @@ onBeforeUnmount(() => {
 .wide .meta b { font-size: clamp(28px, 3vw, 40px); }
 .wide .skip { margin-top: 0; }
 @keyframes in { from { opacity: 0; } }
-.lbl { color: var(--ink-3); }
+.lbl { color: var(--ink-2); display: flex; align-items: center; white-space: nowrap; }
+.subject { margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); font: 14px/1.5 sans-serif; }
+.star-hint { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); color: var(--camp-a); pointer-events: none; font-size: 13px; white-space: nowrap; }
+.chapter { white-space: nowrap; font-size: 14px; }
+.chapter small { display: block; font-size: 10px; color: var(--ink-3); }
+.seg.on .chapter { color: var(--camp-a); }
+.segs button:focus-visible { outline: 2px solid var(--camp-a); outline-offset: -3px; }
+.segs .ctrl { gap: 0; padding: 0 4px; }
+.segs .ctrl button { min-width: 44px; min-height: 44px; text-align: center; font-size: 14px; }
+@media (max-width: 1100px) {
+  .segs .seg { padding: 0 6px; justify-content: center; }
+  .chapter small, .star-hint { display: none; }
+}
 .lbl .num { color: var(--ink); margin-right: 10px; }
 h2 { font-size: clamp(24px, 2.4vw, 36px); line-height: 1.3; font-weight: 420; margin: 0; }
 h2.long { font-size: clamp(20px, 1.9vw, 28px); }
@@ -743,6 +792,7 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
 .meta > div { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; transition: opacity .5s, filter .5s; }
 .meta > div.hid { opacity: 0; filter: blur(4px); }
 .meta b { font: 500 clamp(24px, 2.2vw, 30px) var(--mono); }
+.basis { font-size: 13px; }
 .legend { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .legend li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--ink-3); transition: color .4s; }
 .legend li i { width: 8px; height: 8px; border-radius: 50%; opacity: .5; transition: opacity .4s, box-shadow .4s; }
@@ -769,7 +819,7 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
   border-left: 2px solid var(--c); border-radius: 3px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 0 40px rgba(var(--shadow-rgb), .4); transition: left .15s linear, top .15s linear; }
 .hud.deck { animation: card .6s .55s cubic-bezier(.16, 1, .3, 1) both; }
-.hud.voice { pointer-events: auto; width: 270px; --c: rgba(var(--fg), .5); padding: 9px 14px 11px; animation: card .5s 1.7s cubic-bezier(.16, 1, .3, 1) both; }
+.hud.voice { cursor: pointer; pointer-events: auto; width: 270px; --c: rgba(var(--fg), .5); padding: 9px 14px 11px; animation: card .5s 1.7s cubic-bezier(.16, 1, .3, 1) both; }
 .hud.voice p { font-size: 13.5px; margin-top: 4px; color: var(--ink); opacity: .88; }
 .vline { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; animation: in .4s 1.6s both; }
 .vline line { stroke: rgba(var(--fg), .35); stroke-width: 1; stroke-dasharray: 3 3; }
@@ -900,7 +950,14 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
 @media (max-width: 1100px) { .pips, .tip { display: none; } }
 @media (max-width: 760px) {
   .stage { min-height: 600px; }
-  .scene { height: calc(100% - 48px); }
+  .scene { height: calc(100% - 90px); }
+  .deck .copy { bottom: 90px; touch-action: pan-y; overflow-y: auto; }
+  .deck .copy.hudt { top: auto; max-height: 40%; background: linear-gradient(0deg, var(--paper) 72%, transparent); }
+  .deck .hudt .cin { padding: 20px 16px; gap: 8px; }
+  .deck .cin { height: auto; min-height: 100%; }
+  .star-hint { display: block; top: auto; bottom: 96px; z-index: 3; background: var(--paper); }
+  .deck .star-hint { top: 50%; bottom: auto; background: rgba(var(--bg), .75); }
+  .subject { font-size: 12px; }
   .copy, .copy.wide { width: 100%; top: auto; bottom: 48px; max-height: 50%; border-right: 0;
     background: linear-gradient(0deg, rgba(var(--bg), .96) 80%, transparent); }
   .copy.wide { max-height: none; top: 0; }
@@ -910,12 +967,16 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
   h2, h2.long { font-size: 20px; }
   .meta b { font-size: 22px; }
   .hud { width: min(300px, calc(100vw - 24px)); left: 12px !important; top: 64px !important; }
-  .segs { height: 48px; }
+  .segs { height: 90px; flex-wrap: wrap; touch-action: pan-y; }
+  .segs .seg { height: 44px; padding: 0; }
+  .chapter { font-size: clamp(11px, 3vw, 13px); }
+  .segs .seg.go { position: absolute; bottom: 0; left: 0; padding: 0 16px; font-size: 14px; }
+  .segs .ctrl { flex-basis: 100%; justify-content: flex-end; border-top: 1px solid var(--line); }
   .seg .mono { display: none; }
-  .seg.go { flex: none; padding: 0 10px; white-space: nowrap; }
-  .seg.go .mono { display: inline; }
+  .seg.go { flex: none; white-space: nowrap; }
+
   .seg { padding: 0; }
-  .ctrl { gap: 12px; padding: 0 12px; }
+
   .buddy-slot, .hcard, .comms, .voice, .vline, .vring { display: none; }
   .tools { display: flex; left: 12px; right: 12px; bottom: 56px; justify-content: space-between; }
   .poke, .hud.menu { display: none; }

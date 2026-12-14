@@ -5,6 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { QuickDeep, QuickSource, QuickWidget as QW } from '../api'
 import { api, ApiError, quickApi, quickStream } from '../api'
+import { offline, demoPath, demo } from '../lib/demo'
 import { BRAND } from '../brand'
 import MiniMap from '../components/MiniMap.vue'
 import QuickAsk from '../components/QuickAsk.vue'
@@ -164,7 +165,7 @@ onBeforeUnmount(() => abort?.abort())
         <span v-if="st.sources.length">知乎 {{ zhihuCount }} 条<template v-if="webCount"> · 网页 {{ webCount }} 条</template></span>
         <span v-if="elapsed && !st.cached">{{ elapsed.toFixed(1) }} 秒</span>
         <span v-if="st.cached && st.phase === 'done'">已存的回答</span>
-        <button v-if="st.qid && st.phase === 'done'" type="button" class="qshare mono" @click="share">{{ copied ? '已复制 ✓' : '分享链接' }}</button>
+        <button v-if="!offline && st.qid && st.phase === 'done'" type="button" class="qshare mono" @click="share">{{ copied ? '已复制 ✓' : '分享链接' }}</button>
       </div>
       <h1>{{ st.question }}</h1>
     </header>
@@ -180,7 +181,7 @@ onBeforeUnmount(() => abort?.abort())
           <p :class="{ lead: i === 0 }">
             <template v-for="(s, j) in segs(p)" :key="j">
               <a v-if="s.t === 'cite'" class="cite mono" :class="{ on: hovered === s.id }" :href="byId[s.id].url" target="_blank" rel="noopener"
-                 :title="byId[s.id].title" @mouseenter="hovered = s.id; scrollToSource(s.id)" @mouseleave="hovered = null">{{ s.id.slice(1) }}</a>
+                 :title="byId[s.id].title" :aria-label="'来源 ' + s.id.slice(1) + ' ' + byId[s.id].title" @focus="hovered = s.id; scrollToSource(s.id)" @blur="hovered = null" @mouseenter="hovered = s.id; scrollToSource(s.id)" @mouseleave="hovered = null">{{ s.id.slice(1) }}</a>
               <b v-else-if="s.t === 'b'">{{ s.v }}</b>
               <template v-else>{{ s.v }}</template>
             </template>
@@ -191,7 +192,7 @@ onBeforeUnmount(() => abort?.abort())
 
         <p v-if="st.phase === 'error'" class="err" role="alert">{{ st.error }}</p>
 
-        <section v-if="st.phase === 'done' && st.deep?.suggest" class="deep" :class="{ has: st.deep.topic_id }" :style="{ '--lc': lens?.color ?? 'var(--camp-a)' }"
+        <section v-if="!offline && st.phase === 'done' && st.deep?.suggest" class="deep" :class="{ has: st.deep.topic_id }" :style="{ '--lc': lens?.color ?? 'var(--camp-a)' }"
                  @click="st.deep.topic_id && goDeep()">
           <div v-if="st.deep.topic_id" class="cst"><MiniMap :topic-id="st.deep.topic_id" /></div>
           <div class="dtxt">
@@ -205,9 +206,10 @@ onBeforeUnmount(() => abort?.abort())
             <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M6 3h7v7" /></svg>
           </button>
         </section>
-        <p v-if="st.phase === 'done'" class="note mono">内容由 AI 依据下列来源整理，可能有误；每条论断都可点开原文核对。</p>
+        <p v-if="st.phase === 'done'" class="note mono">内容由 AI 整理，可能有误。点击来源编号可核对原文。</p>
         <ZhidaCompare v-if="st.phase === 'done' && st.qid" :qid="st.qid" />
-        <QuickAsk v-if="st.phase === 'done' && st.qid" :qid="st.qid" :lens="st.route?.lens" :sources="byId" :hovered="hovered" @hover="hovered = $event" />
+        <button v-if="offline && st.phase === 'done'" class="btn" @click="go(demoPath)">离线星图示例 · {{ demo.question }} →</button>
+        <QuickAsk v-if="!offline && st.phase === 'done' && st.qid" :qid="st.qid" :lens="st.route?.lens" :sources="byId" :hovered="hovered" @hover="hovered = $event" />
       </article>
 
       <aside ref="sourcesEl" class="sources" aria-label="来源">
@@ -229,7 +231,7 @@ onBeforeUnmount(() => abort?.abort())
 </template>
 
 <style scoped>
-.quick { padding-top: 40px; padding-bottom: 80px; }
+.quick { background: linear-gradient(90deg, transparent, rgba(var(--bg), .78) 6%, rgba(var(--bg), .78) 94%, transparent); padding-top: 40px; padding-bottom: 80px; }
 .qhead { margin-bottom: 26px; }
 .meta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 .qshare { all: unset; cursor: pointer; margin-left: auto; padding: 2px 9px; border-radius: 4px; border: 1px solid var(--line); color: var(--ink-2); font-size: 11px; transition: border-color .2s, color .2s; }
@@ -240,14 +242,14 @@ h1 { font-size: clamp(26px, 3.4vw, 38px); margin: 10px 0 0; font-weight: 420; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 40px; align-items: start; }
 .answer { font-size: 16px; line-height: 1.85; min-height: 40vh; }
 .answer p { margin: 0 0 14px; color: var(--ink-2); }
-.answer p.lead { color: var(--ink); font-size: 18px; }
+.answer p.lead { padding: 8px 14px; border-left: 2px solid var(--camp-a); background: linear-gradient(90deg, rgba(var(--camp-a-rgb), .07), transparent); color: var(--ink); font-size: 18px; }
 .answer b { color: var(--ink); font-weight: 500; }
 /* 生成中：最后一段末尾一颗闪烁的星作光标 */
 .answer.writing > p:last-of-type::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%;
   background: var(--ink); box-shadow: 0 0 10px 2px rgba(var(--fg), .55); animation: blink 1s steps(2) infinite; vertical-align: middle; }
 @keyframes blink { 50% { opacity: .15; } }
-.cite { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin: 0 2px; border-radius: 9px;
-  border: 1px solid var(--line); font-size: 10.5px; color: var(--ink-3); text-decoration: none; vertical-align: 2px; line-height: 1;
+.cite { display: inline-grid; place-items: center; min-width: 23px; height: 23px; padding: 0 4px; margin: 0 2px; border-radius: 9px;
+  border: 1px solid var(--line); font-size: 12px; color: var(--camp-a); text-decoration: none; vertical-align: 2px; line-height: 1;
   transition: border-color .2s, color .2s, background .2s; }
 .cite:hover, .cite.on { border-color: var(--camp-a); color: var(--ink); background: rgba(var(--camp-a-rgb), .12); }
 .probe { display: flex; align-items: center; gap: 12px; color: var(--ink-3); padding: 12px 0 24px; }
@@ -276,7 +278,7 @@ h1 { font-size: clamp(26px, 3.4vw, 38px); margin: 10px 0 0; font-weight: 420; }
   transition: background .2s, opacity .2s; animation: src-in .5s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes src-in { from { opacity: 0; transform: translateX(8px); } }
 .src.cited { opacity: 1; }
-.src:hover, .src.on { background: rgba(var(--hi), .05); opacity: 1; }
+.src:hover, .src.on { box-shadow: inset 2px 0 var(--camp-a); background: rgba(var(--camp-a-rgb), .1); opacity: 1; }
 .src.on { box-shadow: inset 2px 0 0 var(--camp-a); }
 .src .n { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line); font-size: 10.5px; color: var(--ink-3); }
 .src.web .n { border-style: dashed; }

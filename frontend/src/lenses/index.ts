@@ -16,8 +16,8 @@ export const lensPlugin = (t: Topic): LensPlugin => PLUGINS[t.lens ?? 'debate'] 
 export function lensMetrics(t: Topic): [string, string][] {
   const m = lensPlugin(t).metrics?.(t)
   if (m) return m
-  return [[String(t.summary.answer_count), 'answers'], [String(t.camps.length), 'planets'],
-    [String(t.summary.consensus_count), 'common ground'], [String(t.summary.crux_count), 'fault lines']]
+  return [[String(t.summary.answer_count), '回答'], [String(t.camps.length), '阵营'],
+    [String(t.summary.consensus_count), '共识'], [String(t.summary.crux_count), '分歧']]
 }
 
 export function openingSlide(t: Topic, ctx: DeckCtx): Slide {

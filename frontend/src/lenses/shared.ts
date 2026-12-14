@@ -15,6 +15,11 @@ export const KIND_NOTE: Record<string, string> = {
 
 export const pct = (a: number) => Math.round(a * 100)
 export const year = (s: number) => new Date(s * 1000).getFullYear()
+export function campBasis(t: Topic): string {
+  const grouped = t.camps.reduce((sum, c) => sum + c.size, 0)
+  const rest = t.summary.answer_count - grouped
+  return `占比按已归类的 ${grouped} 条回答计算` + (rest > 0 ? `，另有 ${rest} 条未归类` : '')
+}
 export const propOf = (t: Topic, id: string) => t.propositions.find(p => p.id === id)
 export const campIndex = (t: Topic, id: string) => t.camps.findIndex(c => c.id === id)
 /** 某个阵营的回答拿到的赞同总数（星球大小用的就是它） */

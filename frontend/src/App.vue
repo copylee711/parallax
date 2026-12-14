@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { BRAND } from './brand'
+import { offline } from './lib/demo'
 import AccountMenu from './components/AccountMenu.vue'
 import SpaceBackdrop from './components/SpaceBackdrop.vue'
 import ActivatePage from './pages/ActivatePage.vue'
@@ -36,12 +37,13 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
   <SpaceBackdrop />
   <header class="top" :class="{ float: ui.immersive }">
     <div class="bar">
-      <a class="brand cell" href="/" @click="linkClick($event, '/')">
+      <a class="brand cell" :aria-label="BRAND" href="/" @click="linkClick($event, '/')">
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="6" cy="9" r="3.2" /><circle cx="13" cy="9" r="2" /><path d="M1 9h16" /></svg>
-        {{ BRAND }}
+        <span>{{ BRAND }}</span>
       </a>
       <span class="cell grow label">zhihu, mapped as stars · zhihu hackathon s3</span>
-      <AccountMenu v-if="!ui.immersive" />
+      <AccountMenu v-if="!ui.immersive && !offline" />
+      <span v-if="!ui.immersive && offline" class="cell label">离线演示</span>
       <nav class="cell"><a href="/about" @click="linkClick($event, '/about')">about</a></nav>
     </div>
     <div v-if="!ui.immersive" class="trail" :class="{ on: scrollable }" aria-hidden="true">
@@ -104,4 +106,8 @@ nav a:hover { color: var(--ink); }
 .missing h1 { font-size: 36px; margin: 10px 0 24px; }
 .foot { border-top: 1px solid var(--line); padding: 22px 0 30px; }
 @media (max-width: 640px) { .grow { visibility: hidden; padding: 0; } .cell { padding: 0 16px; } .float nav { display: none; } }
+@media (max-width: 380px) {
+  .float .brand span { display: none; }
+  .float .brand { padding: 0 10px; }
+}
 </style>
