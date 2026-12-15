@@ -43,6 +43,13 @@ canvas#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0}
 .hud .prog{width:160px;height:1px;background:rgba(230,237,243,.12);position:relative}
 .hud .prog i{position:absolute;left:0;top:-1px;height:3px;background:var(--ink);box-shadow:0 0 10px rgba(230,237,243,.6);transition:width .6s cubic-bezier(.2,.7,.2,1)}
 .hud .right{display:flex;align-items:center;gap:22px}
+/* 演讲读秒：翻过封面开始，按 T 归零重计。平时几乎看不见，4:30 起变金色，过 5:00 变红 */
+.clock{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:.08em;opacity:.32;transition:color .8s,opacity .8s}
+.clock.on{opacity:.5}
+.clock.warn{color:var(--gold);opacity:.75}
+.clock.over{color:var(--opp);opacity:.8}
+#demoBar .clock{font-size:13px;color:var(--ink-3);margin-right:4px}
+#demoBar .clock.warn{color:var(--gold)}#demoBar .clock.over{color:var(--opp)}
 
 /* ---------------- 页 ---------------- */
 .deck{position:fixed;inset:0;z-index:2}
@@ -410,7 +417,7 @@ h2{font-size:48px;line-height:1.28}
 <div class="hud" aria-hidden="true">
   <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
   <div class="top"><span class="brand"><i></i>Parallax</span><span>zhihu hackathon s3 · finals</span></div>
-  <div class="bottom"><span class="sec">parallax.copylee.cn</span><span class="right"><span class="prog"><i id="prog"></i></span><span id="count"></span></span></div>
+  <div class="bottom"><span class="sec">parallax.copylee.cn</span><span class="right"><span class="clock" id="clock">00:00</span><span class="prog"><i id="prog"></i></span><span id="count"></span></span></div>
 </div>
 
 <button id="fullscreen" type="button" title="进入全屏 (F)" aria-label="进入全屏" aria-pressed="false" aria-keyshortcuts="F">
@@ -423,6 +430,7 @@ h2{font-size:48px;line-height:1.28}
 <div id="demo" hidden>
   <div id="demoBar">
     <strong id="demoMode"></strong>
+    <span class="clock" id="demoClock">00:00</span>
     <button id="switchDemo" type="button"></button>
     <button id="returnDeck" type="button">返回讲解<span> · 第 4 屏</span> →</button>
   </div>
@@ -687,12 +695,37 @@ addEventListener('afterprint',()=>slides.forEach((s,i)=>s.inert=i!==cur));
 // 在线版不随附离线演示包，不显示那个按钮
 if (location.protocol.startsWith('http')) document.getElementById('offlineLink').remove();
 
+// ---------- 演讲读秒 ----------
+// 翻过封面自动开始，按 T 归零重计；起点存在 sessionStorage，误刷新页面不会清零
+const clocks = [document.getElementById('clock'), document.getElementById('demoClock')];
+const store = { get(){ try { return Number(sessionStorage.getItem('pitch-clock')) || 0 } catch { return 0 } },
+                set(v){ try { sessionStorage.setItem('pitch-clock', v) } catch {} } };   // 某些预览环境不给存储，读秒照常走
+let clockStart = store.get();
+function tickClock(){
+  const s = clockStart ? Math.max(0, Math.floor((Date.now() - clockStart) / 1000)) : 0;
+  const text = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  for (const c of clocks) {
+    c.textContent = text;
+    c.classList.toggle('on', !!clockStart);
+    c.classList.toggle('warn', s >= 270 && s < 300);
+    c.classList.toggle('over', s >= 300);
+  }
+}
+function startClock(reset){
+  if (clockStart && !reset) return;
+  clockStart = Date.now();
+  store.set(clockStart);
+  tickClock();
+}
+tickClock(); setInterval(tickClock, 500);
+
 // ---------- 翻页：键盘 / 翻页笔 / 鼠标滚轮 / 触摸滑动 / 点击 ----------
 const slides = [...document.querySelectorAll('.slide')];
 let cur = -1;
 function show(i){
   i = Math.max(0, Math.min(slides.length - 1, i));
   if (i === cur) return;
+  if (cur !== -1 && i > 0) startClock(false);   // 第一次翻过封面才开始计时；直接带 #3 打开不算
   slides.forEach((s, k) => { s.classList.toggle('on', k === i); s.classList.toggle('prev', k < i); });
   cur = i;
   countUp(i===3 && !motion.matches);
@@ -719,6 +752,7 @@ const onlineLink=document.getElementById('demoLink');
 const localLink=document.getElementById('offlineLink');
 function startDemo(link){
   if(!link)return;
+  startClock(false);
   const online=link===onlineLink;
   document.getElementById('demoMode').textContent=online?'线上演示':'离线演示';
   swap.hidden=!localLink;
@@ -769,6 +803,7 @@ addEventListener('keydown', e => {
   else if (e.key.toLowerCase() === 'd') startDemo(onlineLink);
   else if (e.key.toLowerCase() === 'o') startDemo(localLink);
   else if (e.key.toLowerCase() === 'f') toggleFullscreen();
+  else if (e.key.toLowerCase() === 't') startClock(true);
 });
 // 滚轮：一次手势只翻一页。触控板的惯性滚动会连续触发很多次：翻过一页后，要等滚轮停下 0.2 秒才算新的一次手势；
 // 两次翻页之间至少隔 0.45 秒，滚动量累计到阈值才翻
