@@ -552,6 +552,13 @@ export class StarScene {
     return { x: p.x, y: p.y, r: Math.min(this.canvas.clientHeight * 0.36, Math.max(24, Math.hypot(q.x - p.x, q.y - p.y))), kind: f.kind, i: f.kind === 'camp' ? f.i : -1 }
   }
 
+  /** 标签跟随行星一起转动，以星群中心为基准向上或向下偏移。 */
+  campLabel(i: number, below: boolean) {
+    const center = this.centers[i].clone().applyMatrix4(this.points.matrixWorld)
+    center.y += below ? -1.9 : 1.9
+    return this.project(center)
+  }
+
   /** 世界坐标 → 画布像素，给 HTML 标签定位 */
   project(v: THREE.Vector3) {
     const p = v.clone().project(this.camera)

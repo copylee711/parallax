@@ -40,12 +40,15 @@ async function out() { await logout(); close() }
 
 <template>
   <div ref="root" class="acct">
-    <button type="button" class="trigger" :aria-expanded="account.panel" @click="toggle">
+    <button type="button" class="trigger" :aria-label="user ? user.name + (user.privileged ? '，特权账户' : '，账户') : '登录'" :aria-expanded="account.panel" @click="toggle">
       <template v-if="user">
         <img v-if="user.avatar" :src="user.avatar" alt="" referrerpolicy="no-referrer">
         <span v-else class="ph">{{ user.name.slice(0, 1) }}</span>
         <span class="nm">{{ user.name }}</span>
-        <i v-if="user.privileged" class="vip mono">特权</i>
+        <svg v-if="user.privileged" class="vip" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+          <title>特权账户</title>
+          <path d="m12 2 3.1 6.5 7.1 1-5.15 5.05L18.3 22 12 18.5 5.7 22l1.25-7.45L1.8 9.5l7.1-1Z" />
+        </svg>
       </template>
       <span v-else class="mono in">登录</span>
     </button>
@@ -95,7 +98,7 @@ async function out() { await logout(); close() }
 .ph { display: grid; place-items: center; font-size: 12px; background: rgba(var(--camp-a-rgb), .2); color: var(--ink); }
 .nm { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .in { font-size: 12px; }
-.vip { font-style: normal; font-size: 10px; padding: 1px 5px; border-radius: 4px; color: var(--amber); border: 1px solid rgba(var(--amber-rgb), .5); }
+.vip { flex: none; fill: var(--amber); stroke: var(--amber); stroke-linejoin: round; filter: drop-shadow(0 0 4px rgba(var(--amber-rgb), .3)); }
 .panel { position: absolute; top: calc(100% + 8px); right: 8px; width: 300px; padding: 16px; border-radius: 8px; z-index: 60;
   background: rgba(var(--bg2), .985); border: 1px solid rgba(var(--fg), .16); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 12px 48px rgba(var(--shadow-rgb), .35); display: flex; flex-direction: column; gap: 12px; }
@@ -130,5 +133,9 @@ async function out() { await logout(); close() }
 .link .zh { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 3px; background: #fff; color: #1772f6; font-size: 11px; font-weight: 700; }
 .logout { all: unset; cursor: pointer; align-self: flex-start; font-size: 11.5px; color: var(--ink-3); }
 .logout:hover { color: var(--ink); }
-@media (max-width: 640px) { .nm { display: none; } .panel { position: fixed; top: 64px; left: 8px; right: 8px; width: auto; } }
+@media (max-width: 640px) {
+  .nm { display: none; }
+  .trigger { gap: 6px; padding: 0 12px; }
+  .panel { position: fixed; top: 64px; left: 8px; right: 8px; width: auto; }
+}
 </style>

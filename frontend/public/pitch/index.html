@@ -227,6 +227,21 @@ h2{font-size:48px;line-height:1.28}
 .url{margin-top:14px;text-align:center;font-family:var(--mono);font-size:18px;letter-spacing:.04em}
 .url small{display:block;color:var(--ink-3);font-size:.78em;margin-top:6px;letter-spacing:.12em}
 
+#demo:not([hidden]){position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--bg)}
+#demoBar{display:flex;align-items:center;gap:12px;padding:0 12px;height:40px;flex:none;border-bottom:1px solid var(--line);background:#0b1119;font-size:14px}
+#demoBar strong{margin-right:auto;font-weight:500;color:var(--ink-2)}
+#demoBar strong::before{content:"";display:inline-block;vertical-align:2px;margin-right:9px;width:6px;height:6px;border-radius:50%;background:var(--a);box-shadow:0 0 8px var(--a)}
+#demoBar button{font:inherit;cursor:pointer}
+#demoBar button:not(#fullscreen){background:transparent;border:0;color:var(--ink-2);height:100%;padding:0 10px}
+#demoBar #returnDeck{color:var(--a);border-left:1px solid var(--line);padding-left:20px}
+#demoBar button:hover{background:#1b2d38}
+#demoBar #fullscreen{width:31px;height:31px}
+#demo iframe{width:100%;flex:1;min-height:0;border:0;display:block}
+@media (max-width:520px){
+  #demoBar{gap:4px;padding:0 6px;font-size:13px}
+  #demoBar #returnDeck{padding-left:10px}
+  #returnDeck span{display:none}
+}
 #portrait{display:none}
 @media screen and (orientation:portrait){
   #portrait{position:fixed;top:calc(50% + var(--half-height) + 10px);bottom:0;overflow:auto;display:grid;align-content:start;width:100%;justify-items:center;gap:10px;color:var(--ink-2);font-size:14px}
@@ -248,7 +263,7 @@ h2{font-size:48px;line-height:1.28}
 @media print{
   html,body{overflow:visible;height:auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #stage,#stage .deck{position:static;transform:none;width:1280px;height:auto;overflow:visible;isolation:auto}
-  canvas#sky,.glow,.grid,.hud,#fullscreen,#fsNotice,#offlineLink,.btn kbd{display:none}
+  canvas#sky,.glow,.grid,.hud,#fullscreen,#fsNotice,#offlineLink,.btn kbd,#demo:not([hidden]){display:none}
   .slide,.slide.on,.slide.prev{position:relative;opacity:1;visibility:visible;transform:none;break-after:page;break-inside:avoid;width:1280px;height:720px;background:radial-gradient(ellipse at top left,#102128,transparent 55%),radial-gradient(ellipse at bottom right,#201711,transparent 50%),var(--bg)}
   .slide:last-child{break-after:auto}
   .slide:after{content:"Parallax    /    知乎黑客松 S3     ·     parallax.copylee.cn";white-space:pre;position:absolute;bottom:28px;left:90px;font:14px var(--mono);color:#a9bacb}
@@ -405,6 +420,13 @@ h2{font-size:48px;line-height:1.28}
   </svg>
 </button>
 </div>
+<div id="demo" hidden>
+  <div id="demoBar">
+    <strong id="demoMode"></strong>
+    <button id="switchDemo" type="button"></button>
+    <button id="returnDeck" type="button">返回讲解<span> · 第 4 屏</span> →</button>
+  </div>
+</div>
 <div id="fsNotice" role="status"></div>
 <div id="portrait">
   <span>横屏观看，星图更清晰</span>
@@ -458,6 +480,9 @@ const stage = document.getElementById('stage');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const fullscreen=document.getElementById('fullscreen');
 const notice=document.getElementById('fsNotice');
+const demo=document.getElementById('demo');
+const demoBar=document.getElementById('demoBar');
+const swap=document.getElementById('switchDemo');
 const portraitNav=document.querySelector('#portrait nav');
 let noticeTimer;
 function syncFullscreen(){
@@ -490,7 +515,7 @@ function fitStage(){
   stage.style.setProperty('--fit',fit);
   stage.style.setProperty('--stage-width',innerWidth/fit+'px');
   stage.style.setProperty('--control-scale',Math.max(1,1/fit));
-  const host=innerHeight>=innerWidth?portraitNav:stage;
+  const host=!demo.hidden?demoBar:innerHeight>=innerWidth?portraitNav:stage;
   if(fullscreen.parentNode!==host)host.append(fullscreen);
   document.body.style.setProperty('--half-height', (360*fit)+'px');
 }
@@ -640,7 +665,7 @@ function countUp(animate){
   tick(start);
 }
 function syncMotion(){
-  cancelAnimationFrame(frameId);skyFrame(0);
+  cancelAnimationFrame(frameId);if(demo.hidden)skyFrame(0);
   document.querySelectorAll('svg').forEach(svg=>motion.matches?svg.pauseAnimations():svg.unpauseAnimations());
   if(motion.matches)countUp(false);
 }
@@ -681,28 +706,67 @@ for(const link of document.querySelectorAll('.go a')){
   mirror.removeAttribute('id');mirror.querySelector('kbd').remove();
   document.getElementById('launch').append(mirror);
 }
-function openLink(id){
-  const link=document.getElementById(id);
-  if(link)window.open(link.href,'_blank','noopener');
+// 全屏始终由外层文档持有。嵌入演示，结束时销毁实例，避免后台继续渲染星图。
+const onlineLink=document.getElementById('demoLink');
+const localLink=document.getElementById('offlineLink');
+function startDemo(link){
+  if(!link)return;
+  const online=link===onlineLink;
+  document.getElementById('demoMode').textContent=online?'线上演示':'离线演示';
+  swap.hidden=!localLink;
+  swap.textContent=online?'切到离线':'切到线上';
+  swap.onclick=()=>startDemo(online?localLink:onlineLink);
+  demo.hidden=false;
+  cancelAnimationFrame(frameId);
+  fitStage();
+  stage.inert=true;
+  document.getElementById('portrait').inert=true;
+  document.getElementById('portrait').style.visibility='hidden';
+  demo.querySelector('iframe')?.remove();
+  const frame=document.createElement('iframe');
+  frame.title='Parallax 产品演示';
+  frame.src=link.href;
+  frame.addEventListener('load',()=>frame.focus(),{once:true});
+  demo.append(frame);
+}
+document.getElementById('returnDeck').onclick=()=>{
+  demo.querySelector('iframe')?.remove();
+  demo.hidden=true;
+  syncMotion();
+  stage.inert=false;
+  document.getElementById('portrait').inert=false;
+  document.getElementById('portrait').style.visibility='';
+  fitStage();
+  show(3);
+};
+for(const link of document.querySelectorAll('.go a,#launch a')){
+  link.addEventListener('click',e=>{
+    e.preventDefault();
+    startDemo(link.href===onlineLink.href?onlineLink:localLink);
+  });
 }
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.repeat) return;
+  if (!demo.hidden) {
+    if(e.key.toLowerCase()==='f')toggleFullscreen();
+    return;
+  }
   if ((e.key==='Enter'||e.key===' ') && e.target.closest?.('a,button')) return;
   if (['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(e.key)) { e.preventDefault(); next(); }
   else if (['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key)) { e.preventDefault(); prev(); }
   else if (e.key === 'Home') show(0);
   else if (e.key === 'End') show(slides.length - 1);
   else if (/^[1-9]$/.test(e.key)) show(+e.key - 1);
-  else if (e.key.toLowerCase() === 'd') openLink('demoLink');
-  else if (e.key.toLowerCase() === 'o') openLink('offlineLink');
+  else if (e.key.toLowerCase() === 'd') startDemo(onlineLink);
+  else if (e.key.toLowerCase() === 'o') startDemo(localLink);
   else if (e.key.toLowerCase() === 'f') toggleFullscreen();
 });
 // 滚轮：一次手势只翻一页。触控板的惯性滚动会连续触发很多次：翻过一页后，要等滚轮停下 0.2 秒才算新的一次手势；
 // 两次翻页之间至少隔 0.45 秒，滚动量累计到阈值才翻
 let wheelAcc = 0, wheelFired = false, wheelLast = 0, wheelIdle = 0;
 addEventListener('wheel', e => {
-  if (e.ctrlKey || e.target.closest?.('#portrait')) return;
+  if (!demo.hidden || e.ctrlKey || e.target.closest?.('#portrait')) return;
   e.preventDefault();
   clearTimeout(wheelIdle); wheelIdle = setTimeout(() => { wheelAcc = 0; wheelFired = false; }, 200);
   const now = performance.now();
@@ -713,9 +777,9 @@ addEventListener('wheel', e => {
   wheelAcc = 0; wheelFired = true; wheelLast = now;
 }, { passive: false });
 let touchY = null, touchX = null;
-addEventListener('touchstart', e => { touchY = e.touches.length===1 && !e.target.closest?.('#portrait') ? e.touches[0].clientY : null; touchX=e.touches[0].clientX; }, { passive: true });
+addEventListener('touchstart', e => { touchY = demo.hidden && e.touches.length===1 && !e.target.closest?.('#portrait') ? e.touches[0].clientY : null; touchX=e.touches[0].clientX; }, { passive: true });
 addEventListener('touchend', e => {
-  if (touchY == null) return;
+  if (!demo.hidden || touchY == null) return;
   const dy = touchY - e.changedTouches[0].clientY; touchY = null;
   const dx=touchX-e.changedTouches[0].clientX;
   const delta=Math.abs(dx)>Math.abs(dy)?dx:dy;

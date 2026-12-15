@@ -344,22 +344,31 @@ function frame() {
     if (p.star && !seenStar) { seenStar = true; say('每颗星是一个回答。点它飞过去，再点一下读原文。', 6000) }
   }
   const showLabels = k && k !== 'time' && k !== 'verdict' && !reticle.value && !(mode.value === 'explore' && near.value.camp)
+  // 双阵营总览两侧对齐。桌面讲解文字在左上，手机讲解文字在下方。
+  const paired = t.value.camps.length === 2 && !isReview.value && !gd.value && !pd.value
+  const below = paired && mode.value === 'deck' && !narrow()
+  const compact = narrow() || (paired && W.value - insetPx.value < 850)
   labels.value = showLabels
     ? t.value.camps.map((c, i) => {
-      const p = scene!.project(scene!.centers[i].clone().setY(1.9))
+      const p = scene!.campLabel(i, below)
       const r = isReview.value ? aspectOf(c.id)?.rate : undefined
       const gn = gd.value ? nodeOf(c.id) : undefined
       const po = pd.value ? optionOf(c.id) : undefined
-      const isNarrow = narrow()
-      const sub = gn ? '' : po ? (po.stale ? '可能过时' : '') : isReview.value ? (isNarrow ? `${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}`) : (isNarrow ? `${c.size} 答 · ${campVotes(c.id)} 赞` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`)
-      const x = isNarrow && W.value > 180 ? Math.max(76, Math.min(W.value - 76, p.x)) : p.x
-      return { x, y: p.y, text: c.label, sub, color: colorOf(i) }
+      const sub = gn ? '' : po ? (po.stale ? '可能过时' : '') : isReview.value ? (compact ? `${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}` : `aspect-0${i + 1} · ${c.size} 提及 · ${r == null ? '—' : pct(r) + '% 好评'}`) : (compact ? `${c.size} 答 · ${campVotes(c.id)} 赞` : `planet-0${i + 1} · ${c.size} answers · ${campVotes(c.id)} 赞同`)
+      const margin = compact ? 76 : 140
+      const left = paired ? insetPx.value : 0
+      const inView = !p.behind && p.x > left && p.x < W.value && p.y > 0 && p.y < H.value
+      const x = (compact || paired) && inView && W.value - left > margin * 2
+        ? Math.max(left + margin, Math.min(W.value - margin, p.x)) : p.x
+      // 标签以底边为锚点，给两行文字、顶部导航和底部解说留空。
+      const y = below ? Math.min(H.value - 64, p.y + 68) : paired && inView ? Math.max(140, p.y) : p.y
+      return { x, y, text: c.label, sub, color: colorOf(i) }
     })
     : []
   // 演示时标签不压左上角的标题区（星座节点多，最容易压上去）
   const tr = mode.value === 'deck' ? readEl.value?.getBoundingClientRect() : null
   const cr = canvas.value?.getBoundingClientRect()
-  if (tr && cr && tr.width) {
+  if (!paired && tr && cr && tr.width) {
     labels.value = labels.value.filter(l => !(l.x > tr.left - cr.left - 60 && l.x < tr.right - cr.left + 60 && l.y > tr.top - cr.top - 30 && l.y < tr.bottom - cr.top + 30))
   }
   if (k === 'time') {
@@ -372,7 +381,7 @@ function frame() {
 }
 
 /** 卡片挨着目标放：右边放得下就放右边，否则放左边；上下不出画面 */
-const insetPx = computed(() => (narrow() || mode.value === 'deck' ? 0 : collapsed.value ? 40 : 340))
+const insetPx = computed(() => (W.value <= 760 || mode.value === 'deck' ? 0 : collapsed.value ? 40 : 340))
 const readEl = ref<HTMLElement>()
 function place(x: number, y: number, r: number, w = 300, h = 210) {
   const right = x + r + 28 + w < W.value - 150
@@ -968,7 +977,9 @@ h2.asked { font-size: clamp(18px, 1.8vw, 24px) !important; color: var(--ink-2); 
   .deck .hudt .cin { padding: 20px 16px; gap: 8px; }
   .deck .cin { height: auto; min-height: 100%; }
   .star-hint { display: block; top: auto; bottom: 96px; z-index: 3; background: var(--paper); }
-  .deck .star-hint { top: 50%; bottom: auto; background: rgba(var(--bg), .75); }
+  /* 避开底部翻页栏和最高占四成的讲解区，聚焦回答卡时让出画面。 */
+  .deck .star-hint { top: min(50%, calc(60% - 104px)); bottom: auto; background: rgba(var(--bg), .75); }
+  .deck .reticle ~ .star-hint { display: none; }
   .subject { font-size: 12px; }
   .copy, .copy.wide { width: 100%; top: auto; bottom: 48px; max-height: 50%; border-right: 0;
     background: linear-gradient(0deg, rgba(var(--bg), .96) 80%, transparent); }

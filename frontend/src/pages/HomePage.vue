@@ -500,11 +500,25 @@ async function submit(question = q.value) {
 .skel { height: 170px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); animation: shimmer 1.4s ease-in-out infinite; }
 @keyframes shimmer { 50% { opacity: .4; } }
 @media (max-width: 760px) {
-  .inner { grid-template-columns: 1fr; --pb: 48px; }   /* 手机不显示刘看山，星球只在右下露一角 */
+  .inner { grid-template-columns: minmax(0, 1fr); --pb: 48px; }   /* 手机不显示刘看山，星球只在右下露一角 */
   .buddy { display: none; }
   .title { white-space: normal; }
-  .ask { flex-direction: column; }
+  .ask { gap: 0; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: rgba(var(--bg), .82);
+    transition: border-color .3s, box-shadow .4s; }
+  .ask:focus-within { border-color: rgba(var(--fg), .45); box-shadow: 0 0 0 4px rgba(var(--fg), .05), 0 0 32px rgba(var(--camp-a-rgb), .12); }
+  .ask input, .ask input:focus { padding: 0 8px 0 32px; background: transparent; border: 0; box-shadow: none; }
+  .ask input::placeholder { font-size: 14px; color: var(--ink-3); }
+  .scope { left: 8px; }
+  .scan { bottom: -4px; }
+  .ask .go { flex: none; justify-content: center; min-height: 44px; padding: 0 13px; gap: 5px; border-radius: 6px; white-space: nowrap; }
+  .ask.bad { border-color: var(--opp); box-shadow: 0 0 0 3px rgba(var(--opp-rgb), .18); }
+  .ask.bad input { animation: none; }
   .rows a { grid-template-columns: 4.2em 1fr auto; gap: 10px; padding: 11px 12px; }
   .rows .n, .rows .rd { display: none; }
-  }
+}
+@media (max-width: 360px) {
+  .scope { display: none; }
+  .ask input, .ask input:focus { padding-left: 8px; }
+  .ask .go { padding: 0 10px; }
+}
 </style>

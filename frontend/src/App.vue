@@ -96,7 +96,7 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
 .bar { display: flex; height: 56px; }
 .cell { display: flex; align-items: center; padding: 0 24px; border-right: 1px solid var(--line); }
 .cell:last-child { border-right: 0; }
-.grow { flex: 1; }
+.grow { flex: 1; min-width: 0; overflow: hidden; }
 .brand { gap: 10px; text-decoration: none; font: 420 17px var(--sans); font-stretch: 125%; letter-spacing: .01em; }
 .brand svg { fill: none; stroke: var(--ink); stroke-width: 1.2; }
 .brand svg circle:first-child { fill: var(--ink); }
@@ -105,7 +105,7 @@ nav a:hover { color: var(--ink); }
 .missing { padding: 18vh 24px; }
 .missing h1 { font-size: 36px; margin: 10px 0 24px; }
 .foot { border-top: 1px solid var(--line); padding: 22px 0 30px; }
-@media (max-width: 640px) { .grow { visibility: hidden; padding: 0; } .cell { padding: 0 16px; } .float nav { display: none; } }
+@media (max-width: 640px) { .cell { padding: 0 16px; } .grow { visibility: hidden; padding: 0; } .float nav { display: none; } }
 @media (max-width: 380px) {
   .float .brand span { display: none; }
   .float .brand { padding: 0 10px; }

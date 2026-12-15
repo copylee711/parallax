@@ -18,7 +18,7 @@ export const year = (s: number) => new Date(s * 1000).getFullYear()
 export function campBasis(t: Topic): string {
   const grouped = t.camps.reduce((sum, c) => sum + c.size, 0)
   const rest = t.summary.answer_count - grouped
-  return `占比按已归类的 ${grouped} 条回答计算` + (rest > 0 ? `，另有 ${rest} 条未归类` : '')
+  return `占比按已归类的 ${grouped} 条计算` + (rest > 0 ? `，灰星为 ${rest} 条未归类回答` : '')
 }
 export const propOf = (t: Topic, id: string) => t.propositions.find(p => p.id === id)
 export const campIndex = (t: Topic, id: string) => t.camps.findIndex(c => c.id === id)
