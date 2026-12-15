@@ -84,10 +84,32 @@ h2 .dim{color:#afbfce;font-weight:400}
 .cover .meta span::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ink-3);margin-right:10px;vertical-align:2px}
 .cover .meta span:first-child::before{background:var(--a);box-shadow:0 0 8px var(--a)}
 
-/* 固定舞台。投影比例变化时由 fitStage 等比缩放，不折叠内容。 */
+/* 舞台以 720 为基准高度，宽窗口扩展横向空间，窄投影保留完整构图。 */
 html,body{background:#030507}
-#stage{position:absolute;top:50%;left:50%;width:1280px;height:720px;overflow:hidden;isolation:isolate;background:var(--bg);transform:translate(-50%,-50%) scale(var(--fit,1))}
+#stage{position:absolute;top:50%;left:50%;width:var(--stage-width,1280px);height:720px;overflow:hidden;isolation:isolate;background:var(--bg);transform:translate(-50%,-50%) scale(var(--fit,1))}
 #stage>*{position:absolute}
+@media screen{
+  .slide:not(.cover){max-width:1540px;margin-inline:auto}
+  .slide.value{max-width:1280px}
+  .slide.cover{padding-left:max(var(--pad-x),50% - 680px)}
+  .cover .hero-art{width:1280px;left:auto;right:0}
+  .hud .top{padding-right:18px}
+}
+#fullscreen{
+  top:20px;right:54px;z-index:5;width:36px;height:36px;display:grid;place-items:center;
+  border:1px solid #a4b4c549;border-radius:8px;background:#0f1923aa;color:#bdcbd9;cursor:pointer;
+  transition:color .18s,background .18s,border-color .18s
+}
+@media screen and (orientation:landscape) and (max-height:540px){
+  #stage #fullscreen{transform:scale(var(--control-scale));transform-origin:top right}
+  .hud .top{padding-right:calc(var(--control-scale)*36px - 18px)}
+}
+#fullscreen:is(:hover,:focus-visible){color:var(--a);border-color:var(--a);background:#153039}
+#fullscreen:focus-visible{outline:2px solid var(--a);outline-offset:3px}
+#fullscreen .exit,#fullscreen[aria-pressed="true"] .enter{display:none}
+#fullscreen[aria-pressed="true"] .exit{display:block}
+#fsNotice{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#142331;color:white;padding:10px 16px;border-radius:8px;z-index:6}
+#fsNotice:empty{display:none}
 .glow.a{width:930px;height:930px;left:-330px;top:-440px}
 .glow.b{width:850px;height:850px;right:-290px;bottom:-450px}
 .hud .top{top:28px}.hud .bottom{bottom:28px}
@@ -212,6 +234,7 @@ h2{font-size:48px;line-height:1.28}
   #portrait nav:not([hidden]){display:flex;gap:12px}
   #portrait .btn{padding:10px 15px;font-size:15px}
   #portrait button:disabled{opacity:.45}
+  #portrait #fullscreen{width:44px;height:44px;padding:0}
 }
 @media (prefers-reduced-motion:reduce),print{
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -225,7 +248,7 @@ h2{font-size:48px;line-height:1.28}
 @media print{
   html,body{overflow:visible;height:auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #stage,#stage .deck{position:static;transform:none;width:1280px;height:auto;overflow:visible;isolation:auto}
-  canvas#sky,.glow,.grid,.hud,#offlineLink,.btn kbd{display:none}
+  canvas#sky,.glow,.grid,.hud,#fullscreen,#fsNotice,#offlineLink,.btn kbd{display:none}
   .slide,.slide.on,.slide.prev{position:relative;opacity:1;visibility:visible;transform:none;break-after:page;break-inside:avoid;width:1280px;height:720px;background:radial-gradient(ellipse at top left,#102128,transparent 55%),radial-gradient(ellipse at bottom right,#201711,transparent 50%),var(--bg)}
   .slide:last-child{break-after:auto}
   .slide:after{content:"Parallax    /    知乎黑客松 S3     ·     parallax.copylee.cn";white-space:pre;position:absolute;bottom:28px;left:90px;font:14px var(--mono);color:#a9bacb}
@@ -375,7 +398,14 @@ h2{font-size:48px;line-height:1.28}
   <div class="bottom"><span class="sec">parallax.copylee.cn</span><span class="right"><span class="prog"><i id="prog"></i></span><span id="count"></span></span></div>
 </div>
 
+<button id="fullscreen" type="button" title="进入全屏 (F)" aria-label="进入全屏" aria-pressed="false" aria-keyshortcuts="F">
+  <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">
+    <path class="enter" d="M9 4H4v5 M15 4h5v5 M4 15v5h5 M20 15v5h-5"/>
+    <path class="exit" d="M4 9h5V4 M20 9h-5V4 M9 20v-5H4 M15 20v-5h5"/>
+  </svg>
+</button>
 </div>
+<div id="fsNotice" role="status"></div>
 <div id="portrait">
   <span>横屏观看，星图更清晰</span>
   <nav><button id="back">上一页</button><button id="forward">下一页</button></nav>
@@ -423,12 +453,45 @@ h2{font-size:48px;line-height:1.28}
   });
 })();
 
-// 逻辑坐标始终为 1280 × 720，星空、指针和转场使用相同坐标系。
+// 高度固定为 720，宽度至少 1280；仅背景和布局间距随窗口横向延展。
 const stage = document.getElementById('stage');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const fullscreen=document.getElementById('fullscreen');
+const notice=document.getElementById('fsNotice');
+const portraitNav=document.querySelector('#portrait nav');
+let noticeTimer;
+function syncFullscreen(){
+  const active=!!document.fullscreenElement;
+  const label=active?'退出全屏':'进入全屏';
+  fullscreen.title=label+' (F)';
+  fullscreen.setAttribute('aria-label',label);
+  fullscreen.setAttribute('aria-pressed',String(active));
+  notice.textContent='';
+}
+async function toggleFullscreen(){
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  }catch{
+    notice.textContent='浏览器未允许网页切换全屏，请使用浏览器菜单。';
+    clearTimeout(noticeTimer);
+    noticeTimer=setTimeout(()=>notice.textContent='',3200);
+  }
+}
+fullscreen.addEventListener('click',e=>{
+  if(e.detail)fullscreen.blur();
+  toggleFullscreen();
+});
+document.addEventListener('fullscreenchange',syncFullscreen);
+syncFullscreen();
+
 function fitStage(){
   const fit = Math.min(innerWidth / 1280, innerHeight / 720);
   stage.style.setProperty('--fit',fit);
+  stage.style.setProperty('--stage-width',innerWidth/fit+'px');
+  stage.style.setProperty('--control-scale',Math.max(1,1/fit));
+  const host=innerHeight>=innerWidth?portraitNav:stage;
+  if(fullscreen.parentNode!==host)host.append(fullscreen);
   document.body.style.setProperty('--half-height', (360*fit)+'px');
 }
 fitStage();
@@ -506,7 +569,7 @@ function circle(x,y,r,fill){
 }
 function layoutStars(){
   field.replaceChildren();finale.replaceChildren();
-  const quotes=[...document.querySelectorAll('.quote')];
+
 
   for(let i=0;i<70;i++){
     const side=i<39?0:i<54?1:2;
@@ -517,9 +580,6 @@ function layoutStars(){
     const color=['#78f0fc','#ffac69','#a1afc2'][side];
     const star=circle(x,y,side===2?2.65:2.6+random()*2.2,color);
     star.classList.add('arrival');
-    const source=quotes[side];
-    star.style.setProperty('--sx',source.offsetLeft+source.offsetWidth/2-x+'px');
-    star.style.setProperty('--sy',source.offsetTop+source.offsetHeight/2-y+'px');
     star.style.setProperty('--mid',285+random()*398-x+'px');
     star.style.setProperty('--arc',120+random()*460-y+'px');
     star.style.setProperty('--lag',(.2+random()*.42)+'s');
@@ -531,7 +591,21 @@ function layoutStars(){
     finale.append(point);
   }
 }
-layoutStars();document.fonts.ready.then(layoutStars);
+// 回答卡片在宽屏上向右移动，星点出发位置也跟着更新。只改起点，避免缩放时重播。
+function alignOrigins(){
+  const origins=[...document.querySelectorAll('.quote')].map(el=>({
+    x:el.offsetLeft+el.offsetWidth/2, y:el.offsetTop+el.offsetHeight/2
+  }));
+  [...field.children].forEach((star,i)=>{
+    const source=origins[i<39?0:i<54?1:2];
+    star.style.setProperty('--sx',source.x-star.cx.baseVal.value+'px');
+    star.style.setProperty('--sy',source.y-star.cy.baseVal.value+'px');
+  });
+}
+layoutStars();
+alignOrigins();
+document.fonts.ready.then(alignOrigins);
+addEventListener('resize',alignOrigins);
 
 const worlds=document.getElementById('worlds');
 ['ocean','sunset','ice'].forEach((id,i)=>{
@@ -622,7 +696,7 @@ addEventListener('keydown', e => {
   else if (/^[1-9]$/.test(e.key)) show(+e.key - 1);
   else if (e.key.toLowerCase() === 'd') openLink('demoLink');
   else if (e.key.toLowerCase() === 'o') openLink('offlineLink');
-  else if (e.key.toLowerCase() === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  else if (e.key.toLowerCase() === 'f') toggleFullscreen();
 });
 // 滚轮：一次手势只翻一页。触控板的惯性滚动会连续触发很多次：翻过一页后，要等滚轮停下 0.2 秒才算新的一次手势；
 // 两次翻页之间至少隔 0.45 秒，滚动量累计到阈值才翻
