@@ -65,12 +65,36 @@ const flow = computed(() => {
     for (const e of edges) if (level[e.to] <= level[e.from] && level[e.from] < nodes.length) level[e.to] = level[e.from] + 1
   const rows: string[][] = []
   for (const n of nodes) (rows[level[n.id]] ??= []).push(n.id)
-  const W = 560, rowH = 92, boxW = 150, boxH = 40
+  // 框宽跟着文字走（13px 字号：汉字约 13、拉丁约 7.2），同一行放不下就在标点处折成两行，框高随之统一加高
+  const W = 560, PAD = 28, LH = 17
+  const textW = (t: string) => [...t].reduce((w, c) => w + (/[\u2E80-\uFFEF]/.test(c) ? 13 : 7.2), 0)
+  const split = (t: string) => {
+    const cs = [...t], mid = cs.length / 2
+    let best = -1
+    cs.forEach((c, i) => { if ('：:，,、；;（( '.includes(c) && i > 1 && i < cs.length - 2 && (best < 0 || Math.abs(i + 1 - mid) < Math.abs(best - mid))) best = i + 1 })
+    const at = best > 0 ? best : Math.ceil(mid)
+    return [cs.slice(0, at).join('').trim(), cs.slice(at).join('').trim()]
+  }
+  const maxW: Record<string, number> = {}
+  for (const ids of rows) for (const id of ids) maxW[id] = Math.min(W - 24, W / ids.length - 16)
+  // 折两行还放不下（同一行挤了三四个节点时），就按宽度平均切成更多行，最多 4 行
+  const chunk = (t: string, k: number) => {
+    const cs = [...t], per = Math.ceil(cs.length / k)
+    return Array.from({ length: Math.ceil(cs.length / per) }, (_, i) => cs.slice(i * per, (i + 1) * per).join(''))
+  }
+  const shaped = nodes.map(n => {
+    const room = maxW[n.id] - PAD
+    let lines = textW(n.label) <= room ? [n.label] : split(n.label)
+    for (let k = Math.ceil(textW(n.label) / room); k <= 4 && lines.some(l => textW(l) > room); k++) lines = chunk(n.label, k)
+    return { ...n, lines, w: Math.min(maxW[n.id], Math.max(120, ...lines.map(l => textW(l) + PAD))) }
+  })
+  const boxH = 22 + Math.max(...shaped.map(n => n.lines.length), 1) * LH + (shaped.every(n => n.lines.length === 1) ? 1 : 0)
+  const rowH = boxH + 52
   const pos: Record<string, { x: number; y: number }> = {}
   rows.forEach((ids, r) => ids.forEach((id, i) => { pos[id] = { x: (W / (ids.length + 1)) * (i + 1), y: 28 + r * rowH } }))
   return {
-    W, H: 28 + (rows.length - 1) * rowH + boxH + 14, boxW, boxH,
-    nodes: nodes.map(n => ({ ...n, ...pos[n.id] })),
+    W, H: 28 + (rows.length - 1) * rowH + boxH + 14, boxH, LH,
+    nodes: shaped.map(n => ({ ...n, ...pos[n.id] })),
     edges: edges.map(e => ({ ...e, a: pos[e.from], b: pos[e.to] })).filter(e => e.a && e.b),
   }
 })
@@ -173,8 +197,10 @@ const year = (ts: number) => (ts ? new Date(ts * 1000).getFullYear() : '')
         <text v-if="e.label" :x="(e.a.x + e.b.x) / 2 + 6" :y="(e.a.y + flow.boxH + e.b.y) / 2 + 4" class="elab">{{ e.label }}</text>
       </g>
       <g v-for="n in flow.nodes" :key="n.id" class="node">
-        <rect :x="n.x - flow.boxW / 2" :y="n.y" :width="flow.boxW" :height="flow.boxH" rx="6" />
-        <text :x="n.x" :y="n.y + flow.boxH / 2 + 5">{{ n.label }}</text>
+        <rect :x="n.x - n.w / 2" :y="n.y" :width="n.w" :height="flow.boxH" rx="6" />
+        <text :x="n.x" :y="n.y + flow.boxH / 2 + 5 - (n.lines.length - 1) * flow.LH / 2">
+          <tspan v-for="(l, j) in n.lines" :key="j" :x="n.x" :dy="j ? flow.LH : 0">{{ l }}</tspan>
+        </text>
       </g>
     </svg>
 

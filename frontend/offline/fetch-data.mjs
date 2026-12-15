@@ -8,7 +8,7 @@ const BASE = process.env.PARALLAX_API || 'https://parallax.copylee.cn'
 const MAIN_TOPICS = ['t_6561db4591', 't_c6ba253e17']
 // 其余要能点开的议题（热榜和精选里的会自动加进来）
 const EXTRA_TOPICS = ['t_88ca362a7a', 't_2b5fc26388', 't_8f3a023714']
-const QUICK_QUESTIONS = ['毕业后先考研还是先工作']
+const QUICK_QUESTIONS = ['年轻人应该买房还是租房']
 
 async function get(path) {
   const r = await fetch(BASE + path)
