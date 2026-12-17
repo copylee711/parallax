@@ -227,6 +227,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("topic_id")
     p.add_argument("--out", default=None, help="默认 <数据库目录>/timecheck-<topic_id>.json")
     p = sub.add_parser("timecheck-publish", help="把人工核对过的时间检验草稿写进结果，议题标为精选")
+    p = sub.add_parser("quick-repair", help="把已保存快答正文里没被识别的组件行重新解析成组件")
+    p.add_argument("ids", nargs="*", help="快答 id；不填则检查全部已完成的快答")
     p.add_argument("draft", help="timecheck 生成并核对过的 JSON 文件")
     p = sub.add_parser("invite", help="生成特权激活码（01 §7.4），只显示一次")
     p.add_argument("--note", default="特权", help="备注，如 评委、队员")
@@ -287,6 +289,15 @@ def main(argv: list[str] | None = None) -> None:
                 from .pipeline.timecheck import publish
                 draft = json.loads(Path(args.draft).read_text(encoding="utf-8"))
                 print("已发布", publish(s.db, draft["topic_id"], draft["predictions"]), "条预测 →", draft["topic_id"])
+            elif args.cmd == "quick-repair":
+                from .pipeline.quick import QuickRunner
+                runner = QuickRunner(s)
+                ids = args.ids or [r["id"] for r in s.db.query("SELECT id FROM quick_answers WHERE status='done'"
+                                                                " AND (body LIKE '%::%' OR body LIKE '%{\"kind\"%')")]
+                for qid in ids:
+                    res = await runner.repair(qid)
+                    if res:
+                        print(qid, "去掉", res["removed"], "行，补回组件", res["added"])
         finally:
             await s.aclose()
 

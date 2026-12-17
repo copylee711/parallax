@@ -42,7 +42,7 @@ ANSWER_SYSTEM = """你是 Parallax 的快答助手，只依据下面的来源表
 1. 只用来源表里的信息，不用自己的知识补充事实。只有当和问题相关的来源少于 4 条时，才说"知乎上讨论不多"。
 2. 先用一句话直接给出核心结论，再按维度分 3–5 段展开（每段 100–200 字），讲清具体论据、适用条件或不同人群的真实体验；有分歧时写出各方观点和大致人数感（"多数""少数"），不写具体百分比。
 3. 每个论断后标来源，写作 [s3]，可以连标 [s2][s5]。只能用来源表里有的编号。正文里称呼来源时说"有回答""有答主""有网页报道"，不要说"来源"。
-4. 可以插入可视化组件，每个组件独占一行，写作 ::widget{{JSON}}，最多 3 个，放在它支撑的那段之后。同一回答里组件种类不要重复，按内容挑最贴切的：来源里有关键数字 → metric 或 chart；问原理、原因 → flow；问怎么做 → steps；讲变化 → timeline；问推荐 → ranking；有两派 → stance_bar 或 compare_cards；quote_wall 只在没有更合适的组件时才用。可用组件（字段必须照写）：
+4. 可以插入可视化组件，每个组件独占一行，一律写作 ::widget{{JSON}}（前缀固定是 ::widget，种类写在 JSON 的 kind 字段里；JSON 必须合法，键名和字符串都用英文双引号），例如 ::widget{{"kind":"stance_bar","claim":"年轻人不必急着买房"}}。最多 3 个，放在它支撑的那段之后。同一回答里组件种类不要重复，按内容挑最贴切的：来源里有关键数字 → metric 或 chart；问原理、原因 → flow；问怎么做 → steps；讲变化 → timeline；问推荐 → ranking；有两派 → stance_bar 或 compare_cards；quote_wall 只在没有更合适的组件时才用。可用组件（字段必须照写）：
    - 有明显两派：{{"kind":"stance_bar","claim":"一句能表态赞同或反对的陈述句，不是问句"}} 或 {{"kind":"compare_cards","left":{{"title":"","points":["≤4条"],"sources":["s1"]}},"right":{{…同上}}}}
    - 问题本身在问好处与坏处、值不值时才用利弊：{{"kind":"pros_cons","pros":[{{"text":"","sources":["s1"]}}],"cons":[…同上]}}
    - 怎么做：{{"kind":"steps","items":[{{"title":"","text":"","sources":["s1"]}}]}}
@@ -122,13 +122,33 @@ def source_table(sources: list[dict]) -> str:
     return "\n\n".join(lines)
 
 
+WIDGET_LINE = re.compile(r"::\s*([A-Za-z_][A-Za-z0-9_]*)\s*")
+BARE_JSON = '{"kind"'
+
+
+def classify_line(head: str) -> str:
+    """判断一行（可能还没写完）是不是组件行：widget / text / wait（还看不出来）。
+    组件行有三种写法：::widget{…}（规范）、::stance_bar{…}（模型把种类写进前缀）、{"kind":…}（漏写前缀）。
+    "::注意" 这种冒号后面不是英文单词加花括号的，仍是正文。"""
+    if head.startswith(BARE_JSON):
+        return "widget"
+    if BARE_JSON.startswith(head):
+        return "wait"
+    if head == ":":
+        return "wait"
+    if not head.startswith("::"):
+        return "text"
+    m = re.match(r"::\s*([A-Za-z_][A-Za-z0-9_]*)?(\s*)", head)
+    if m.end() == len(head):
+        return "wait"   # 还在写冒号后的单词
+    return "widget" if m.group(1) and head[m.end()] == "{" else "text"
+
+
 class LineSplitter:
-    """把流式文本分成"正文片段"和"组件行"。组件行以 ::widget 开头、独占一行。
+    """把流式文本分成"正文片段"和"组件行"。组件行独占一行，写法见 classify_line。
     行首可能是组件时先压住，直到能判断；确定是正文就立刻放出，保证打字机效果。"""
 
     PREFIX = "::widget"
-    # 模型有时漏写前缀，直接输出 {"kind": …} 一行：同样按组件处理，不让 JSON 漏进正文
-    PREFIXES = (PREFIX, '{"kind"')
 
     def __init__(self):
         self.buf = ""
@@ -151,9 +171,11 @@ class LineSplitter:
             stripped = self.buf.lstrip(" ")
             if not stripped:
                 break
-            if any(p.startswith(stripped[:len(p)]) and len(stripped) < len(p) for p in self.PREFIXES):
+            nl = stripped.find("\n")
+            verdict = classify_line(stripped if nl < 0 else stripped[:nl])
+            if verdict == "wait" and nl < 0:
                 break  # 还看不出是不是组件
-            if stripped.startswith(self.PREFIXES):
+            if verdict == "widget":
                 nl = self.buf.find("\n")
                 if nl < 0:
                     break  # 组件行没写完
@@ -167,17 +189,31 @@ class LineSplitter:
         rest, self.buf = self.buf, ""
         if not rest:
             return []
-        if not self.line_is_text and rest.strip().startswith(self.PREFIXES):
+        if not self.line_is_text and classify_line(rest.strip()) == "widget":
             return [("widget", rest.strip())]
         return [("text", rest)]
 
 
+def _repair_json(text: str) -> str:
+    """修模型常见的 JSON 笔误：中文弯引号、键名漏引号（{claim": / "edges:[ / value:"…"）。只在严格解析失败后用。"""
+    text = text.translate(str.maketrans({"“": '"', "”": '"', "＂": '"'}))
+    return re.sub(r'([{,]\s*)"?([A-Za-z_][A-Za-z0-9_]*)"?\s*:', r'\1"\2":', text)
+
+
 def parse_widget_line(line: str) -> dict | None:
     body = line.strip()
-    if body.startswith(LineSplitter.PREFIX):
-        body = body[len(LineSplitter.PREFIX):].strip()
+    name = None
+    m = WIDGET_LINE.match(body)
+    if m:
+        name, body = m.group(1), body[m.end():]
     obj = extract_json(body)
-    return obj if isinstance(obj, dict) else None
+    if not isinstance(obj, dict):
+        obj = extract_json(_repair_json(body))
+    if not isinstance(obj, dict):
+        return None
+    if name and name != "widget" and not obj.get("kind"):
+        obj = {"kind": name, **obj}
+    return obj
 
 
 def clean_citations(text: str, valid: set[str]) -> str:
@@ -231,6 +267,52 @@ class QuickRunner:
             yield "widget", w
         yield "deep", saved["deep"]
         yield "done", {"id": saved["id"]}
+
+    async def repair(self, qid: str) -> dict | None:
+        """修一条已保存的快答：正文里没被识别的组件行（旧解析器漏掉的写法）重新解析成组件，从正文里拿掉。
+        没有要修的返回 None；否则返回 {"added": [...], "removed": 行数}。"""
+        saved = self.load(qid)
+        if not saved:
+            return None
+        lines = saved["body"].split("\n")
+        checker = Checker(saved["sources"], saved["question"])
+        widgets = [dict(w) for w in saved["widgets"]]
+        kept: list[str] = []
+        remap = {0: 0}          # 旧段落数 → 新段落数（组件行原来被算作段落）
+        old_n = new_n = removed = 0
+        added: list[dict] = []
+        for line in lines:
+            if line.strip() and classify_line(line.strip()) == "widget":
+                removed += 1
+                old_n += 1
+                remap[old_n] = new_n
+                raw = parse_widget_line(line)
+                kind_ = (raw or {}).get("kind")
+                if len(widgets) + len(added) >= MAX_WIDGETS or any(x["kind"] == kind_ for x in widgets + added):
+                    continue
+                w = check_widget(raw, checker)
+                if w:
+                    added.append({"after": new_n, **w})
+                continue
+            kept.append(line)
+            if line.strip():
+                old_n += 1
+                new_n += 1
+                remap[old_n] = new_n
+        if not removed:
+            return None
+        for w in widgets:
+            w["after"] = remap.get(w.get("after", 0), new_n)
+        n = max([int(str(w.get("id", "w0"))[1:] or 0) for w in widgets] + [0])
+        for i, w in enumerate(added, n + 1):
+            w["id"] = f"w{i}"
+            if w["kind"] == "stance_bar":
+                w.update(await self.judge_stance(w["claim"], saved["sources"], qid))
+        merged = sorted(widgets + [{"id": w.pop("id"), **w} for w in added], key=lambda w: w.get("after", 0))
+        body = re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
+        self.db.execute("UPDATE quick_answers SET body=?, widgets_json=? WHERE id=?",
+                        (body, json.dumps(merged, ensure_ascii=False), qid))
+        return {"added": [w["kind"] for w in added], "removed": removed}
 
     # ---------------------------------------------------------------- 各步
     async def route(self, question: str, qid: str) -> dict:

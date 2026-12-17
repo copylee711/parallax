@@ -181,3 +181,56 @@ def test_stance_bar_claim_must_be_statement():
     assert check_widget({"kind": "stance_bar", "claim": "XM5 值得买"}, c)
     assert check_widget({"kind": "stance_bar", "claim": "35岁危机是年龄问题，还是竞争力问题"}, c) is None
     assert check_widget({"kind": "stance_bar", "claim": "XM5 值得买吗？"}, c) is None
+
+
+# 线上实录的几种不规范组件写法（2026-12 约四分之一的快答里出现过）
+BAD_LINES = [
+    ('::stance_bar{claim":"年轻人不必执着于买房，租房同样可以是理性选择"}', "stance_bar"),
+    ('::metric{value:"400 多人",label:"35岁+程序员互助群规模",source:"s8"}', "metric"),
+    ('::flow{nodes:[{"id":"a","label":"降本增效"},{"id":"b","label":"重新算账"}],"edges:[{"from":"a","to":"b","label":"开始算账"}],"sources:["s3"]}', "flow"),
+    ('::stance_bar{“claim”:“现在很多年轻人只是喜欢露营的拍照打卡形式”}', "stance_bar"),
+    ('::widget{"kind":"metric","value":"1","label":"x","source":"s1"}', "metric"),
+]
+
+
+def test_parse_widget_line_tolerates_kind_prefix_and_broken_json():
+    from app.pipeline.quick import parse_widget_line
+    for line, kind in BAD_LINES:
+        obj = parse_widget_line(line)
+        assert obj and obj["kind"] == kind, line
+    assert parse_widget_line(BAD_LINES[2][0])["edges"][0]["to"] == "b"
+
+
+def test_line_splitter_catches_kind_prefixed_widget_lines():
+    sp = LineSplitter()
+    out = []
+    for piece in ["正文一段。\n::sta", "nce_bar{claim", '":"买房不是必需"}\n', "::注意这不是组件\n", "::\n"]:
+        out += sp.feed(piece)
+    out += sp.flush()
+    assert out[0] == ("text", "正文一段。\n")
+    assert out[1] == ("widget", '::stance_bar{claim":"买房不是必需"}')
+    assert "".join(t for k, t in out if k == "text") == "正文一段。\n::注意这不是组件\n::\n"
+
+
+async def test_repair_moves_raw_widget_lines_out_of_saved_body(tmp_path):
+    import json as _json
+    from app.db import Database
+
+    db = Database(str(tmp_path / "t.db"))
+    body = "结论 [s1]。\n\n第二段 [s2]。\n" + '::metric{value:"2399 元",label:"XM5 售价",source:"s1"}' + "\n\n第三段。"
+    db.execute("INSERT INTO quick_answers(id, question, norm_title, sources_json, status, created_at, body,"
+               " widgets_json, route_json, deep_json) VALUES (?,?,?,?,?,?,?,?,?,?)",
+               ("qa_t", "耳机", "耳机", _json.dumps(SOURCES, ensure_ascii=False), "done", 1, body,
+                _json.dumps([{"id": "w1", "after": 4, "kind": "quote_wall", "items": []}]), "{}", "{}"))
+
+    class S:
+        pass
+    s = S()
+    s.db = db
+    res = await QuickRunner(s).repair("qa_t")
+    assert res == {"added": ["metric"], "removed": 1}
+    saved = QuickRunner(s).load("qa_t")
+    assert "::" not in saved["body"] and saved["body"].count("\n\n") == 2
+    kinds = [(w["kind"], w["after"], w["id"]) for w in saved["widgets"]]
+    assert kinds == [("metric", 2, "w2"), ("quote_wall", 3, "w1")]
+    assert await QuickRunner(s).repair("qa_t") is None
