@@ -6,7 +6,7 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import type { Topic } from '../api'
 import { query } from '../router'
-import { offline } from '../lib/demo'
+import { archive, offline } from '../lib/demo'
 import SideDrawer from './SideDrawer.vue'
 import { quizQuestions } from '../lib/quiz'
 import { saveView, savedView, ui } from '../lib/ui'
@@ -52,7 +52,7 @@ async function share() {
     <button class="mono" :class="{ on: view === 'read' }" @click="view = 'read'"><span class="desk">阅读</span><span class="mob">阅读</span></button>
     <button v-if="canQuiz" class="mono" :class="{ on: quizzing }" @click="quizzing = true; asking = false; closeDrawer()">你站哪边</button>
     <button v-if="!offline" class="ask-btn" :class="{ on: asking }" :aria-expanded="asking" @click="toggleAsk">追问</button>
-    <button v-if="!offline" class="mono share" :aria-label="copied ? '已复制链接' : '复制分享链接'" @click="share"><span class="desk">{{ copied ? '已复制 ✓' : '分享' }}</span><span class="mob">{{ copied ? '✓' : '分享' }}</span></button>
+    <button v-if="!offline || archive" class="mono share" :aria-label="copied ? '已复制链接' : '复制分享链接'" @click="share"><span class="desk">{{ copied ? '已复制 ✓' : '分享' }}</span><span class="mob">{{ copied ? '✓' : '分享' }}</span></button>
   </div>
 
   <div class="map">

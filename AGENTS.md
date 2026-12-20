@@ -89,13 +89,14 @@ bash deploy/deploy.sh                                  # 把已提交的 HEAD �
 
 比赛已结束（获优秀奖），线上服务已有序下线，当前状态：
 
-- `gz`：`/etc/caddy/parallax.caddy` 只对 `parallax.copylee.cn` 返回 410 停服说明页；原反向代理配置备份在同目录 `parallax.caddy.bak-before-offline-20261220`。
+- `gz`：`parallax.copylee.cn` 现在是**静态线上存档**（`/var/www/parallax-archive`，Caddy 直接托管，不经 xa 和隧道）：比赛期间画好的全部 472 张星图和 101 次快答都能看，旧链接 `/t/{id}`、`/q/{id}` 照常打开，讲解页在 `/pitch/`；不能分析新问题、追问、登录，`/api/*`、`/auth/*` 返回 410。原反向代理配置备份在 `/etc/caddy/parallax.caddy.bak-before-offline-20261220`，中间用过的 410 停服说明页备份在 `parallax.caddy.bak-410-20261220`。
+- 存档怎么生成：前端 `archive` 构建模式（`npm run build:archive` → `frontend/dist-archive/`）复用离线版的接口拦截 `src/offline.ts`，但只内嵌目录，议题、事件流、快答详情运行时从同站 `/archive-data/` 按需取；数据由 `frontend/offline/export-archive.py` 从备份库导出到 `frontend/archive-data/`（约 50 MB，不进仓库）。导出时先用备份库在本机起一个只读后端（`PARALLAX_DB` 指向解压后的库，`PARALLAX_SKIP_RECOVER=1`，`PARALLAX_HOT_HOURS` 置空，知乎和模型密钥全部换成占位值），再运行 `backend/.venv/Scripts/python.exe frontend/offline/export-archive.py --db 库路径 --api http://127.0.0.1:8765`。部署：把 `dist-archive/` 和 `archive-data/`（放在站点根的 `archive-data/` 下）打包传到 gz，解压到 `/var/www/parallax-archive.new` 后替换旧目录。
 - `xa`：容器已 `docker compose -p parallax down`，不会随重启拉起；只保留最终镜像 `parallax:f7026f6`（即 `latest`）。数据目录 `/opt/parallax/data` 与 `/opt/parallax/.env` 原样保留，最终一致性快照是 `/opt/parallax/data/parallax-final-20261220.db`。本机另有压缩备份 `../parallax-backup/parallax-final-20261220.db.gz`（sha256 f5b5e198…c047）。
 - `agent-tunnel` 已去掉 `-R 127.0.0.1:18081:127.0.0.1:18080`（xa `/etc/systemd/system/agent-tunnel.service`，备份 `/root/agent-tunnel.service.bak-before-parallax-offline`），`gz` 的 `/etc/ssh/sshd_config.d/60-agent-tunnel.conf` 也只放行 17891（备份在 `/root/`）。隧道本身保留：它承载 gz:17891 → xa:7890，`gz` 的 Caddy 用它做证书续期代理。
-- 运维仓库已移除 `parallax` 监控项；`xa-ssh-tunnel` 监控原来探测的是 18081 上 Parallax 的 `/healthz`，下线后误报过一次，已改为 TCP 探测 17891（ops 提交 a4fa89e、9424fae、ec9a8bf）。
+- 运维仓库的 `parallax` 监控项改为探测存档站的 `https://parallax.copylee.cn/archive-data/index.json`（归属 gz，ops 提交 961b6e5）；`xa-ssh-tunnel` 监控原来探测的是 18081 上 Parallax 的 `/healthz`，下线后误报过一次，已改为 TCP 探测 17891（ops 提交 a4fa89e、9424fae、ec9a8bf）。
 - 旧域名 chengling.copylee.cn 的 DNS 早已不解析，`gz` Caddy 里的跳转站点也已删除。
 
-恢复步骤：先在 `gz` 的 `60-agent-tunnel.conf` 里把 `127.0.0.1:18081` 加回 `PermitListen` 并 `sshd -t && systemctl reload ssh`，再在 xa 的 `agent-tunnel.service` 加回 `-R 127.0.0.1:18081:127.0.0.1:18080` 后 `systemctl daemon-reload && systemctl restart agent-tunnel`（顺序不能反，否则 `ExitOnForwardFailure` 会让隧道起不来）；然后 `ssh xa 'cd /opt/parallax/src/deploy && docker compose -p parallax up -d'`；`gz` 上用备份覆盖 `parallax.caddy`（备份里还带着已废弃的 chengling 站点，恢复时删掉）后 `caddy validate` 再 `systemctl reload caddy`；最后在运维仓库恢复 `parallax` 监控项并部署。**下线期间不要运行 `deploy/deploy.sh`，它会把服务重新拉起。**
+恢复步骤：先在 `gz` 的 `60-agent-tunnel.conf` 里把 `127.0.0.1:18081` 加回 `PermitListen` 并 `sshd -t && systemctl reload ssh`，再在 xa 的 `agent-tunnel.service` 加回 `-R 127.0.0.1:18081:127.0.0.1:18080` 后 `systemctl daemon-reload && systemctl restart agent-tunnel`（顺序不能反，否则 `ExitOnForwardFailure` 会让隧道起不来）；然后 `ssh xa 'cd /opt/parallax/src/deploy && docker compose -p parallax up -d'`；`gz` 上用备份覆盖 `parallax.caddy`（备份里还带着已废弃的 chengling 站点，恢复时删掉）后 `caddy validate` 再 `systemctl reload caddy`；最后把运维仓库 `parallax` 监控项改回探测 `https://parallax.copylee.cn/healthz`、`host_id: xa`、`depends_on: [xa-ssh-tunnel]` 并部署。存档目录 `/var/www/parallax-archive` 恢复后可删。**下线期间不要运行 `deploy/deploy.sh`，它会把服务重新拉起。**
 
 ## 部署
 

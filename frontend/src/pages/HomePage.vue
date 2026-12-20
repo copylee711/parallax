@@ -15,7 +15,7 @@ import { skyFocus, skyPulse, skyWarp } from '../lib/sky'
 import { page } from '../lib/scroll'
 import { loadTopic } from '../lib/miniStars'
 import { go, href, linkClick } from '../router'
-import { catalog, demo, demoPath, normalizeQuestion, offline } from '../lib/demo'
+import { archive, catalog, demo, demoPath, findArchived, offline } from '../lib/demo'
 import MiniMap from '../components/MiniMap.vue'
 import { LENS, lensOf } from '../lib/lens'
 
@@ -44,6 +44,13 @@ async function previewViews() {
   })
 }
 const EXAMPLES = ['程序员35岁危机是真的吗', '年轻人应该买房还是租房', '考公务员和进大厂哪个更值得']
+// 存档里优先用收录了的常用示例，不够再用最新的几道补齐；离线版直接用收录的前几道
+const examples = computed(() => {
+  if (!offline) return EXAMPLES
+  if (!archive) return catalog[mode.value].slice(0, 3)
+  const picked = EXAMPLES.map(e => findArchived(mode.value, e)).filter((e): e is string => !!e)
+  return [...new Set([...picked, ...catalog[mode.value]])].slice(0, 3)
+})
 
 const q = ref('')
 // 两档（规格 07 §0）：快答默认，10–20 秒出带图的回答；深研是现有星图，一到两分钟。选择记在本机浏览器
@@ -94,7 +101,7 @@ const TOUR = [
   { sel: ['.hero .ask'], top: true, mood: 'look' as Mood, text: '在这儿输入问题，回车就出发。点答案里的来源编号，就能核对原文。' },
   { sel: ['.hero .examples'], top: true, mood: 'point' as Mood, text: '点示例问题试一试，或者点下方的「体验星图」，直接看已完成的分析。' },
   { sel: ['.how'], mood: 'scan' as Mood, text: '星图是这样画的：每个回答是一颗星，看法相近的聚成星球；双方都认的是光桥，真正吵的是断层。' },
-  { sel: ['.list .list-head'], mood: 'lookaround' as Mood, text: '这是今日热榜：每天挑知乎上的热门题提前画好，点开就能看，不用等。' },
+  { sel: ['.list .list-head'], mood: 'lookaround' as Mood, text: archive ? '这是比赛期间画好的全部星图，点开就能看。' : '这是今日热榜：每天挑知乎上的热门题提前画好，点开就能看，不用等。' },
   { sel: ['.list .lens'], mood: 'point' as Mood, text: '卡片上这个彩色小标签是分类。我先判断问题是哪一类，再换画法：争鸣画成两颗对立的星球，口碑是绕着作品转的卫星，攻略是一条航线，推荐是一片候选星团。' },
   { sel: KAN, top: true, mood: 'cheer' as Mood, text: '认路就到这儿！可以把我拎起来满页拖，连戳我 5 下还有彩蛋。想再看一遍，点下面的「新手教程」。' },
 ]
@@ -166,6 +173,16 @@ const hotView = ref<HotView>(readView())
 const hotPage = ref(0)
 const perPage = computed(() => (hotView.value === 'compact' ? 12 : 6))
 const hotPages = computed(() => Math.max(1, Math.ceil((hot.value?.items.length ?? 0) / perPage.value)))
+// 页数多时（存档 80 页）只露首尾和当前页附近，中间用省略号
+const pageList = computed<(number | null)[]>(() => {
+  const n = hotPages.value, c = hotPage.value
+  if (n <= 9) return Array.from({ length: n }, (_, i) => i)
+  const keep = new Set([0, n - 1, c - 2, c - 1, c, c + 1, c + 2].filter(i => i >= 0 && i < n))
+  const out: (number | null)[] = []
+  let prev = -1
+  for (const i of [...keep].sort((a, b) => a - b)) { if (i - prev > 1) out.push(null); out.push(i); prev = i }
+  return out
+})
 const hotShown = computed(() => hot.value?.items.slice(hotPage.value * perPage.value, (hotPage.value + 1) * perPage.value) ?? [])
 const hotSection = ref<HTMLElement>()
 function setView(v: HotView) {
@@ -214,11 +231,16 @@ onBeforeUnmount(() => {
 })
 
 async function submit(question = q.value) {
-  const text = question.trim()
+  let text = question.trim()
   err.value = ''
-  if (offline && !catalog[mode.value].some(item => normalizeQuestion(item) === normalizeQuestion(text))) {
-    complain('离线版未收录这个问题，请选择下方示例或切换回答方式。')
-    return
+  if (offline) {
+    const found = findArchived(mode.value, text)
+    if (!found) {
+      complain(archive ? '存档里没有这道题。比赛已结束，不能分析新问题；可以从下面的存档列表里挑，或切换回答方式。'
+        : '离线版未收录这个问题，请选择下方示例或切换回答方式。')
+      return
+    }
+    text = found
   }
   if (text.length < 2 || text.length > maxLen.value) { err.value = `问题写 2 到 ${maxLen.value} 个字。`; nudge(); input.value?.focus(); return }
   if (mode.value === 'quick') {
@@ -271,8 +293,8 @@ async function submit(question = q.value) {
 
         <p id="ask-err" class="ask-error" role="alert">{{ mode === 'deep' && !accepting ? '今天的深研额度用完了，可以先用快答。' : err }}</p>
         <div class="examples rise d5">
-          <span class="label">{{ offline ? '离线示例' : '试试' }}</span>
-          <button v-for="e in (offline ? catalog[mode].slice(0, 3) : EXAMPLES)" :key="e" class="chip" :disabled="busy" @click="submit(e)">{{ e }}</button>
+          <span class="label">{{ archive ? '存档示例' : offline ? '离线示例' : '试试' }}</span>
+          <button v-for="e in examples" :key="e" class="chip" :disabled="busy" @click="submit(e)">{{ e }}</button>
         </div>
         <div class="shortcuts rise d5">
           <a v-if="!offline || catalog.deep.length" class="preview" :href="href(demoPath)" @click="linkClick($event, demoPath)" @mouseenter="previewViews" @focus="previewViews">
@@ -314,7 +336,8 @@ async function submit(question = q.value) {
   <div class="wrap">
     <section v-if="hot === null || hot.items.length" ref="hotSection" class="list">
       <div class="list-head">
-        <h2 v-reveal class="section-title" data-label="hot-today">今日热榜 <small>{{ hotDateNote || '每天从知乎热榜挑题，按分类提前画好：争论画成两颗星球，口碑画成绕着作品的卫星，攻略画成一条航线，推荐画成一片候选星团' }}</small></h2>
+        <h2 v-if="archive" v-reveal class="section-title" data-label="archive">全部存档 <small>比赛期间画好的 {{ hot?.items.length ?? '' }} 张星图，新的在前。比赛已结束，这里只能看，不能分析新问题</small></h2>
+        <h2 v-else v-reveal class="section-title" data-label="hot-today">今日热榜 <small>{{ hotDateNote || '每天从知乎热榜挑题，按分类提前画好：争论画成两颗星球，口碑画成绕着作品的卫星，攻略画成一条航线，推荐画成一片候选星团' }}</small></h2>
         <div v-if="hot && hot.items.length > 6" class="views mono" role="group" aria-label="热榜视图">
           <button :class="{ on: hotView === 'cards' }" :aria-pressed="hotView === 'cards'" @click="setView('cards')">卡片</button>
           <button :class="{ on: hotView === 'compact' }" :aria-pressed="hotView === 'compact'" @click="setView('compact')">紧凑</button>
@@ -336,7 +359,10 @@ async function submit(question = q.value) {
       </ol>
       <nav v-if="hot && hotPages > 1" class="pager mono" aria-label="热榜翻页">
         <button :disabled="hotPage === 0" @click="turn(hotPage - 1)">← 上一页</button>
-        <button v-for="p in hotPages" :key="p" class="pg" :class="{ on: hotPage === p - 1 }" :aria-current="hotPage === p - 1 ? 'page' : undefined" @click="turn(p - 1)">{{ p }}</button>
+        <template v-for="(p, k) in pageList" :key="k">
+          <span v-if="p === null" class="gap">…</span>
+          <button v-else class="pg" :class="{ on: hotPage === p }" :aria-current="hotPage === p ? 'page' : undefined" @click="turn(p)">{{ p + 1 }}</button>
+        </template>
         <button :disabled="hotPage >= hotPages - 1" @click="turn(hotPage + 1)">下一页 →</button>
         <span class="dim">共 {{ hot.items.length }} 题</span>
       </nav>
@@ -496,6 +522,7 @@ async function submit(question = q.value) {
 .pager button:disabled { opacity: .35; cursor: default; }
 .pager .pg { min-width: 1.2em; text-align: center; padding: 6px 9px; border-radius: 3px; }
 .pager .pg.on { color: var(--ink); background: rgba(var(--fg), .08); }
+.pager .gap { color: var(--ink-3); font-size: 12px; padding: 0 2px; }
 .pager .dim { margin-left: 10px; font-size: 12px; color: var(--ink-3); }
 .skel { height: 170px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); animation: shimmer 1.4s ease-in-out infinite; }
 @keyframes shimmer { 50% { opacity: .4; } }

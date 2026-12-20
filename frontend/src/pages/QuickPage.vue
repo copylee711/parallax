@@ -5,7 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { QuickDeep, QuickSource, QuickWidget as QW } from '../api'
 import { api, ApiError, quickApi, quickStream } from '../api'
-import { offline, demoPath, demo } from '../lib/demo'
+import { archive, offline, demoPath, demo } from '../lib/demo'
 import { BRAND } from '../brand'
 import MiniMap from '../components/MiniMap.vue'
 import QuickAsk from '../components/QuickAsk.vue'
@@ -165,7 +165,7 @@ onBeforeUnmount(() => abort?.abort())
         <span v-if="st.sources.length">知乎 {{ zhihuCount }} 条<template v-if="webCount"> · 网页 {{ webCount }} 条</template></span>
         <span v-if="elapsed && !st.cached">{{ elapsed.toFixed(1) }} 秒</span>
         <span v-if="st.cached && st.phase === 'done'">已存的回答</span>
-        <button v-if="!offline && st.qid && st.phase === 'done'" type="button" class="qshare mono" @click="share">{{ copied ? '已复制 ✓' : '分享链接' }}</button>
+        <button v-if="(!offline || archive) && st.qid && st.phase === 'done'" type="button" class="qshare mono" @click="share">{{ copied ? '已复制 ✓' : '分享链接' }}</button>
       </div>
       <h1>{{ st.question }}</h1>
     </header>
@@ -192,7 +192,7 @@ onBeforeUnmount(() => abort?.abort())
 
         <p v-if="st.phase === 'error'" class="err" role="alert">{{ st.error }}</p>
 
-        <section v-if="!offline && st.phase === 'done' && st.deep?.suggest" class="deep" :class="{ has: st.deep.topic_id }" :style="{ '--lc': lens?.color ?? 'var(--camp-a)' }"
+        <section v-if="(!offline || (archive && st.deep?.topic_id)) && st.phase === 'done' && st.deep?.suggest" class="deep" :class="{ has: st.deep.topic_id }" :style="{ '--lc': lens?.color ?? 'var(--camp-a)' }"
                  @click="st.deep.topic_id && goDeep()">
           <div v-if="st.deep.topic_id" class="cst"><MiniMap :topic-id="st.deep.topic_id" /></div>
           <div class="dtxt">
@@ -207,8 +207,8 @@ onBeforeUnmount(() => abort?.abort())
           </button>
         </section>
         <p v-if="st.phase === 'done'" class="note mono">内容由 AI 整理，可能有误。点击来源编号可核对原文。</p>
-        <ZhidaCompare v-if="st.phase === 'done' && st.qid" :qid="st.qid" />
-        <button v-if="offline && st.phase === 'done'" class="btn" @click="go(demoPath)">离线星图示例 · {{ demo.question }} →</button>
+        <ZhidaCompare v-if="!archive && st.phase === 'done' && st.qid" :qid="st.qid" />
+        <button v-if="offline && !archive && st.phase === 'done'" class="btn" @click="go(demoPath)">离线星图示例 · {{ demo.question }} →</button>
         <QuickAsk v-if="!offline && st.phase === 'done' && st.qid" :qid="st.qid" :lens="st.route?.lens" :sources="byId" :hovered="hovered" @hover="hovered = $event" />
       </article>
 

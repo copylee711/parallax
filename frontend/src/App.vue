@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { BRAND } from './brand'
-import { offline } from './lib/demo'
+import { archive, offline } from './lib/demo'
 import AccountMenu from './components/AccountMenu.vue'
 import SpaceBackdrop from './components/SpaceBackdrop.vue'
 import ActivatePage from './pages/ActivatePage.vue'
@@ -43,7 +43,7 @@ onBeforeUnmount(() => { removeEventListener('scroll', onScroll); removeEventList
       </a>
       <span class="cell grow label">zhihu, mapped as stars · zhihu hackathon s3</span>
       <AccountMenu v-if="!ui.immersive && !offline" />
-      <span v-if="!ui.immersive && offline" class="cell label">离线演示</span>
+      <span v-if="!ui.immersive && offline" class="cell label" :title="archive ? '比赛已结束，这里是 2026 年 12 月的线上存档' : undefined">{{ archive ? '赛后存档' : '离线演示' }}</span>
       <nav class="cell"><a href="/about" @click="linkClick($event, '/about')">about</a></nav>
     </div>
     <div v-if="!ui.immersive" class="trail" :class="{ on: scrollable }" aria-hidden="true">
