@@ -85,6 +85,17 @@ bash deploy/deploy.sh                                  # 把已提交的 HEAD �
 - 线上容器里跑命令行要用虚拟环境的 Python：`docker exec -w /app/backend parallax-app-1 /app/backend/.venv/bin/python -m app.cli …`（例如 `invite --note 评委 --uses 30 --days 30 --valid 14` 生成特权激活码）。
 - 仓库 `copylee711/parallax`（原 chengling，GitHub 自动跳转）目前私有，12 月 5 日提交作品时公开。服务器目录 `/opt/parallax`、镜像 `parallax`、容器 `parallax-app-1`、数据库 `parallax.db`（2026-11-15 从 chengling 统一改名；环境变量用 `PARALLAX_*`，代码仍兼容旧名 `CHENGLING_*`）。
 
+## 下线与恢复（2026-12-20 赛后下线）
+
+比赛已结束（获优秀奖），线上服务已有序下线，当前状态：
+
+- `gz`：`/etc/caddy/parallax.caddy` 只对 `parallax.copylee.cn` 返回 410 停服说明页；原反向代理配置备份在同目录 `parallax.caddy.bak-before-offline-20261220`。
+- `xa`：容器已 `docker compose -p parallax down`，不会随重启拉起；只保留最终镜像 `parallax:f7026f6`（即 `latest`）。数据目录 `/opt/parallax/data` 与 `/opt/parallax/.env` 原样保留，最终一致性快照是 `/opt/parallax/data/parallax-final-20261220.db`。本机另有压缩备份 `../parallax-backup/parallax-final-20261220.db.gz`（sha256 f5b5e198…c047）。
+- `agent-tunnel` 里的 `-R 127.0.0.1:18081:127.0.0.1:18080` 未删（同一服务还承载 17891 代理转发），后面已无监听，不耗资源。
+- 运维仓库已移除 `parallax` 监控项（ops 提交 a4fa89e）。旧域名 chengling.copylee.cn 的 DNS 早已不解析。
+
+恢复步骤：`ssh xa 'cd /opt/parallax/src/deploy && docker compose -p parallax up -d'`；`gz` 上用备份覆盖 `parallax.caddy` 后 `caddy validate` 再 `systemctl reload caddy`；在运维仓库恢复 `parallax` 监控项并部署。**下线期间不要运行 `deploy/deploy.sh`，它会把服务重新拉起。**
+
 ## 部署
 
 - 服务器 `xa`（Ubuntu 22.04，Docker）运行容器，主机网络，监听 `127.0.0.1:18080`。
